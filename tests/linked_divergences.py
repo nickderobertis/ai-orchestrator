@@ -39,8 +39,8 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         linked="0.16.0",
         pinned="0.17.3",
         because=(
-            "this host's follow-up verbs run onefollowup 0.15.0, whose prepare counts and "
-            "spends only its own duplicate-search points on the real board, and which links "
+            "this host's follow-up verbs run onefollowup 0.15.1, whose governor counts as "
+            "others' burn only what they spent in one window, and which links "
             "onetaskgraph 0.17.3, the release whose find asks the board for less; the host's "
             "own plan-store commands need that leaner find and 0.17.2's nested Linear "
             "sections, which carry a design document's collapsed Before block inside its "

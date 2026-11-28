@@ -39,7 +39,7 @@ dev = [
 requires-dist = [
     { name = "oneagentgraph-cli", specifier = "==0.13.2" },
     { name = "onebudgetspec-cli", specifier = "==0.2.2" },
-    { name = "onefollowup-cli", specifier = "==0.15.0" },
+    { name = "onefollowup-cli", specifier = "==0.15.1" },
     { name = "oneharness-cli", specifier = "==0.31.0" },
     { name = "onejudge", specifier = "==0.23.5" },
     { name = "onemessagebus-cli", specifier = "==0.11.2" },
@@ -363,13 +363,13 @@ wheels = [
 
 [[package]]
 name = "onefollowup-cli"
-version = "0.15.0"
+version = "0.15.1"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/55/11/4d7898ca3d7ffb70c69053d0052aeab821a1cb2a45512a985aa131f7e061/onefollowup_cli-0.15.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:79285ff4eafa12cbecbd7af889532e1e964dbab1efb332e672c2a7aecb7a746a", size = 12490808, upload-time = "2026-11-28T09:32:23.743Z" },
-    { url = "https://files.pythonhosted.org/packages/67/a4/9366dfbc5cb4eb94ff4e79fa4e1ec5ea62f9115283a474c129cef5d6ac87/onefollowup_cli-0.15.0-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:8b69d41a4a481b49cb37dfd927fafaecf620723b1b79268bd58e0eb56d619799", size = 15047544, upload-time = "2026-11-28T09:30:43.4Z" },
-    { url = "https://files.pythonhosted.org/packages/74/64/41226d1dcf907719f4b04cd566b2b9730c9c6d7698fc13ffd3b30a9f3163/onefollowup_cli-0.15.0-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:a4f7378c8a109d2b7c2bd919785e74a53b17b82717f621dfa473aaa7171241a1", size = 15919897, upload-time = "2026-11-28T09:32:12.025Z" },
-    { url = "https://files.pythonhosted.org/packages/1a/ab/436d62c886ab0097f8eceb2969f174b34e715d66df13f56b1b0d35d22c05/onefollowup_cli-0.15.0-py3-none-win_amd64.whl", hash = "sha256:30a8eff62f2e1c4c6cf1cb157deb7b4ab17a93e831a163b3491f60ad15b9ca82", size = 14325568, upload-time = "2026-11-28T09:35:15.734Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/4b/517d1eae1df2110997b709847c76666a2efecbfd9131c9fc824dc3880d83/onefollowup_cli-0.15.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:e843c7576db4aad3859257840a9b98a4106dbc9ca88c921bee8f9918b818a607", size = 12492644, upload-time = "2026-11-28T18:55:42.406Z" },
+    { url = "https://files.pythonhosted.org/packages/45/fc/25e42e51f95375581e06c6d38f9544e718e5051ad74a545070b12006f7ba/onefollowup_cli-0.15.1-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:5286f2d9a17a765ff3ad1ec88da005000c4061f95aa57552c95157b7a41e6e96", size = 15055008, upload-time = "2026-11-28T18:49:08.47Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/86/660d96f6b5d351d0ebb0071e0b7926a890650c31fbd13961e0a668d5510e/onefollowup_cli-0.15.1-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:3124f4bab5330236a248ddd06fa3996392e2e70c43235592a7b050cf5a251705", size = 15924544, upload-time = "2026-11-28T18:49:56.369Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/e9/fd310b9bf19d96943317e70219f1f9996632e1e82ccf55ed0474b43b4783/onefollowup_cli-0.15.1-py3-none-win_amd64.whl", hash = "sha256:7cae1d764bfd1b219f23b676ac9317f97b3c3f78638af5df6fb0fc0b4b82fb92", size = 14324575, upload-time = "2026-11-28T18:55:04.019Z" },
 ]
 
 [[package]]
