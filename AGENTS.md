@@ -398,14 +398,14 @@ a superseded `kind: human` node is retired with `drop`, `"dependents": "detach"`
 `reason`.
 
 **Two levers, and what each binds.** A `note` binds the conversation it lands in, its
-`criterion` entering what that judge decides against: `deliver: live`, the default,
-interrupts the addressed party's turn, `"turn-end"` waits for its end, and `next` for the
-node's next dispatch. A carried note is rendered under `## Planner context` above the
-engine's sentence *This reports observed state and adds no acceptance criteria.* — **a
-carried note is its text only**, its criterion dropped. `amend` binds the stored bar for
-the node's next and later dispatches, as criteria — a property of the finished tree, in
-clauses only — without interrupting the running one; `cancel` or `retry` with an amended
-task only when the running worker must be judged against the new bar. A `retry`'s
+`criterion`, always judge-verified, entering what that judge decides against: `deliver:
+live`, the default, interrupts the addressed party's turn, `"turn-end"` its end, and `next`
+the node's next dispatch. A carried note, rendered under `## Planner context` above the
+engine's sentence *This reports observed state and adds no acceptance criteria.*, **is its
+text only**. `amend` binds the stored bar for the node's next and later dispatches, as
+criteria — a property of the finished tree, in clauses only, and may state a `###
+Merge-path-verified` group in the task's shape — without interrupting the running one;
+`cancel` or `retry` with an amended task only when the running worker must be judged against the new bar. A `retry`'s
 replacement does not inherit the amendment of the node it replaces.
 
 **A supervisory finding earns a check, never an action**, and being grounded is what

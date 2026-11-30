@@ -371,15 +371,37 @@ REWRITES_HISTORY = re.compile(
 ON_THE_REMOTE = re.compile(r"\b(?:remote|origin|published|pushed)\b", re.IGNORECASE)
 
 
-#: The heading of the closing section: these notes are part of every task's bar as written,
-#: and proof is proportionate. It replaced a section asking a plan to restate each standing
-#: demand as a criterion, which cost about 175 plan-review refusals for a restatement the
-#: notes already made.
-NOTES_ARE_THE_BAR = "### These notes are part of the bar, and proof is proportionate"
+#: The heading of the closing section: the bar is the criteria alone, and proof is
+#: proportionate. Its first form asked a plan to restate each standing demand as a
+#: criterion, which cost about 175 plan-review refusals; its second made the notes part of
+#: every task's bar as written, which a judge then read as owed proof and failed
+#: dispatches whose every criterion was met.
+NOTES_ARE_THE_BAR = "### The bar is the criteria alone, and proof is proportionate"
+#: The second form's heading and its binding sentence, held absent.
+RETIRED_NOTES_BIND = (
+    re.compile(r"These\s+notes\s+are\s+part\s+of\s+the\s+bar", re.IGNORECASE),
+    re.compile(r"part\s+of\s+every\s+task's\s+bar", re.IGNORECASE),
+    re.compile(r"a\s+judge\s+holds\s+the\s+dispatch\s+to\s+them", re.IGNORECASE),
+)
 
-#: That the notes bind as written, so no plan restates them, and what criteria add instead.
+#: That the notes are guidance, the criteria alone are the bar, and how each group is held.
 NOTES_BIND_AS_WRITTEN = re.compile(
-    r"part\s+of\s+every\s+task's\s+bar\s+as\s+written", re.IGNORECASE
+    r"guidance\s+and\s+never\s+part\s+of\s+any\s+task's\s+bar[^.]*?"
+    r"`##\s+Acceptance\s+criteria`\s+alone",
+    re.IGNORECASE,
+)
+GROUPS_HELD = (
+    re.compile(r"judge-verified\s+criterion\s+is\s+held\s+to\s+the\s+proportionate\s+proof"),
+    re.compile(
+        r"merge-path-verified\s+criterion\s+is\s+held\s+to\s+its\s+committed\s+check,\s+"
+        r"wired\s+into\s+the\s+merge-path\s+check\s+it\s+names,\s+and\s+never\s+to\s+anyone"
+        r"\s+having\s+run\s+it"
+    ),
+)
+#: The appendix's opening: its notes are guidance, never acceptance criteria.
+OPENING_IS_GUIDANCE = re.compile(
+    r"These\s+notes\s+are\s+guidance\s+on\s+how\s+to\s+work,\s+and\s+never\s+acceptance"
+    r"\s+criteria[^.]*?never\s+fails\s+one\s+for\s+a\s+note"
 )
 NEVER_RESTATED = re.compile(r"never\s+restates\s+them", re.IGNORECASE)
 #: The restatement ritual, in the words that asked for it, held absent.
@@ -988,15 +1010,28 @@ def test_the_worked_wait_backgrounds_one_command_behind_its_own_sentinel(
         )
 
 
-def test_the_appendix_makes_its_notes_part_of_the_bar_rather_than_asking_for_them_restated(
+def test_the_appendix_makes_its_notes_guidance_rather_than_bar_or_restated_criteria(
     appendix: str,
 ) -> None:
-    """The notes bind as written, so nothing asks a plan to restate them as criteria:
-    a request to restate them is what plan review refused tasks for."""
-    closing = appendix[appendix.index(NOTES_ARE_THE_BAR) :]
-    assert NOTES_BIND_AS_WRITTEN.search(closing), (
-        f"{APPENDIX} no longer says its notes are part of every task's bar as written"
+    """The notes are guidance and the criteria alone are the bar, so nothing asks a plan to
+    restate them: a request to restate them is what plan review refused tasks for, and
+    notes read as bar is what failed dispatches whose every criterion was met."""
+    head = appendix.split("**", 1)[0]
+    assert OPENING_IS_GUIDANCE.search(" ".join(head.split())), (
+        f"{APPENDIX} no longer opens by saying its notes are guidance, never criteria:\n{head}"
     )
+    closing = appendix[appendix.index(NOTES_ARE_THE_BAR) :]
+    flat_closing = " ".join(closing.split())
+    assert NOTES_BIND_AS_WRITTEN.search(flat_closing), (
+        f"{APPENDIX} no longer says its notes are guidance and the criteria alone the bar"
+    )
+    for held in GROUPS_HELD:
+        assert held.search(flat_closing), f"{APPENDIX} no longer says {held.pattern!r}"
+    for retired in RETIRED_NOTES_BIND:
+        found = retired.search(" ".join(appendix.split()))
+        assert found is None, (
+            f"{APPENDIX} makes its notes part of the bar again ({found.group(0)!r})"
+        )
     assert NEVER_RESTATED.search(closing), (
         f"{APPENDIX} no longer says a plan never restates its notes as criteria"
     )

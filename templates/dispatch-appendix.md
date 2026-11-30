@@ -2,6 +2,10 @@
 
 ### Operational notes for this host
 
+These notes are guidance on how to work, and never acceptance criteria: a judge holds a
+dispatch to its task's `## Acceptance criteria` alone, and never fails one for a note it
+did not follow.
+
 **Run only the checks that exercise what you changed.** The tests that cover the code
 you touched, the lint that reads your diff — and nothing wider. The repository's own
 automation runs the full bar downstream on the change this work becomes: a `pre-push`
@@ -201,7 +205,7 @@ runner; it announces itself as an unrelated test failing. One command rules it o
 **One suppression policy, and this is the whole of it.** A site-scoped `ignore` directive
 is permitted where the rule is genuinely misapplied at that site **and** the directive
 carries a substantive reason saying why. What is forbidden is silencing a finding you
-have not answered so that a count moves. What you owe an account of is **every
+have not answered so that a count moves. What to give an account of is **every
 suppression your own diff writes — added, moved or rewritten — and every one already
 standing over a line that diff changes** — each with its site and its reason, in your
 completion report, so the manager reads what you left rather than discovering it. Both
@@ -357,7 +361,7 @@ keep every other entry's answers and images exactly as they are: render the whol
 answers with `onetaskgraph document render`, giving only changed images with `--asset`.
 
 **Every claim you make about the finished work is true of the tree as it finally
-stands.** That is the property you are held to, and it says nothing about where your
+stands.** That is the property to keep, and it says nothing about where your
 report sits. This conversation does not end when you report — your supervisor keeps
 asking, and answering well means running things — so a report required to be this
 dispatch's literal final output is one no correct worker can give. What is required
@@ -407,11 +411,13 @@ escalated warning about it in their own task and failed anyway. A bar finished w
 cannot clear teaches everyone to route around the thing that enforces quality; the
 property above is what that demand was serving, and it is what survives.
 
-### These notes are part of the bar, and proof is proportionate
+### The bar is the criteria alone, and proof is proportionate
 
-These notes are part of every task's bar as written: a judge holds the dispatch to them
-whether or not its `## Acceptance criteria` repeat them, so a plan never restates them as
-criteria, and the criteria add only the proof specific to that node.
+These notes are guidance and never part of any task's bar: a judge holds the dispatch to
+its `## Acceptance criteria` alone, so a plan never restates them as criteria, and the
+criteria add only the proof specific to that node. A judge-verified criterion is held to
+the proportionate proof below. A merge-path-verified criterion is held to its committed
+check, wired into the merge-path check it names, and never to anyone having run it here.
 
 **Prove a change by what it leaves behind, and never by inspection alone.** Durable
 behaviour — anything that runs again, or that something relies on after the change lands,

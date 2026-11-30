@@ -69,8 +69,20 @@ CRITERIA_HEADING = "## Acceptance criteria"
 #: dispatch leaves behind — nothing about how a criterion is proven, and nothing a
 #: dispatch cannot settle before it ends.
 SHARED_COMPLETION_BAR = (
-    "every acceptance criterion stated in the task is met, with every change this "
-    "dispatch made committed and nothing half-applied left behind"
+    "the task's acceptance criteria, and nothing else, are its bar: every one is met, a "
+    "merge-path-verified one by the check it names being committed and wired into the "
+    "merge-path check it names, whether or not it was run here, and the operational notes "
+    "the task carries are guidance it is never failed for; every change this dispatch made "
+    "is committed and nothing half-applied is left behind"
+)
+
+#: The one proof method the shared bar states, and why it alone may use the words below:
+#: a merge-path-verified criterion names its check and the merge-path check that runs it,
+#: so it is met by that check being committed and wired, never by a run inside the
+#: dispatch. Every other word of the bar is still held to `UNSHAREABLE`.
+MERGE_PATH_CLAUSE = (
+    "a merge-path-verified one by the check it names being committed and wired into the "
+    "merge-path check it names, whether or not it was run here"
 )
 
 #: Word stems no clause handed to every judge alike may use, each the surface of one of
@@ -109,7 +121,7 @@ def _uses(clause: str, stem: str) -> bool:
     return re.search(rf"\b{re.escape(stem)}\w*", clause, re.IGNORECASE) is not None
 
 
-def test_the_shared_completion_bar_is_the_tasks_criteria_and_the_commit_tail() -> None:
+def test_the_shared_completion_bar_is_the_tasks_criteria_alone_and_the_commit_tail() -> None:
     """The one bar every dispatch is judged against, in full.
 
     Read as equality rather than as containment: what makes this clause correct is as
@@ -133,7 +145,8 @@ def test_the_shared_completion_bar_demands_nothing_only_some_dispatches_can_meet
     the way a demand comes back is worded fresh, so it is caught by the vocabulary it
     cannot avoid rather than by the sentence it replaced.
     """
-    bar = shared_completion_bar()
+    assert MERGE_PATH_CLAUSE in shared_completion_bar()
+    bar = shared_completion_bar().replace(MERGE_PATH_CLAUSE, "")
     assert not _uses(bar, stem), (
         f"{BASE_CONFIG}'s `user.done_when` uses {stem!r}, so the one clause every "
         "dispatch shares decides how a criterion is proven or points at state that "
@@ -459,3 +472,35 @@ PLANTED_SENTENCES = (
     "take the narrowest scope each one supports",
     "which can only happen once the retry has settled",
 )
+
+
+#: What the preamble says of the bar: the criteria are all of it, and the notes guidance.
+PREAMBLE_BAR = re.compile(
+    r"`##\s+Acceptance\s+criteria`\s+are\s+its\s+whole\s+bar.*?operational\s+notes.*?"
+    r"guidance.*?never\s+criteria",
+)
+#: Wordings that make a note owed as proof, in either file, held absent.
+NOTE_AS_BAR = (
+    re.compile(r"part\s+of\s+(?:every\s+task's|the|its)\s+bar", re.IGNORECASE),
+    re.compile(r"[Ww]hich\s+checks\s+this\s+dispatch\s+owes"),
+    re.compile(r"notes?\s+(?:bind|binds)\b", re.IGNORECASE),
+)
+
+
+def test_the_judge_is_held_to_the_criteria_alone_and_the_notes_are_guidance() -> None:
+    """The bar is the task's criteria and nothing else, in both shared clauses.
+
+    A judge that read the operational notes as bar failed dispatches whose every real
+    criterion was met, for a note — reading the lint rules first — that no criterion asked
+    for, and re-demanded proof the merge path produces anyway. The completion clause says
+    the notes are never failed for; the preamble says the criteria are the whole bar.
+    """
+    bar = shared_completion_bar()
+    assert "acceptance criteria, and nothing else, are its bar" in bar, bar
+    assert "operational notes the task carries are guidance it is never failed for" in bar, bar
+    preamble = " ".join(shared_agent_preamble().split())
+    assert PREAMBLE_BAR.search(preamble), preamble
+    for shared in (bar, preamble):
+        for wording in NOTE_AS_BAR:
+            found = wording.search(shared)
+            assert found is None, f"{BASE_CONFIG} makes a note bar again: {found.group(0)!r}"
