@@ -36,6 +36,11 @@ each.
   each budget with its `node` and `location`, a version-3 changed budget's `previous` and
   the plan's `check_runtime_summary` kept inside them; invent none.
 {# llmlint: ignore-end[changed_behavior_has_e2e] #}
+- **Acceptance criteria.** Answer `acceptance_criteria` with the plan's one criteria list,
+  each entry with the verifier of the task criteria it summarizes: a string for a
+  judge-verified criterion, and a `{criterion, verifier: merge-path, check, merge_path}`
+  object, `check` and `merge_path` copied from those task criteria, for a merge-path-verified
+  one.
 - **Accepted opaque content.** Answer `accepted_opaque` from the project's
   `onepipeline.export_edges` metadata, verbatim, or `[]`.
 - **Length.** Keep the stored body under 45,000 characters.

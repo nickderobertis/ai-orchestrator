@@ -36,18 +36,14 @@ class Divergence(NamedTuple):
 #: `RECONCILED_FAMILIES` keys it.
 DECLARED_DIVERGENCES: dict[str, Divergence] = {
     "onetaskgraph": Divergence(
-        linked="0.16.0",
-        pinned="0.17.3",
+        linked="0.17.4",
+        pinned="0.17.5",
         because=(
-            "this host's follow-up verbs run onefollowup 0.15.1, whose governor counts as "
-            "others' burn only what they spent in one window, and which links "
-            "onetaskgraph 0.17.3, the release whose find asks the board for less; the host's "
-            "own plan-store commands need that leaner find and 0.17.2's nested Linear "
-            "sections, which carry a design document's collapsed Before block inside its "
-            "visual change; the adopted engine 0.121.0 links 0.16.0, which already carries the "
-            "in-review status and the Linear details-block conversion every dispatch needs; an "
-            "onepipeline release linking onetaskgraph 0.17.3 or later, adopted between runs, "
-            "retires it"
+            "the host renders plan and follow-up tasks with the onetaskgraph CLI, and only "
+            "0.17.5 reads the `items: any` criteria list the adopted engine 0.122.0's built-in "
+            "plan-task declares; that engine links 0.17.4, which carries everything a dispatch "
+            "reads; an onepipeline release linking onetaskgraph 0.17.5 or later, adopted between "
+            "runs, retires it"
         ),
     ),
 }
