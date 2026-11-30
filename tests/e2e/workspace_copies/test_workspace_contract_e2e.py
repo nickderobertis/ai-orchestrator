@@ -6,9 +6,10 @@ own. The delegated recipes are proven for the one thing a wrapper is: that the
 published CLI it names is reached, with the arguments the recipe promised.
 
 llmlint: ignore-file[e2e_not_mocked,tests_mirror_real_usage] Recipe tests own shell
-sequencing, capture, and stop behavior, so the uv/Nx/CLI subprocesses they wrap are
-deterministic command doubles; the real Bun upgrade and the cross-worktree Nx cache
-boundary run separately.
+sequencing, capture, and stop behavior, so the uv and CLI subprocesses they wrap are
+deterministic command doubles, and Nx is the shared stand-in in
+`tests/e2e/nx_workspace.py`, doubled at its binary like the other published CLIs; the
+real Bun upgrade runs separately.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -26,6 +28,12 @@ from pathlib import Path
 
 import pytest
 from nx_inputs import SELECTED_TARGETS, UNCONDITIONAL_TARGETS
+from nx_workspace import (
+    NxStandIn,
+    bun_installing_the_nx_stand_in,
+    existing_nx_stand_in,
+    nx_stand_in,
+)
 from waits import timeout as e2e_timeout
 from waits import until
 
@@ -68,9 +76,34 @@ NO_BASE_AVAILABLE = int(
 def _check_trace(selection: str) -> list[str]:
     """What `just check` hands Nx: the projects a diff chose, then the tiers it cannot."""
     return [
-        f"nx.sh {selection} -t {CHECK_SELECTED}",
-        f"nx.sh run-many -t {CHECK_UNCONDITIONAL}",
+        f"nx {selection} -t {CHECK_SELECTED}",
+        f"nx run-many -t {CHECK_UNCONDITIONAL}",
     ]
+
+
+#: A traced double for a published CLI other than Nx — uv, llmlint — and for session
+#: setup, which `just bootstrap` runs before anything it is proving here: it records its
+#: call in the trace and answers the coverage readout from the environment.
+TRACED_COMMAND = """#!/usr/bin/env bash
+set -euo pipefail
+printf '%s %s\\n' "$(basename "$0")" "$*" >>"$TRACE_FILE"
+if [[ "$*" == "run coverage report --format=total" ]]; then
+  printf '%s\\n' "${FAKE_COVERAGE_TOTAL:-}"
+  exit "${FAKE_COVERAGE_EXIT:-0}"
+fi
+invocation="$(basename "$0") $*"
+if [[ "${FAIL_COMMAND:-}" == "$(basename "$0")" ]]; then
+  echo "$(basename "$0"): captured failure detail" >&2
+  exit 9
+fi
+"""
+#: What the Nx stand-in prints when a journey makes a call fail.
+NX_FAILURE = "nx: captured failure detail"
+
+
+def _nx_fails(checkout: Path, argv: list[str] | None = None) -> None:
+    """Make ``checkout``'s Nx fail ``argv`` — every call, when none is named — with a detail."""
+    _nx_stand_in_for(checkout).answer(status=9, output=f"{NX_FAILURE}\n", argv=argv)
 
 
 def _run(
@@ -164,39 +197,20 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
     binaries.mkdir()
     shutil.copy2(ROOT / "justfile", checkout / "justfile")
     trace = checkout / "trace"
-    command = """#!/usr/bin/env bash
-set -euo pipefail
-printf '%s %s\\n' "$(basename "$0")" "$*" >>"$TRACE_FILE"
-if [[ "$*" == "run coverage report --format=total" ]]; then
-  printf '%s\\n' "${FAKE_COVERAGE_TOTAL:-}"
-  exit "${FAKE_COVERAGE_EXIT:-0}"
-fi
-if [[ "${ECHO_COMMAND:-}" == "$(basename "$0")" ]]; then echo "$ECHO_LINE"; fi
-if [[ "${BLOCK_COMMAND:-}" == "$(basename "$0")" ]]; then
-  while [[ ! -e "$BLOCK_UNTIL" ]]; do sleep 0.05; done
-fi
-invocation="$(basename "$0") $*"
-if [[ "${FAIL_COMMAND:-}" == "$(basename "$0")" || "${FAIL_INVOCATION:-}" == "$invocation" ]]; then
-  echo "$(basename "$0"): captured failure detail" >&2
-  exit 9
-fi
-if [[ -n "${FAIL_INVOCATIONS:-}" ]] && grep -Fxq -- "$invocation" <<<"$FAIL_INVOCATIONS"; then
-  echo "$invocation: planted failure" >&2
-  exit 9
-fi
-"""
-    uv = binaries / "uv"
-    uv.write_text(command)
-    uv.chmod(0o755)
-    nx = scripts / "nx.sh"
-    nx.write_text(command)
-    nx.chmod(0o755)
-    session_setup = scripts / "session-setup.sh"
-    session_setup.write_text(command)
-    session_setup.chmod(0o755)
-    # The log preservation, coverage readout, and workspace provisioning under test
-    # are the real ones; only the checkers and package managers they wrap are doubled.
+    for double in (binaries / "uv", scripts / "session-setup.sh"):
+        double.write_text(TRACED_COMMAND)
+        double.chmod(0o755)
+    # Nx is the shared recording stand-in, writing its calls into the same trace; the
+    # wrapper in front of it is the real one, and resolves the repository identity it
+    # keys its caches on through git.
+    nx_stand_in(_nx_records(checkout), trace=trace).install(checkout)
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=checkout, check=True)
+    # The Nx wrapper, log preservation, coverage readout, and workspace provisioning
+    # under test are the real ones; only the checkers and package managers they wrap
+    # are doubled.
     for name in (
+        "nx.sh",
+        "require-provisioned.sh",
         "preserved-log.sh",
         "coverage-total.sh",
         "workspace-install.sh",
@@ -225,6 +239,10 @@ def _recipe_env(checkout: Path, trace: Path, **overrides: str) -> dict[str, str]
     env = os.environ.copy()
     env["PATH"] = f"{checkout / 'bin'}:{env['PATH']}"
     env["TRACE_FILE"] = str(trace)
+    # An enclosing gate's claims and scratch belong to another checkout: inherited, the
+    # real wrapper would divert this checkout's logs or register a socket directory there.
+    for inherited in ("ORCHESTRATOR_PRESERVED_LOGS", "ORCHESTRATOR_GATE_SCRATCH"):
+        env.pop(inherited, None)
     env.update(overrides)
     return env
 
@@ -246,9 +264,9 @@ def _gate_checkout(tmp_path: Path) -> tuple[Path, Path]:
     """A recipe checkout `just gate` can run in: a real repo with `origin/main`."""
     checkout, trace = _recipe_checkout(tmp_path)
     # The recipe only checks that llmlint is installed before handing the tier to
-    # Nx; the traced `scripts/nx.sh` double above is what stands in for the run.
+    # Nx; the Nx stand-in is what stands in for the run.
     llmlint = checkout / "bin/llmlint"
-    llmlint.write_text((checkout / "scripts/nx.sh").read_text())
+    llmlint.write_text(TRACED_COMMAND)
     llmlint.chmod(0o755)
     for args in (
         ("init", "-q", "-b", "main"),
@@ -272,7 +290,7 @@ def _gate_checkout(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def _add_bun_double(checkout: Path) -> None:
-    """Trace Bun, and let it provision what the real one would.
+    """Trace Bun, and let it provision what the real one would, Nx being the shared stand-in.
 
     It answers a tree it has already installed the way the real one does — the
     measured `Checked 122 installs across 132 packages (no changes)` — because the
@@ -280,16 +298,17 @@ def _add_bun_double(checkout: Path) -> None:
     whole question the traces below ask, so a double that installed on every call
     would answer it wrong.
     """
+    nx = _nx_stand_in_for(checkout)
     bun = checkout / "bin/bun"
     bun.write_text(
-        """#!/usr/bin/env bash
+        f"""#!/usr/bin/env bash
 set -euo pipefail
 if [[ -x node_modules/.bin/nx ]]; then
   printf 'bun %s (no changes)\\n' "$*" >>"$TRACE_FILE"
   exit 0
 fi
 printf 'bun %s\\n' "$*" >>"$TRACE_FILE"
-if [[ "${FAIL_COMMAND:-}" == "bun" ]]; then
+if [[ "${{FAIL_COMMAND:-}}" == "bun" ]]; then
   echo "bun: captured failure detail" >&2
   exit 9
 fi
@@ -297,7 +316,7 @@ fi
 # callers it races provably arrive while this one holds the lock. Each held install records
 # itself first, which is how a journey reads that one is in Bun and that no second joined
 # it; the bound only ends a hold whose journey died.
-if [[ -n "${BUN_HOLD_RELEASE:-}" ]]; then
+if [[ -n "${{BUN_HOLD_RELEASE:-}}" ]]; then
   printf 'held\n' >>"$BUN_HOLD_RELEASE.holding"
   waited=0
   until [[ -e "$BUN_HOLD_RELEASE" ]] || ((waited >= 6000)); do
@@ -306,11 +325,7 @@ if [[ -n "${BUN_HOLD_RELEASE:-}" ]]; then
   done
 fi
 mkdir -p node_modules/.bin
-cat >node_modules/.bin/nx <<'NX'
-#!/usr/bin/env bash
-printf 'nx %s\n' "$*" >>"$TRACE_FILE"
-NX
-chmod +x node_modules/.bin/nx
+cp {shlex.quote(str(nx.entry_point))} node_modules/.bin/nx
 cat >node_modules/.bin/playwright <<'PLAYWRIGHT'
 #!/usr/bin/env bash
 printf 'playwright %s\n' "$*" >>"$TRACE_FILE"
@@ -321,14 +336,24 @@ chmod +x node_modules/.bin/playwright
     bun.chmod(0o755)
 
 
-def _mark_nx_installed(checkout: Path) -> None:
-    nx = checkout / "node_modules/.bin/nx"
-    nx.parent.mkdir(parents=True, exist_ok=True)
-    nx.write_text(
-        '#!/usr/bin/env bash\nprintf \'nx %s\\n\' "$*" >>"$TRACE_FILE"\n',
-        encoding="utf-8",
-    )
-    nx.chmod(0o755)
+def _nx_records(checkout: Path) -> Path:
+    """Where ``checkout``'s Nx stand-in keeps its records: beside the checkout, not in it."""
+    return checkout.parent / f"{checkout.name}-nx"
+
+
+def _nx_stand_in_for(checkout: Path) -> NxStandIn:
+    """The shared recording Nx for ``checkout``: the one already made for it, or a new one."""
+    records = _nx_records(checkout)
+    if (records / "nx").is_file():
+        return existing_nx_stand_in(records)
+    return nx_stand_in(records)
+
+
+def _mark_nx_installed(checkout: Path) -> NxStandIn:
+    """Provision ``checkout``'s Nx as the shared stand-in, as a locked install would."""
+    nx = _nx_stand_in_for(checkout)
+    nx.install(checkout)
+    return nx
 
 
 def _init_repository(checkout: Path) -> None:
@@ -357,7 +382,7 @@ def test_bootstrap_recipe_reinstalls_the_locked_workspace_from_a_clean_clone(
         "session-setup.sh ",
         "bun install --frozen-lockfile",
         "playwright install chromium",
-        "nx.sh run-many -t bootstrap",
+        "nx run-many -t bootstrap",
     ]
 
 
@@ -549,11 +574,12 @@ def test_check_recipe_parts_an_unresolvable_base_from_a_helper_that_could_not_ru
 
 def test_check_recipe_preserves_captured_nx_failure(tmp_path: Path) -> None:
     checkout, trace = _recipe_checkout(tmp_path)
+    _nx_fails(checkout)
 
-    result = _recipe_run(checkout, trace, "check", fail_command="nx.sh")
+    result = _recipe_run(checkout, trace, "check")
 
     assert result.returncode != 0
-    assert "nx.sh: captured failure detail" in result.stderr
+    assert NX_FAILURE in result.stderr
     assert "check: deterministic checks failed in 2 of 2 phases" in result.stderr
     assert trace.read_text().splitlines() == _check_trace("run-many")
 
@@ -568,14 +594,12 @@ def test_one_check_run_reports_every_phase_that_failed(tmp_path: Path) -> None:
     """
     checkout, trace = _recipe_checkout(tmp_path)
     selected, unconditional = _check_trace("run-many")
-    planted = "\n".join((selected, unconditional))
+    for planted in (selected, unconditional):
+        _nx_stand_in_for(checkout).answer(
+            status=9, output=f"{planted}: planted failure\n", argv=planted.split()[1:]
+        )
 
-    result = _run(
-        "just",
-        "check",
-        cwd=checkout,
-        env=_recipe_env(checkout, trace, FAIL_INVOCATIONS=planted),
-    )
+    result = _run("just", "check", cwd=checkout, env=_recipe_env(checkout, trace))
 
     assert result.returncode != 0
     assert trace.read_text().splitlines() == [selected, unconditional]
@@ -594,13 +618,11 @@ def test_a_check_run_failing_only_in_an_unconditional_phase_still_fails(tmp_path
     """The phase no diff selects decides the verdict too: a green selection is not a pass."""
     checkout, trace = _recipe_checkout(tmp_path)
     _, unconditional = _check_trace("run-many")
-
-    result = _run(
-        "just",
-        "check",
-        cwd=checkout,
-        env=_recipe_env(checkout, trace, FAIL_INVOCATIONS=unconditional),
+    _nx_stand_in_for(checkout).answer(
+        status=9, output=f"{unconditional}: planted failure\n", argv=unconditional.split()[1:]
     )
+
+    result = _run("just", "check", cwd=checkout, env=_recipe_env(checkout, trace))
 
     assert result.returncode != 0
     assert trace.read_text().splitlines() == _check_trace("run-many")
@@ -613,31 +635,30 @@ def test_a_check_run_failing_only_in_an_unconditional_phase_still_fails(tmp_path
 def test_check_recipe_leaves_the_failing_run_readable_after_it_exits(tmp_path: Path) -> None:
     """The diagnosis outlives the process: `cat .logs/check.log` still answers."""
     checkout, trace = _recipe_checkout(tmp_path)
+    _nx_fails(checkout)
 
-    result = _recipe_run(checkout, trace, "check", fail_command="nx.sh")
+    result = _recipe_run(checkout, trace, "check")
 
     assert result.returncode != 0
     log = checkout / ".logs/check.log"
     assert f"full output: {log}" in result.stderr
-    assert "nx.sh: captured failure detail" in log.read_text()
+    assert NX_FAILURE in log.read_text()
     assert oct(log.stat().st_mode & 0o777) == "0o600"
 
 
 def test_check_recipe_log_is_readable_while_the_recipe_is_still_running(
     tmp_path: Path,
 ) -> None:
-    """A stalled run is diagnosable by reading its log, not its file descriptors."""
+    """A stalled run is diagnosable by reading its log, not its file descriptors.
+
+    While Nx is still running, what it has said so far is in the innermost stage's log —
+    the wrapper's own — and the recipe's log is already open beside it.
+    """
     checkout, trace = _recipe_checkout(tmp_path)
     release = tmp_path / "release"
-    env = _recipe_env(
-        checkout,
-        trace,
-        ECHO_COMMAND="nx.sh",
-        ECHO_LINE="running the deterministic tier",
-        BLOCK_COMMAND="nx.sh",
-        BLOCK_UNTIL=str(release),
-    )
-    log = checkout / ".logs/check.log"
+    _nx_stand_in_for(checkout).answer(output="running the deterministic tier\n", hold_until=release)
+    env = _recipe_env(checkout, trace)
+    log = checkout / ".logs/nx.log"
 
     process = subprocess.Popen(
         ["just", "check"], cwd=checkout, env=env, text=True, stdout=subprocess.PIPE
@@ -651,6 +672,7 @@ def test_check_recipe_log_is_readable_while_the_recipe_is_still_running(
         else:  # pragma: no cover - only reached when the log never materializes
             pytest.fail("the running recipe's log never became readable")
         assert process.poll() is None
+        assert (checkout / ".logs/check.log").is_file()
     finally:
         release.touch()
         process.communicate(timeout=60)
@@ -721,7 +743,9 @@ PROVISIONING_REMEDY = "just session-setup"
 
 
 def _recording(path: Path, name: str) -> None:
-    """A stand-in for ``name`` that records each call and the `UV_NO_SYNC` it was handed."""
+    """A stand-in for ``name`` that records each call and the `UV_NO_SYNC` it was handed.
+
+    Never for Nx, whose stand-in is the shared one in `tests/e2e/nx_workspace.py`."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "#!/usr/bin/env bash\n"
@@ -766,7 +790,7 @@ def test_nx_wrapper_runs_no_installer_and_hands_nx_uv_no_sync(tmp_path: Path) ->
     session setup is now the only provisioning, so neither stand-in may be reached.
     """
     checkout = _python_project_wrapper_checkout(tmp_path, "no-installer")
-    _recording(checkout / "node_modules" / ".bin" / "nx", "nx")
+    nx = _mark_nx_installed(checkout)
     trace = tmp_path / "trace"
 
     result = _run(
@@ -779,7 +803,64 @@ def test_nx_wrapper_runs_no_installer_and_hands_nx_uv_no_sync(tmp_path: Path) ->
     )
 
     assert result.returncode == 0, result.stderr
-    assert trace.read_text(encoding="utf-8").splitlines() == ["nx run-many -t test UV_NO_SYNC=1"]
+    assert not trace.exists(), trace.read_text(encoding="utf-8")
+    (call,) = nx.calls()
+    assert call.argv == ("run-many", "-t", "test")
+    assert call.nx_environment["UV_NO_SYNC"] == "1", call.nx_environment
+
+
+def _wrapped_nx_environment(tmp_path: Path, name: str, origin: str) -> dict[str, str]:
+    """What the real wrapper hands Nx in a checkout named ``name`` whose origin is ``origin``."""
+    checkout = _python_project_wrapper_checkout(tmp_path, name)
+    subprocess.run(
+        ["git", "remote", "set-url", "origin", origin],
+        cwd=checkout,
+        check=True,
+        capture_output=True,
+    )
+    nx = _mark_nx_installed(checkout)
+    environment = _unprovided_env(checkout, tmp_path, tmp_path / f"{name}.trace")
+    for inherited in [name for name in environment if name.startswith("NX_")]:
+        del environment[inherited]
+    environment.pop("NODE_COMPILE_CACHE", None)
+    # An enclosing gate's scratch belongs to another checkout: with its NX_SOCKET_DIR
+    # cleared above, the wrapper would register a socket directory with that recorder.
+    environment.pop("ORCHESTRATOR_GATE_SCRATCH", None)
+
+    result = _run(
+        str(checkout / "scripts" / "nx.sh"), "run", "any:target", cwd=checkout, env=environment
+    )
+
+    assert result.returncode == 0, result.stderr
+    (call,) = nx.calls()
+    return call.nx_environment
+
+
+def test_nx_wrapper_loads_the_native_module_in_place_and_keys_its_caches_on_the_origin(
+    tmp_path: Path,
+) -> None:
+    """Nx is told to copy its native module nowhere, and its caches follow the repository.
+
+    Nx copies a ~25 MB native module per workspace path unless told to load it in place,
+    and every dispatch works in a new worktree; so no run may name a copy directory. Two
+    checkouts of one origin at different paths share one computation and compile cache,
+    which a third, of another origin, does not.
+    """
+    origin = "https://example.invalid/one-repository.git"
+    first = _wrapped_nx_environment(tmp_path, "first", origin)
+    second = _wrapped_nx_environment(tmp_path, "second", origin)
+    other = _wrapped_nx_environment(tmp_path, "other", "https://example.invalid/another.git")
+
+    for handed in (first, second, other):
+        assert handed["NX_SKIP_NATIVE_FILE_CACHE"] == "true", handed
+        assert "NX_NATIVE_FILE_CACHE_DIRECTORY" not in handed, handed
+        assert handed["NX_DAEMON"] == "false" and handed["NX_USE_LOCAL"] == "true", handed
+    cache_root = tmp_path / "cache" / "ai-orchestrator"
+    assert Path(first["NX_CACHE_DIRECTORY"]).parent == cache_root / "nx", first
+    assert Path(first["NODE_COMPILE_CACHE"]).parent == cache_root / "node-compile", first
+    for cache in ("NX_CACHE_DIRECTORY", "NODE_COMPILE_CACHE"):
+        assert first[cache] == second[cache], cache
+        assert first[cache] != other[cache], cache
 
 
 def test_nx_wrapper_refuses_a_checkout_without_nx_naming_session_setup(tmp_path: Path) -> None:
@@ -814,7 +895,7 @@ def _unprovisioned_checkout(tmp_path: Path) -> Path:
         shutil.copy2(ROOT / name, checkout / name)
     for script in ("nx.sh", "preserved-log.sh", "require-provisioned.sh"):
         shutil.copy2(ROOT / "scripts" / script, checkout / "scripts" / script)
-    _recording(checkout / "node_modules" / ".bin" / "nx", "nx")
+    _mark_nx_installed(checkout)
     subprocess.run(["git", "init", "-q"], cwd=checkout, check=True, capture_output=True)
     subprocess.run(
         ["git", "remote", "add", "origin", "https://example.invalid/unprovisioned.git"],
@@ -854,7 +935,8 @@ def test_an_unprovisioned_checkout_is_refused_by_nx_and_by_a_uv_running_recipe(
         assert refused.returncode != 0, (command, refused.stdout)
         assert PROVISIONING_REMEDY in refused.stderr, (command, refused.stderr)
         assert not (checkout / ".venv").exists(), command
-    assert not trace.exists(), "Nx ran in a checkout that was refused"
+    nx = _nx_stand_in_for(checkout)
+    assert nx.calls() == [], "Nx ran in a checkout that was refused"
 
     provided = _unprovided_env(
         checkout, tmp_path, trace, UV_PROJECT_ENVIRONMENT=str(ROOT / ".venv"), UV_NO_SYNC="1"
@@ -864,7 +946,9 @@ def test_an_unprovisioned_checkout_is_refused_by_nx_and_by_a_uv_running_recipe(
 
         assert ran.returncode == 0, (command, ran.stdout + ran.stderr)
     assert not (checkout / ".venv").exists()
-    assert trace.read_text(encoding="utf-8").splitlines() == ["nx run anything UV_NO_SYNC=1"]
+    (call,) = nx.calls()
+    assert call.argv == ("run", "anything")
+    assert call.nx_environment["UV_NO_SYNC"] == "1", call.nx_environment
 
 
 def test_the_provisioning_check_reads_a_relative_environment_where_uv_does(
@@ -1552,35 +1636,24 @@ def test_a_nested_nx_run_cannot_erase_the_running_one_s_log(tmp_path: Path) -> N
     `.logs/nx.log` the outer one was still writing and truncated it — leaving a
     running check uninspectable at the moment a reader needs it.
 
-    So the doubled workspace Nx here does what pytest does to its parent: it invokes
-    `scripts/nx.sh` again, in the same checkout, from inside the outer run's own
-    process tree. The outer log has to still hold what it wrote *before* the nested
-    run, and go on to hold what it writes after.
+    So while the outer run's Nx — the shared stand-in — is held, the journey starts
+    `scripts/nx.sh` again in the same checkout under exactly the environment that Nx
+    was handed, which is what any process it started would inherit, as pytest under it
+    does. The outer log has to still hold what it wrote *before* the nested run, and go
+    on to hold what it writes after.
     """
     checkout = _nx_nesting_checkout(tmp_path)
-    nested_started = tmp_path / "nested.started"
     release = tmp_path / "release"
-    nx = checkout / "node_modules/.bin/nx"
-    nx.write_text(
-        "#!/usr/bin/env bash\n"
-        "set -euo pipefail\n"
-        # The nested run fails, so it also has to *name* where its own evidence
-        # went — a diverted log nobody can find would be no better than a lost one.
-        'if [[ -n "${NX_NESTING_INNER:-}" ]]; then\n'
-        '  echo "inner nx ran" >&2\n'
-        "  exit 1\n"
-        "fi\n"
-        'echo "outer line before the nested run"\n'
-        # The nested invocation, inheriting this process tree's environment
-        # exactly as the suite's own `just lint-llm-diff` does.
-        f'NX_NESTING_INNER=1 "{checkout}/scripts/nx.sh" run inner >"{tmp_path}/inner.out" 2>&1'
-        " || true\n"
-        f'touch "{nested_started}"\n'
-        f'while [[ ! -e "{release}" ]]; do sleep 0.05; done\n'
-        'echo "outer line after the nested run"\n',
-        encoding="utf-8",
+    nx = _nx_stand_in_for(checkout)
+    nx.answer(
+        argv=["run", "outer"],
+        output="outer line before the nested run\n",
+        hold_until=release,
+        output_after="outer line after the nested run\n",
     )
-    nx.chmod(0o755)
+    # The nested run fails, so it also has to *name* where its own evidence went — a
+    # diverted log nobody can find would be no better than a lost one.
+    nx.answer(argv=["run", "inner"], status=1, output="inner nx ran\n")
     env = os.environ.copy()
     env["PATH"] = f"{checkout / 'bin'}:{env['PATH']}"
     env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
@@ -1599,11 +1672,22 @@ def test_a_nested_nx_run_cannot_erase_the_running_one_s_log(tmp_path: Path) -> N
         stderr=subprocess.PIPE,
     )
     try:
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline and not nested_started.exists():
-            assert process.poll() is None, "the outer run exited before nesting"
-            time.sleep(0.05)
-        assert nested_started.exists(), "the nested run never completed"
+        until(
+            "the outer run's Nx to be holding",
+            lambda: (
+                outer_log.exists()
+                and "outer line before the nested run" in outer_log.read_text(encoding="utf-8")
+            ),
+            seconds=60,
+            state=lambda: f"outer run exit status: {process.poll()}",
+        )
+        (outer,) = nx.calls()
+        inner = _run(
+            str(checkout / "scripts" / "nx.sh"), "run", "inner", cwd=checkout, env=outer.environment
+        )
+        (tmp_path / "inner.out").write_text(inner.stdout + inner.stderr, encoding="utf-8")
+        assert inner.returncode != 0, inner.stdout + inner.stderr
+        assert process.poll() is None, "the outer run exited before the nested one finished"
         # The moment that used to lose the evidence: the nested run has been and
         # gone while the outer one is still going.
         assert "outer line before the nested run" in outer_log.read_text(encoding="utf-8")
@@ -1630,15 +1714,9 @@ def test_check_recipe_log_records_the_credential_name_not_its_value(tmp_path: Pa
     checkout, trace = _recipe_checkout(tmp_path)
     token = "sk-ant-oat01-not-a-real-credential"
 
-    result = _recipe_run(
-        checkout,
-        trace,
-        "check",
-        fail_command="nx.sh",
-        CLAUDE_CODE_OAUTH_TOKEN=token,
-        ECHO_COMMAND="nx.sh",
-        ECHO_LINE=f"CLAUDE_CODE_OAUTH_TOKEN={token}",
-    )
+    _nx_stand_in_for(checkout).answer(status=9, output=f"CLAUDE_CODE_OAUTH_TOKEN={token}\n")
+
+    result = _recipe_run(checkout, trace, "check", CLAUDE_CODE_OAUTH_TOKEN=token)
 
     assert result.returncode != 0
     log = (checkout / ".logs/check.log").read_text()
@@ -1728,19 +1806,14 @@ def test_gate_recipe_leaves_the_failing_llmlint_run_readable(tmp_path: Path) -> 
     # The llmlint tier alone, not the deterministic stages `just check` runs
     # through the same Nx double: this asserts the judged stage's log, the stage
     # after `validate` and before the deterministic tier.
-    result = _recipe_run(
-        checkout,
-        trace,
-        "gate",
-        "origin",
-        "main",
-        FAIL_INVOCATION="nx.sh run workspace:lint-llm-diff",
-    )
+    _nx_fails(checkout, ["run", "workspace:lint-llm-diff"])
+
+    result = _recipe_run(checkout, trace, "gate", "origin", "main")
 
     assert result.returncode != 0
     log = checkout / ".logs/gate-llmlint.log"
     assert f"full output: {log}" in result.stderr
-    assert "nx.sh: captured failure detail" in log.read_text()
+    assert NX_FAILURE in log.read_text()
 
 
 def test_gate_recipe_ends_on_a_judged_refusal_before_the_deterministic_tier(
@@ -1753,14 +1826,9 @@ def test_gate_recipe_ends_on_a_judged_refusal_before_the_deterministic_tier(
     """
     checkout, trace = _gate_checkout(tmp_path)
 
-    result = _recipe_run(
-        checkout,
-        trace,
-        "gate",
-        "origin",
-        "main",
-        FAIL_INVOCATION="nx.sh run workspace:lint-llm-diff",
-    )
+    _nx_fails(checkout, ["run", "workspace:lint-llm-diff"])
+
+    result = _recipe_run(checkout, trace, "gate", "origin", "main")
 
     assert result.returncode != 0, result.stdout
     log = checkout / ".logs/gate-llmlint.log"
@@ -1774,7 +1842,7 @@ def test_gate_recipe_ends_on_a_judged_refusal_before_the_deterministic_tier(
     ran = trace.read_text(encoding="utf-8").splitlines()
     assert ran == [
         "llmlint validate --diff-base origin/main",
-        "nx.sh run workspace:lint-llm-diff",
+        "nx run workspace:lint-llm-diff",
     ], ran
 
 
@@ -1784,14 +1852,9 @@ def test_gate_recipe_reports_a_deterministic_failure_after_a_green_judge(
     """The last stage's refusal keeps its own message and log, and claims no pass."""
     checkout, trace = _gate_checkout(tmp_path)
 
-    result = _recipe_run(
-        checkout,
-        trace,
-        "gate",
-        "origin",
-        "main",
-        FAIL_INVOCATION=f"nx.sh run-many -t {CHECK_UNCONDITIONAL}",
-    )
+    _nx_fails(checkout, ["run-many", "-t", CHECK_UNCONDITIONAL])
+
+    result = _recipe_run(checkout, trace, "gate", "origin", "main")
 
     assert result.returncode != 0, result.stdout
     log = checkout / ".logs/gate-check.log"
@@ -1801,8 +1864,8 @@ def test_gate_recipe_reports_a_deterministic_failure_after_a_green_judge(
     assert f"rerun 'just gate origin main' (full output: {log})" in result.stderr
     assert not [line for line in result.stdout.splitlines() if line.startswith("gate: ")]
     ran = trace.read_text(encoding="utf-8").splitlines()
-    assert ran.index("nx.sh run workspace:lint-llm-diff") < ran.index(
-        f"nx.sh run-many -t {CHECK_UNCONDITIONAL}"
+    assert ran.index("nx run workspace:lint-llm-diff") < ran.index(
+        f"nx run-many -t {CHECK_UNCONDITIONAL}"
     ), ran
 
 
@@ -1912,8 +1975,8 @@ def test_gate_recipe_validates_first_then_judges_then_checks(tmp_path: Path) -> 
     assert result.returncode == 0, result.stdout + result.stderr
     ran = trace.read_text(encoding="utf-8").splitlines()
     assert ran[0] == "llmlint validate --diff-base origin/main", ran
-    assert ran[1] == "nx.sh run workspace:lint-llm-diff", ran
-    assert any(line.startswith("nx.sh ") and "-t format-check" in line for line in ran[2:]), ran
+    assert ran[1] == "nx run workspace:lint-llm-diff", ran
+    assert any(line.startswith("nx ") and "-t format-check" in line for line in ran[2:]), ran
     assert not any("-t format-check" in line for line in ran[:2]), ran
     assert [line for line in result.stdout.splitlines() if line.startswith("gate: ")] == [
         "gate: complete gate passed (line coverage 96.41%)"
@@ -1982,6 +2045,8 @@ def test_upgrade_recipe_runs_bun_and_reports_one_success_line(tmp_path: Path) ->
     checkout, trace = _recipe_checkout(tmp_path)
     cache = _upgrade_manifest_cache()
     _seed_upgrade_manifest(checkout, cache)
+    # The real Bun, which then puts the Nx stand-in back in place of the Nx it installed.
+    installed = bun_installing_the_nx_stand_in(checkout / "bin", _nx_stand_in_for(checkout))
 
     result = _recipe_run(checkout, trace, "upgrade")
 
@@ -1990,11 +2055,13 @@ def test_upgrade_recipe_runs_bun_and_reports_one_success_line(tmp_path: Path) ->
     assert trace.read_text().splitlines() == [
         "uv lock --upgrade",
         "uv sync",
-        f"nx.sh run-many -t {UPGRADE_TARGETS}",
+        f"nx run-many -t {UPGRADE_TARGETS}",
     ]
     # Bun really ran: it is the only thing in this recipe that is not a double, and
-    # a `node_modules` it linked is the evidence the doubles cannot manufacture.
-    assert (checkout / "node_modules" / ".bin" / "nx").exists()
+    # the Nx shim it linked into a `node_modules` is evidence no double manufactures.
+    shim = Path(installed.read_text(encoding="utf-8").strip())
+    assert shim.is_relative_to((checkout / "node_modules" / "nx").resolve()), shim
+    assert os.access(shim, os.X_OK), shim
     _publish_upgrade_manifest(checkout, cache)
 
 

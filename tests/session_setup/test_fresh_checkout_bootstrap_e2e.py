@@ -6,11 +6,19 @@ The justfile exports `UV_NO_SYNC=1` to every recipe, so this journey is what sho
 export suppresses nothing bootstrap needs: the setup's `uv sync` and the
 `orchestrator:bootstrap` target's `uv sync --locked` are syncs, which `UV_NO_SYNC` does
 not reach, where a `uv run` would have provisioned nothing.
+
+Nx is a published CLI, doubled at its binary like the others (`tests/AGENTS.md`): the
+recipe's own installer writes `node_modules/.bin/nx`, so the double is of the installer
+it delegates to — a `bun` that runs the real one and then puts the shared Nx stand-in in
+place of the shim it wrote — and what the recipe asks of Nx is read off that stand-in.
+
+llmlint: ignore-file[e2e_not_mocked] Bun runs for real and only has its Nx shim swapped
+afterwards, and Nx is a published CLI doubled at its binary as `tests/AGENTS.md` permits;
+the recipe, session setup and `scripts/nx.sh` all run unmodified.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -20,7 +28,15 @@ from pathlib import Path
 
 import pytest
 import pytest_temp_root
-from nx_workspace import copy_working_tree, missing_plan_roots, read_a_plan_graph
+from nx_workspace import (
+    NxStandIn,
+    bun_installing_the_nx_stand_in,
+    copy_working_tree,
+    missing_plan_roots,
+    nx_stand_in,
+    pinned_nx_installation_problems,
+    read_a_plan_graph,
+)
 from offline_installs import NO_NETWORK
 from waits import until
 
@@ -43,6 +59,9 @@ class Bootstrapped:
     root: Path
     ran: subprocess.CompletedProcess[str]
     env: dict[str, str]
+    nx: NxStandIn
+    #: Where the Nx shim Bun's last install wrote resolved, before the stand-in replaced it.
+    installed_nx: Path
 
     def run(self, *command: str) -> subprocess.CompletedProcess[str]:
         """Run a read in the copy, under the environment the recipe ran under."""
@@ -91,8 +110,14 @@ def bootstrapped(
     listing.write_text("", encoding="utf-8")
     for directory in ("oneagentgraph-state", "tmp"):
         (base / directory).mkdir()
+    nx = nx_stand_in(base / "nx")
+    installed_nx = bun_installing_the_nx_stand_in(base / "bin", nx)
+    inherited = {
+        name: value for name, value in os.environ.items() if name not in PROVIDED_ENVIRONMENT
+    }
     environment = {
-        **{name: value for name, value in os.environ.items() if name not in PROVIDED_ENVIRONMENT},
+        **inherited,
+        "PATH": os.pathsep.join([str(base / "bin"), inherited["PATH"]]),
         "UV_NO_SYNC": "1",
         **NO_NETWORK,
         REGISTERED_CHECKOUTS_OVERRIDE: str(listing),
@@ -115,7 +140,13 @@ def bootstrapped(
     )
     _await_host_sweeps([int(pid) for pid in HOST_SWEEP_JOB.findall(ran.stderr)])
     with pytest_temp_root.held_until_scope_ends(request.session, base):
-        yield Bootstrapped(root=root, ran=ran, env=environment)
+        yield Bootstrapped(
+            root=root,
+            ran=ran,
+            env=environment,
+            nx=nx,
+            installed_nx=Path(installed_nx.read_text(encoding="utf-8").strip()),
+        )
 
 
 def _await_host_sweeps(jobs: list[int]) -> None:
@@ -160,10 +191,9 @@ def test_bootstrap_provisions_a_locked_toolchain_in_a_fresh_checkout(
     assert imported.returncode == 0, imported.stderr
     assert Path(imported.stdout.strip()).resolve().is_relative_to(root.resolve()), imported.stdout
 
-    manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
-    reported = bootstrapped.run(str(root / "node_modules" / ".bin" / "nx"), "--version")
-    assert reported.returncode == 0, reported.stderr
-    assert f"Local: v{manifest['devDependencies']['nx']}" in reported.stdout, reported.stdout
+    problems = pinned_nx_installation_problems(root, bootstrapped.installed_nx)
+    assert not problems, problems
+    assert bootstrapped.nx.argvs() == [["run-many", "-t", "bootstrap"]], bootstrapped.nx.argvs()
 
 
 def test_bootstrap_leaves_every_plan_root_the_store_reads(bootstrapped: Bootstrapped) -> None:

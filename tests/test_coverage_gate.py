@@ -96,7 +96,7 @@ def precision(report_config: dict[str, object]) -> int:
 
 @pytest.fixture(scope="module")
 def targets() -> dict[str, dict]:
-    """The real Nx target declarations this module's fixture project imitates.
+    """This checkout's own Nx target declarations, which this module's fixture project imitates.
 
     A target that names no ``command`` of its own (``budgets`` among them) runs the one
     ``nx.json``'s ``targetDefaults`` states, so each is read with that default merged

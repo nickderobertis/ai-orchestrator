@@ -2092,3 +2092,72 @@ def test_every_key_covers_the_declarations_its_resolution_reads() -> None:
         "`{projectRoot}/project.json` in `testSupport`, and a project its own in its key: "
         f"{uncovered}"
     )
+
+
+# The declarations below are what Nx's caching of these targets rests on. Re-proving that
+# Nx replays or re-runs over them is Nx's own suite's job, so each is held here as written,
+# as every other key in this module is.
+#: What the judged tier's verdict depends on beyond the tree: the base it is judged
+#: against and the judge itself — its rules, plugins and model — as `llmlint fingerprint`
+#: prints them.
+LLMLINT_TIER_INPUTS = (
+    WHOLE_WORKSPACE,
+    {"env": "LLMLINT_DIFF_BASE_SHA"},
+    {"runtime": "llmlint fingerprint"},
+)
+#: What a deterministic budget's verdict depends on beyond its project's own tree: its
+#: dependencies' production inputs, and the pinned and locked checker that measures it.
+BUDGET_INPUTS = (
+    "^production",
+    "{workspaceRoot}/config/onebudgetspec.version",
+    "{workspaceRoot}/uv.lock",
+)
+
+
+def test_the_judged_tier_is_keyed_on_its_base_and_its_judge() -> None:
+    """A pass replays only for the tree, base commit and judge it was judged under."""
+    declared = _nx_config()["targetDefaults"]["lint-llm-diff"]
+    assert declared["cache"] is True, declared
+    for needed in LLMLINT_TIER_INPUTS:
+        assert needed in declared["inputs"], (
+            f"lint-llm-diff's key lacks {needed}, so a verdict would replay for a tree, base "
+            f"or judge it was never judged under: {declared['inputs']}"
+        )
+
+
+def test_a_deterministic_budget_is_keyed_on_its_dependencies_and_its_checker() -> None:
+    """`budgets` replays only while what it measures and the checker that measures it hold."""
+    declared = _nx_config()["targetDefaults"][BUDGET_SCOPED]
+    assert declared["cache"] is True, declared
+    for needed in BUDGET_INPUTS:
+        assert needed in declared["inputs"], (
+            f"{BUDGET_SCOPED}'s key lacks {needed}, so a budget would replay after what it "
+            f"measures or its checker moved: {declared['inputs']}"
+        )
+
+
+def test_a_host_budget_is_measured_on_every_run() -> None:
+    """`budgets-host` reads the host, which no memo describes, so Nx never replays it."""
+    declared = _nx_config()["targetDefaults"][BUDGET_HOST_SCOPED]
+    assert declared["cache"] is False, declared
+
+
+def test_every_target_recording_telemetry_declares_it_among_its_outputs() -> None:
+    """A replayed test restores the telemetry its project's budgets then read.
+
+    Nx restores only a cached task's declared outputs, so a target recording into a
+    `BUDGET_TELEMETRY_DIR` it does not declare replays with the figures gone, and the
+    budget reading them fails on nothing recorded.
+    """
+    recording = [
+        (f"{declaration['name']}:{target}", match.group(1), spec.get("outputs", []))
+        for declaration in project_declarations().values()
+        for target, spec in declaration.get("targets", {}).items()
+        if (match := re.search(r"\bBUDGET_TELEMETRY_DIR=(\S+)", spec.get("command", "")))
+    ]
+    assert recording, "no target records telemetry, so this guard reads nothing"
+    for task, directory, outputs in sorted(recording):
+        assert f"{{workspaceRoot}}/{directory}" in outputs, (
+            f"{task} records telemetry into {directory} but does not declare it among its "
+            f"outputs, so a replay restores none: {outputs}"
+        )

@@ -973,9 +973,9 @@ deferred branch protection, so it becomes enforceable the day that deferral ends
   measurement rather than `auto`: the xdist curve is flat past four on a host also
   running dispatches, and Nx's slots are held to a load ceiling of this host's `nproc`.
 - **Tests are realistic, not mocked.** The suite drives the real `just` recipes, the
-  real wrapper scripts, the real `oneharness` CLI, and real Nx; only the paid model and
-  the published CLIs a recipe delegates to are doubled, at that boundary and nothing
-  above it, because each engine is proven in its own repository and a real
+  real wrapper scripts and the real `oneharness` CLI; only the paid model and the
+  published CLIs a recipe delegates to — Nx among them, doubled at its binary like the
+  others — are doubled, at that boundary and nothing above it, because each engine is proven in its own repository and a real
   `onepipeline start` here would launch agents. Never double a recipe, a wrapper
   script, or the shell they run in.
 - Validate external inputs at trust boundaries: a persona before dispatch (`just

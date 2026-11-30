@@ -101,11 +101,12 @@ def until(
 #: other guard here, so the default is forty minutes on an unloaded host.
 #:
 #: A ceiling rather than a deadline, and chosen from what the slowest legitimate call in
-#: this suite costs: provisioning a checkout, a real Nx run over the whole workspace, a
-#: judged lint tier, an install from PyPI. Those are minutes, and several times that on a
-#: loaded host, so this sits far above all of them — a call that reaches it has stopped
-#: rather than slowed. It is deliberately not tuned per call: a site that needs a tighter
-#: bound states its own, and stating one is what turns this off for that call.
+#: this suite costs: provisioning a checkout, a recipe's run over a copy of the whole
+#: workspace, a judged lint tier, an install from PyPI. Those are minutes, and several
+#: times that on a loaded host, so this sits far above all of them — a call that reaches
+#: it has stopped rather than slowed. It is deliberately not tuned per call: a site that
+#: needs a tighter bound states its own, and stating one is what turns this off for that
+#: call.
 BLOCKING_SECONDS = 600
 
 #: This suite's own root. A frame under it is what makes a blocking call one of ours, so

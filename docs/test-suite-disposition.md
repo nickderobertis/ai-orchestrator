@@ -40,14 +40,14 @@ items were replaced by three recipe-coverage items.
 | `tests/dag_ui/test_dag_ui_serving_e2e.py` | Keep all | Drives this checkout's two serving recipes over the published `onepipeline-api serve [--ui]`, which answers the view and its data on one origin. UI behavior itself is not asserted. |
 | `tests/e2e/registry_and_recipes/test_delegated_recipes_e2e.py` | Convert | Keeps every existing journey, adds the previously absent real `repo-policy` delegation and `lint-llm-validate` validator journey. |
 | `tests/e2e/workspace_copies/test_gate_selection_e2e.py` | Keep all | Drives this checkout's comparison-base script and pre-push hook. |
-| `tests/e2e/workspace_copies/test_llmlint_cache_e2e.py` | Convert | Keeps the journeys over what this checkout's llmlint recipe and target refuse, report and pass on; its replay and re-run journeys are removed, because which change replays or re-runs a target is Nx's behaviour over this checkout's configuration. |
+| `tests/e2e/workspace_copies/test_llmlint_cache_e2e.py` | Convert | Keeps the journeys over what this checkout's llmlint recipe and target refuse, report and pass on; its replay and re-run journeys are removed, because which change replays or re-runs a target is Nx's behaviour over this checkout's configuration, which `tests/tree_scans/test_nx_cache_scope.py` holds as declared. Nx is a published CLI doubled at its binary like the others: the recipes are read off what they hand the shared stand-in in `tests/e2e/nx_workspace.py`, and the target off its declared command. |
 | `tests/e2e/launch_monitor_observer/test_oneharness_timeout_e2e.py` | Keep | Drives the real wrapper and real oneharness CLI timeout boundary. |
 | `tests/e2e/launch_monitor_observer/test_orchestrate_launch_e2e.py` | Convert; details below | Retains configuration/adoption proof and removes three `onepipeline` semantic re-proofs. |
 | `tests/e2e/launch_monitor_observer/test_quota_fallthrough_e2e.py` | Keep all | Required real oneharness fallback-chain journey. |
 | `tests/e2e/test_repo_registry_apply_e2e.py` | Keep all | Drives this checkout's tracked checkout/rules installer; it does not re-prove onevcs lifecycle behavior. |
 | `tests/session_setup_pypi/test_session_setup_e2e.py` | Keep all | Required real PyPI installation journey for adopted releases. |
 | `tests/e2e/workspace_copies/test_workspace_contract_e2e.py` | Convert | Adds the missing non-recursive proof of the `test-e2e` entry point and drops the journeys of the removed cross-worktree Nx check and of an install lock shared between checkouts; all other cases still drive this checkout's quality, bootstrap, log, and workspace wrappers, and its one-checkout install lock. |
-| `tests/e2e/workspace_copies/test_nx_wrapper_version_e2e.py` | Keep all | Drives this checkout's `scripts/nx.sh` in this checkout and holds the Nx it runs to the `package.json` pin. |
+| `test_nx_wrapper_version_e2e.py`, formerly beside it | Delete | Its subject was Nx's own `--version` report. That the pinned Nx is installed is held without running it by the provisioning journeys, and what `scripts/nx.sh` hands Nx by the workspace-contract journeys over the shared Nx stand-in. |
 
 Helper modules (`conftest.py`, `published_tools.py`, `nx_inputs.py`, and the e2e
 helpers) contain no tests and remain because the kept journeys import them.

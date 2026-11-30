@@ -1565,8 +1565,8 @@ repository file the browser tier's fixture stack imports or names is part of
 guard cannot see an import, so the reads are reconciled from the fixture's own
 import closure, and a fixture that starts loading Python outside the surface fails
 with the named input it has to widen. How Nx then misses or replays on each key is
-Nx's own behaviour over those declarations, and nothing here re-proves it against
-real Nx.
+Nx's own behaviour over those declarations, and nothing here re-proves it: Nx is a
+published CLI, doubled at its binary in every journey like the others.
 
 One more thing has to hold for a replayed test verdict to be usable, and the same scan
 holds it: the measuring tiers declare their coverage data files as

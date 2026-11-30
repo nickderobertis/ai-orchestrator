@@ -26,18 +26,18 @@ repo_key="$(printf '%s' "$repo_identity" | sha256sum | cut -c1-16)" || { echo "n
 cache_root="${XDG_CACHE_HOME:-${HOME}/.cache}/ai-orchestrator/nx/${repo_key}"
 export NX_CACHE_DIRECTORY="$cache_root"
 
-# The *other* Nx cache, keyed the same way so it grows per repository rather than per
-# worktree: Nx copies its 22 MB native module into a directory named from the workspace
-# root, and every dispatch here works in a new one. A sibling of the computation cache
-# rather than that directory itself, because Nx creates `NX_CACHE_DIRECTORY` only when
-# it stores a task result — which is what lets a metadata-only invocation leave nothing
-# behind — while the native loader creates its own on every invocation. See AGENTS.md,
-# "The computation cache those targets use".
-export NX_NATIVE_FILE_CACHE_DIRECTORY="${XDG_CACHE_HOME:-${HOME}/.cache}/ai-orchestrator/nx-native/${repo_key}"
+# Nx loads its native module in place from `node_modules` rather than copying it first.
+# Left to itself, Nx 23 copies that ~25 MB module into a cache directory keyed on the
+# workspace path it starts in and never removes old copies, and every dispatch here works
+# in a new worktree: about 24 GB of copies had accumulated on this host. Not redirecting
+# them only moves them to `/tmp/.nx/<uid>/native-cache`. The cost is Windows-only: a
+# loaded `.node` file is locked there against reinstall while an Nx process runs, which
+# cannot bite on this Linux workspace, whose daemon is off and whose installs are serialized.
+export NX_SKIP_NATIVE_FILE_CACHE=true
 
 # Node's module compile cache, which the Nx CLI turns on and Node otherwise keeps under
 # the temporary directory — where every Nx run left one beside the gate's test files. A
-# persistent per-repository cache beside the two above instead, keyed the same way.
+# persistent per-repository cache beside the computation cache instead, keyed the same way.
 export NODE_COMPILE_CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/ai-orchestrator/node-compile/${repo_key}"
 
 # Under the pre-push gate's recorder (`orchestrator/gate_impact.py`), whose temporary

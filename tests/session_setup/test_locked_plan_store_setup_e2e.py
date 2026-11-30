@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -13,7 +12,7 @@ from pathlib import Path
 from typing import Literal, TypeIs, get_args
 
 import pytest
-from nx_workspace import copy_working_tree
+from nx_workspace import copy_working_tree, pinned_nx_installation_problems
 from offline_installs import NO_NETWORK
 from waits import until
 
@@ -284,25 +283,6 @@ def setup_root(first_setup: FirstSetup) -> Path:
     return first_setup.root
 
 
-def pinned_nx(root: Path) -> str:
-    """The Nx release `package.json` pins, read off the checkout's own manifest."""
-    manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
-    return str(manifest["devDependencies"]["nx"])
-
-
-def installed_nx(root: Path) -> str:
-    """What the Nx binary under the checkout's `node_modules/.bin` reports itself as."""
-    reported = subprocess.run(
-        [str(root / "node_modules" / ".bin" / "nx"), "--version"],
-        cwd=root,
-        env={**os.environ, "NX_DAEMON": "false"},
-        text=True,
-        capture_output=True,
-        check=True,
-    )
-    return reported.stdout
-
-
 def test_session_setup_provisions_a_checkout_that_arrives_with_no_toolchain(
     first_setup: FirstSetup,
 ) -> None:
@@ -316,8 +296,8 @@ def test_session_setup_provisions_a_checkout_that_arrives_with_no_toolchain(
 
     assert started.returncode == 0, started.stdout + started.stderr
     assert (root / ".venv" / "bin" / "python").is_file()
-    assert (root / "node_modules").is_dir()
-    assert f"Local: v{pinned_nx(root)}" in installed_nx(root)
+    problems = pinned_nx_installation_problems(root)
+    assert not problems, problems
 
 
 def _private_tool_directories(root: Path) -> dict[str, str]:

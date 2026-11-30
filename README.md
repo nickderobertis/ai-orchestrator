@@ -99,6 +99,6 @@ results`, and `just goals` are the read-only views over that record. See the
 An early, local, private proof-of-concept — "enough to prove the setup natively
 manages multiple onejudge processes." The full gate runs locally (`just check`);
 CI and repo governance are deliberately deferred (see the "Stack and composition"
-section of [`AGENTS.md`](AGENTS.md)). The e2e suite drives the real recipes, the
-real harness CLI, and real Nx, doubling only the paid model and the published CLIs
-each recipe delegates to.
+section of [`AGENTS.md`](AGENTS.md)). The e2e suite drives the real recipes and the
+real harness CLI, doubling only the paid model and the published CLIs each recipe
+delegates to — Nx among them, doubled at its binary like the others.

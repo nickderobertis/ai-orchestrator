@@ -14,19 +14,23 @@ over result warns rather than fails, because this repository has no CI and a wal
 shared host is no consistent measurement (`scripts/budgets-host.sh`); one whose measurement
 errors still fails.
 
-These journeys build a scratch Nx workspace — this checkout's `nx.json`, root
+These journeys build a scratch workspace — this checkout's `nx.json`, root
 `project.json`, `scripts/` and locked installs, and two projects of their own, each
 registering a budget whose command records that it ran and reports the value a file of
-that project holds, and a `host` one timed as it runs. The focused cache journeys drive
-real Nx; the unconditional-host journey drives the shipped `just check` recipe without
-registering the parent suite as a target.
+that project holds, and a `host` one timed as it runs. What a budget target does is proven
+by running its command as `nx.json` declares it, read at test time (`declared_target`);
+what `just check` asks of Nx is read off the shared Nx stand-in the workspace's
+`node_modules/.bin/nx` is, because Nx is a published CLI doubled at its binary like the
+others. Which change selects, re-runs or replays a budget is Nx's behaviour over the keys
+`tests/tree_scans/test_nx_cache_scope.py` holds.
 
-llmlint: ignore-file[e2e_not_mocked] Nothing is substituted: the two projects are the
-subject, and every command they register is real; the only thing standing in is what a
-budget measures, which is a file the journey writes so that each measurement is known.
+llmlint: ignore-file[e2e_not_mocked] Nx is substituted at its binary, as `tests/AGENTS.md`
+permits for a published CLI a recipe delegates to; the two projects are the subject, every
+command they register, the budget scripts and the recipe are real, and what a budget
+measures is a file the journey writes so that each measurement is known.
 
 llmlint: ignore-file[expensive_tests_stay_behind_their_own_edge] What these spend is a
-scratch workspace of a few files and a handful of Nx invocations over it — no launch and
+scratch workspace of a few files and a handful of budget checks over it — no launch and
 no paid turn — and what they read is `nx.json`, `project.json` and `scripts/`, which the
 code tier's key already covers.
 
@@ -43,12 +47,14 @@ import json
 import os
 import shutil
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 import yaml
-from nx_inputs import SELECTED_TARGETS, UNCONDITIONAL_TARGETS
+from nx_inputs import SELECTED_TARGETS
+from nx_workspace import NxStandIn, declared_target, double_nx, share_this_checkouts_node_modules
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -67,11 +73,7 @@ COPIED = (
     "config/onebudgetspec.version",
 )
 PROJECTS = ("alpha", "beta")
-#: The project `alpha` depends on, whose production inputs its budgets are keyed on.
-DEPENDENCY = "lib"
 THRESHOLD = 10
-#: What Nx prints when it replays a target rather than running it.
-CACHE_HIT = "read the output from the cache"
 #: The remote the scratch workspace's base is published to; never fetched.
 ORIGIN = "https://example.invalid/budget-target.git"
 
@@ -146,11 +148,12 @@ def _budgets(project: str, marker: Path) -> dict:
 
 @dataclass(frozen=True)
 class Workspace:
-    """The scratch workspace, its own Nx cache, and the file each budget run writes to."""
+    """The scratch workspace, its recording Nx, and the file each budget run writes to."""
 
     root: Path
     cache: Path
     marker: Path
+    nx: NxStandIn
 
     def environment(self) -> dict[str, str]:
         dropped = {
@@ -164,7 +167,6 @@ class Workspace:
         return {
             **{key: value for key, value in os.environ.items() if key not in dropped},
             "XDG_CACHE_HOME": str(self.cache),
-            "AI_ORCHESTRATOR_NX_SHOW_OUTPUT": "1",
             "UV_NO_SYNC": "1",
             "UV_PROJECT_ENVIRONMENT": str(REPO_ROOT / ".venv"),
         }
@@ -180,18 +182,14 @@ class Workspace:
             check=False,
         )
 
-    def check(self) -> subprocess.CompletedProcess[str]:
-        """The recipe's diff-selected phase: its selection, and the targets it names."""
-        selection = self._run("./scripts/nx-selection.sh")
-        assert selection.returncode == 0, selection.stdout + selection.stderr
-        assert selection.stdout.split()[0] == "affected", selection.stdout
-        return self._run(
-            "./scripts/nx.sh", *selection.stdout.split(), "-t", ",".join(SELECTED_TARGETS)
+    # llmlint: ignore-block[tests_mirror_real_usage] Running a budget target is Nx's step, and Nx is a published CLI doubled at its binary as tests/AGENTS.md permits, so the command runs as `nx.json` declares it, read at test time rather than copied, with the real budget scripts and onebudgetspec; what `just check` asks Nx for is proven separately through the real recipe and `scripts/nx.sh` against the stand-in.  # noqa: E501 - a directive is one line
+    def target(self, project: str, target: str) -> subprocess.CompletedProcess[str]:
+        """``project``'s ``target``, its command as the declarations state it."""
+        return declared_target(self.root, project, target).run(
+            self.environment(), timeout=e2e_timeout(300)
         )
 
-    def unconditional(self) -> subprocess.CompletedProcess[str]:
-        """The recipe's phase that runs whatever the diff."""
-        return self._run("./scripts/nx.sh", "run-many", "-t", ",".join(UNCONDITIONAL_TARGETS))
+    # llmlint: ignore-end[tests_mirror_real_usage]
 
     def ran(self) -> list[str]:
         if not self.marker.exists():
@@ -199,23 +197,11 @@ class Workspace:
         return self.marker.read_text(encoding="utf-8").splitlines()
 
     def measure(self, project: str, value: int) -> None:
-        """Write what the budget measures, stamped in a later second than the last write.
-
-        Nx 23's file-hash archive reuses a file's stored hash while its size and its
-        modification time in whole seconds are unchanged, so a same-size rewrite inside
-        the second of the write Nx last hashed is invisible to it and the task replays.
-        A person's edit lands seconds later; the journey's lands within a second when two
-        checks run fast, so it is stamped the way an edit would be.
-        """
+        """Write what ``project``'s size budget measures."""
         self.write(f"{project}/value", f"{value}\n")
 
     def write(self, relative: str, text: str) -> None:
-        """Replace a file of the workspace, stamped as `measure` explains."""
-        path = self.root / relative
-        previous = path.stat().st_mtime_ns
-        path.write_text(text, encoding="utf-8")
-        stamp = max(path.stat().st_mtime_ns, (previous // 1_000_000_000 + 1) * 1_000_000_000)
-        os.utime(path, ns=(stamp, stamp))
+        (self.root / relative).write_text(text, encoding="utf-8")
 
 
 @pytest.fixture
@@ -236,18 +222,13 @@ def workspace(tmp_path: Path) -> Workspace:
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / relative, root / relative)
     (root / ".gitignore").write_text("node_modules\n.nx\n.logs\n", encoding="utf-8")
-    (root / "node_modules").symlink_to(REPO_ROOT / "node_modules", target_is_directory=True)
+    share_this_checkouts_node_modules(root)
+    nx = double_nx(root, tmp_path / "nx")
     marker = tmp_path / "ran"
-    (root / DEPENDENCY).mkdir()
-    (root / DEPENDENCY / "project.json").write_text(
-        f'{{"name": "{DEPENDENCY}", "projectType": "library"}}\n', encoding="utf-8"
-    )
-    (root / DEPENDENCY / "source").write_text("measured\n", encoding="utf-8")
     for project in PROJECTS:
         (root / project).mkdir()
         (root / project / "project.json").write_text(
             f'{{"name": "{project}", "projectType": "library", '
-            f'"implicitDependencies": {json.dumps([DEPENDENCY] if project == "alpha" else [])}, '
             '"targets": {"budgets": {}, "budgets-host": {}}}\n',
             encoding="utf-8",
         )
@@ -267,83 +248,101 @@ def workspace(tmp_path: Path) -> Workspace:
         ("update-ref", "refs/remotes/origin/main", "HEAD"),
     ):
         subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
-    return Workspace(root=root, cache=tmp_path / "cache", marker=marker)
+    return Workspace(root=root, cache=tmp_path / "cache", marker=marker, nx=nx)
 
 
-def test_only_the_touched_projects_budgets_run_and_replay_until_its_inputs_move(
+#: Every declared command a journey of this suite runs, as `(project root, target)` in this
+#: checkout's own declarations: the judged tier's and the budget validation's.
+JOURNEY_TARGETS = (("", "lint-llm-diff"), ("", "validate-budgets"))
+
+
+def test_every_declared_command_a_journey_runs_resolves_from_this_checkouts_declarations(
     workspace: Workspace,
 ) -> None:
-    """Selected by the diff, cached on the project's inputs, labelled budgets never run."""
-    workspace.measure("alpha", 6)
+    """Read from the declarations as a journey reads them, each names a command and a cwd.
 
-    first = workspace.check()
+    The scratch workspace carries this checkout's `nx.json` and root `project.json`, and
+    `alpha` inherits `budgets` and `budgets-host` from `nx.json` alone.
+    """
+    for project, target in (*JOURNEY_TARGETS, ("alpha", "budgets"), ("alpha", "budgets-host")):
+        resolved = declared_target(workspace.root, project, target)
+        assert resolved.command.strip(), (project, target)
+        assert resolved.cwd == workspace.root, (project, target, resolved.cwd)
+    budgets = declared_target(workspace.root, "alpha", "budgets")
+    assert budgets.command == "./scripts/budgets.sh alpha/budgets.yaml", budgets.command
 
-    assert first.returncode == 0, first.stdout + first.stderr
-    assert workspace.ran() == ["alpha-size"], (
-        "only the touched project's own budget should run, and never an onepipeline one: "
-        f"{workspace.ran()}"
+
+def _edit_json(path: Path, change: Callable[[dict], None]) -> None:
+    document = json.loads(path.read_text(encoding="utf-8"))
+    change(document)
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+
+def test_a_declared_command_renamed_or_removed_is_refused_naming_the_target(
+    workspace: Workspace,
+) -> None:
+    """A journey running a command the declarations no longer state fails here, by name."""
+    _edit_json(
+        workspace.root / "project.json",
+        lambda project: project["targets"].update(
+            {"lint-llm-check": project["targets"].pop("lint-llm-diff")}
+        ),
     )
-    assert "budget alpha-size: actual 6 bytes" in first.stdout, first.stdout
+    with pytest.raises(LookupError, match="workspace declares no 'lint-llm-diff' target"):
+        declared_target(workspace.root, "", "lint-llm-diff")
 
-    replayed = workspace.check()
-
-    assert replayed.returncode == 0, replayed.stdout + replayed.stderr
-    assert CACHE_HIT in replayed.stdout, replayed.stdout
-    assert workspace.ran() == ["alpha-size"], "an unchanged project's budget ran again"
-
-    workspace.measure("alpha", 8)
-    remeasured = workspace.check()
-
-    assert remeasured.returncode == 0, remeasured.stdout + remeasured.stderr
-    assert workspace.ran() == ["alpha-size", "alpha-size"], workspace.ran()
-    assert "budget alpha-size: actual 8 bytes" in remeasured.stdout, remeasured.stdout
-    assert "actual 6 bytes" not in remeasured.stdout, remeasured.stdout
-
-
-def test_a_host_budget_measures_on_every_check_while_a_deterministic_one_replays(
-    workspace: Workspace,
-) -> None:
-    """Twice over an unchanged tree: the `elapsed` budget runs both times, `reported` once."""
-    workspace.measure("alpha", 6)
-    selected: list[subprocess.CompletedProcess[str]] = []
-
-    for _ in range(2):
-        selected.append(workspace.check())
-        assert selected[-1].returncode == 0, selected[-1].stdout + selected[-1].stderr
-        always = workspace.unconditional()
-        assert always.returncode == 0, always.stdout + always.stderr
-
-    ran = workspace.ran()
-    assert ran.count("alpha-size") == 1, f"the deterministic budget did not replay: {ran}"
-    assert CACHE_HIT in selected[1].stdout, selected[1].stdout
-    assert ran.count("alpha-wall") == 2, f"the host budget was not measured each time: {ran}"
-    assert ran.count("beta-wall") == 2, f"an untouched project's host budget was skipped: {ran}"
-    assert not [entry for entry in ran if entry.endswith("-telemetry")], ran
+    _edit_json(
+        workspace.root / "nx.json", lambda nx: nx["targetDefaults"]["budgets"].pop("command")
+    )
+    with pytest.raises(LookupError, match="alpha:budgets declares no command to run"):
+        declared_target(workspace.root, "alpha", "budgets")
 
 
 @pytest.mark.parametrize(
-    "moved",
-    [f"{DEPENDENCY}/source", "config/onebudgetspec.version", "uv.lock"],
-    ids=["dependency-production-input", "checker-pin", "checker-lock"],
+    ("declaration", "refusal"),
+    [
+        ({"executor": "nx:noop"}, "runs the executor nx:noop"),
+        ({"options": {"args": "--x"}}, "options this reader does not model"),
+        ({"command": "echo {args.x}"}, r"interpolates \['\{args.x\}'\]"),
+    ],
+    ids=["executor", "option", "token"],
 )
-def test_a_deterministic_budget_remeasures_when_what_it_measures_or_its_checker_moves(
-    workspace: Workspace, moved: str
+def test_a_declaration_outside_what_the_reader_models_is_refused(
+    workspace: Workspace, declaration: dict, refusal: str
 ) -> None:
-    """The key beyond the project's own tree: its dependencies, and the checker's pin."""
-    workspace.measure("alpha", 6)
-    for _ in range(2):
-        replayed = workspace.check()
-        assert replayed.returncode == 0, replayed.stdout + replayed.stderr
-    assert CACHE_HIT in replayed.stdout, replayed.stdout
-    assert workspace.ran() == ["alpha-size"], workspace.ran()
-
-    workspace.write(moved, (workspace.root / moved).read_text(encoding="utf-8") + "\n")
-    remeasured = workspace.check()
-
-    assert remeasured.returncode == 0, remeasured.stdout + remeasured.stderr
-    assert workspace.ran().count("alpha-size") == 2, (
-        f"moving {moved} replayed alpha's budgets rather than measuring them: {workspace.ran()}"
+    """Where Nx would run something the reader does not restate, it refuses to guess."""
+    _edit_json(
+        workspace.root / "alpha" / "project.json",
+        lambda project: project["targets"]["budgets"].update(declaration),
     )
+
+    with pytest.raises(LookupError, match=refusal):
+        declared_target(workspace.root, "alpha", "budgets")
+
+
+def test_an_environment_file_nx_would_load_is_refused(workspace: Workspace) -> None:
+    (workspace.root / ".env").write_text("BUDGET=1\n", encoding="utf-8")
+
+    with pytest.raises(LookupError, match=r"Nx would load \['.env'\] into alpha:budgets"):
+        declared_target(workspace.root, "alpha", "budgets")
+
+
+def test_a_projects_budget_targets_measure_its_own_budgets_and_never_an_onepipeline_one(
+    workspace: Workspace,
+) -> None:
+    """`budgets` measures the unlabelled ones, `budgets-host` the `host` ones, neither the rest."""
+    workspace.measure("alpha", 6)
+
+    deterministic = workspace.target("alpha", "budgets")
+
+    assert deterministic.returncode == 0, deterministic.stdout + deterministic.stderr
+    assert workspace.ran() == ["alpha-size"], workspace.ran()
+    assert "budget alpha-size: actual 6 bytes" in deterministic.stdout, deterministic.stdout
+
+    host = workspace.target("alpha", "budgets-host")
+
+    assert host.returncode == 0, host.stdout + host.stderr
+    assert workspace.ran() == ["alpha-size", "alpha-wall"], workspace.ran()
 
 
 def test_an_over_budget_result_in_the_touched_project_fails_the_check(
@@ -351,7 +350,7 @@ def test_an_over_budget_result_in_the_touched_project_fails_the_check(
 ) -> None:
     workspace.measure("alpha", THRESHOLD + 5)
 
-    over = workspace.check()
+    over = workspace.target("alpha", "budgets")
 
     assert over.returncode != 0, over.stdout + over.stderr
     assert "budget alpha-size:" in over.stdout + over.stderr
@@ -363,7 +362,7 @@ def test_the_validation_tier_refuses_a_malformed_nested_budgets_file(
     workspace: Workspace,
 ) -> None:
     """Whatever the diff selects, a budgets file anywhere that will not parse is refused."""
-    passed = workspace.unconditional()
+    passed = workspace.target("", "validate-budgets")
     assert passed.returncode == 0, passed.stdout + passed.stderr
 
     nested = workspace.root / "beta" / "budgets.yaml"
@@ -371,41 +370,45 @@ def test_the_validation_tier_refuses_a_malformed_nested_budgets_file(
     document["budgets"][0]["thresold"] = THRESHOLD
     nested.write_text(yaml.safe_dump(document), encoding="utf-8")
 
-    refused = workspace.unconditional()
+    refused = workspace.target("", "validate-budgets")
 
     assert refused.returncode != 0, refused.stdout + refused.stderr
     reported = refused.stdout + refused.stderr
     assert "beta/budgets.yaml" in reported and "thresold" in reported, reported
-    measured = [entry for entry in workspace.ran() if not entry.endswith("-wall")]
-    assert measured == [], "validation ran a budget's command"
+    assert workspace.ran() == [], "validation ran a budget's command"
 
 
 # The fixture also reads uv.lock and the checker pin, which `budget-gate`'s
 # `budgetGateWorkspace` key names, so this journey runs in `budget-gate:test` beside the rest.
-def test_real_check_measures_host_budgets_when_no_project_is_touched(
+def test_real_check_asks_for_every_host_budget_when_no_project_is_touched(
     workspace: Workspace,
 ) -> None:
-    """A file outside all project roots still gets every host budget checked."""
+    """A file outside all project roots still has `just check` ask for every host budget.
+
+    The diff phase is the selection `scripts/nx-selection.sh` makes against the origin's
+    base; the second phase names the host budgets and the validation of every budgets file
+    whatever that selection reached.
+    """
     (workspace.root / "operator-note.txt").write_text("outside projects\n", encoding="utf-8")
 
-    for _ in range(2):
-        checked = workspace._run("just", "check")
-        assert checked.returncode == 0, checked.stdout + checked.stderr
-        assert "all deterministic checks passed" in checked.stdout, checked.stdout
+    checked = workspace._run("just", "check")
 
-    ran = workspace.ran()
-    assert ran.count("alpha-wall") == 2, ran
-    assert ran.count("beta-wall") == 2, ran
-    assert not [entry for entry in ran if not entry.endswith("-wall")], ran
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    assert "all deterministic checks passed" in checked.stdout, checked.stdout
+    assert workspace.nx.argvs() == [
+        ["affected", "--base", "origin/main", "-t", ",".join(SELECTED_TARGETS)],
+        ["run-many", "-t", "test-checkouts,coverage,validate-budgets,budgets-host"],
+    ], workspace.nx.argvs()
+    assert workspace.ran() == [], "the recipe measured a budget itself rather than through Nx"
 
 
 def test_a_host_variable_budget_over_its_threshold_warns_and_fails_nothing(
     workspace: Workspace,
 ) -> None:
-    """Measured and reported over on the unconditional phase, which still passes, and says why."""
+    """Measured and reported over by `budgets-host`, which still passes, and says why."""
     workspace.write("alpha/variable", f"{THRESHOLD + 5}\n")
 
-    always = workspace.unconditional()
+    always = workspace.target("alpha", "budgets-host")
 
     said = always.stdout + always.stderr
     assert always.returncode == 0, said
@@ -413,7 +416,6 @@ def test_a_host_variable_budget_over_its_threshold_warns_and_fails_nothing(
     assert "— over" in said, said
     assert "warning: budget alpha-variable is over" in said, said
     assert "labelled host-variable" in said, said
-    assert "budget beta-variable: actual 5 seconds" in said, said
 
 
 def test_a_host_variable_budget_whose_measurement_errors_fails_the_check(
@@ -422,7 +424,7 @@ def test_a_host_variable_budget_whose_measurement_errors_fails_the_check(
     """A measurement that could not be taken is never read as within, however it is labelled."""
     workspace.write("alpha/variable", "not a number\n")
 
-    always = workspace.unconditional()
+    always = workspace.target("alpha", "budgets-host")
 
     said = always.stdout + always.stderr
     assert always.returncode != 0, said
@@ -438,7 +440,7 @@ def test_a_strict_host_budget_over_its_threshold_still_fails_the_check(
     wall["threshold"] = 0
     workspace.write("alpha/budgets.yaml", yaml.safe_dump(budgets))
 
-    always = workspace.unconditional()
+    always = workspace.target("alpha", "budgets-host")
 
     said = always.stdout + always.stderr
     assert always.returncode != 0, said
@@ -450,10 +452,10 @@ def test_a_strict_host_budget_over_its_threshold_still_fails_the_check(
 def test_an_accepted_overrun_budget_over_its_threshold_warns_and_fails_nothing(
     workspace: Workspace,
 ) -> None:
-    """Over on the touched project's cached target, which still passes, and says why."""
+    """Over on the touched project's `budgets` target, which still passes, and says why."""
     workspace.write("alpha/accepted", f"{THRESHOLD + 5}\n")
 
-    checked = workspace.check()
+    checked = workspace.target("alpha", "budgets")
 
     said = checked.stdout + checked.stderr
     assert checked.returncode == 0, said
@@ -470,7 +472,7 @@ def test_an_accepted_overrun_budget_beside_a_strict_one_over_still_fails_the_che
     workspace.write("alpha/accepted", f"{THRESHOLD + 5}\n")
     workspace.measure("alpha", THRESHOLD + 5)
 
-    checked = workspace.check()
+    checked = workspace.target("alpha", "budgets")
 
     said = checked.stdout + checked.stderr
     assert checked.returncode != 0, said
@@ -484,7 +486,7 @@ def test_an_accepted_overrun_budget_whose_measurement_errors_fails_the_check(
     """A figure that could not be taken is never read as within, labelled or not."""
     workspace.write("alpha/accepted", "not-a-number\n")
 
-    checked = workspace.check()
+    checked = workspace.target("alpha", "budgets")
 
     said = checked.stdout + checked.stderr
     assert checked.returncode != 0, said

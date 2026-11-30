@@ -10,14 +10,18 @@ budgets read, and that none of the session's host steps ran.
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from nx_workspace import copy_working_tree, missing_plan_roots, read_a_plan_graph
+from nx_workspace import (
+    copy_working_tree,
+    missing_plan_roots,
+    pinned_nx_installation_problems,
+    read_a_plan_graph,
+)
 from offline_installs import NO_NETWORK
 
 #: Every way a caller points uv at an environment, or the hook at a comparison base,
@@ -134,17 +138,8 @@ def test_the_hook_provisions_an_unprovisioned_worktree_before_its_gate(pushed: P
 
     assert (root / ".venv" / "bin" / "python").is_file()
     assert os.access(root / ".venv" / "bin" / "onebudgetspec", os.X_OK)
-    manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
-    reported = subprocess.run(
-        [str(root / "node_modules" / ".bin" / "nx"), "--version"],
-        cwd=root,
-        env=pushed.env,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert reported.returncode == 0, reported.stderr
-    assert f"Local: v{manifest['devDependencies']['nx']}" in reported.stdout, reported.stdout
+    problems = pinned_nx_installation_problems(root)
+    assert not problems, problems
 
 
 def test_the_hooks_provisioning_runs_none_of_the_sessions_host_steps(pushed: Pushed) -> None:

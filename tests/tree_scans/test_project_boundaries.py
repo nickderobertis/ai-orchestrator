@@ -7,19 +7,19 @@ journeys in every key the unit reaches, and a test project depending on another 
 an edit to one select the other. Nothing in Nx reads tags on its own, so this does.
 
 The rules are read from the table in `tests/AGENTS.md`, where a contributor adding a project
-reads them, so they are stated once; the edges are read from the project graph Nx itself
-builds — every `implicitDependencies` entry and every edge Nx infers — rather than from the
-declarations alone, so an edge a plugin or a source import adds is held to the same rules.
+reads them, so they are stated once; the graph is built from every tracked `project.json` —
+its `name`, its `tags` and each `implicitDependencies` entry. `nx.json` declares no plugins,
+so those declarations are the whole of the graph Nx builds from them: a `project.json` is
+the only way an edge enters it, and a plugin added to `nx.json` would be the change that
+makes this read incomplete.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 from dataclasses import dataclass
-from pathlib import Path
 
 import pytest
 
@@ -29,8 +29,8 @@ from orchestrator.root import REPO_ROOT
 # check belongs to the whole-workspace tier.
 # llmlint: ignore[shell_test_tiers_stay_split, test_tiers_split_by_project_not_by_marker] The
 # check's subject is every project's tags and edges, so it reads the whole tree and belongs to
-# the whole-workspace tier the marker names; its one host-tool call is a single `nx graph` read
-# through this checkout's wrapper, which is the graph the rules are about.
+# the whole-workspace tier the marker names; its one host-tool call is a `git ls-files` naming
+# the tracked project declarations the graph is built from.
 pytestmark = [pytest.mark.reads_docs]
 
 #: Where the rules are stated, and the heading their table sits under.
@@ -77,21 +77,22 @@ def rules(document: str) -> tuple[Rule, ...]:
 
 @dataclass(frozen=True)
 class Graph:
-    """Each project's tags, and each dependency edge, as Nx reports them."""
+    """Each project's tags, and each dependency edge, as the project declarations state them."""
 
     tags: dict[str, frozenset[str]]
     edges: tuple[tuple[str, str], ...]
 
     @classmethod
-    def read(cls, written: dict) -> Graph:
-        nodes = written["graph"]["nodes"]
+    def read(cls, declarations: list[dict]) -> Graph:
         return cls(
-            tags={name: frozenset(node["data"].get("tags", [])) for name, node in nodes.items()},
+            tags={
+                declared["name"]: frozenset(declared.get("tags", [])) for declared in declarations
+            },
             edges=tuple(
                 sorted(
-                    (source, edge["target"])
-                    for source, listed in written["graph"]["dependencies"].items()
-                    for edge in listed
+                    (declared["name"], dependency)
+                    for declared in declarations
+                    for dependency in declared.get("implicitDependencies", [])
                 )
             ),
         )
@@ -117,23 +118,24 @@ def violations(graph: Graph, stated: tuple[Rule, ...]) -> list[str]:
     return found
 
 
-def _nx_graph(written: Path) -> dict:
-    """The project graph this tree's own Nx builds, through the repository's wrapper."""
-    result = subprocess.run(
-        ["./scripts/nx.sh", "graph", f"--file={written}"],
+def _project_declarations() -> list[dict]:
+    """Every tracked `project.json` of this tree, parsed."""
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--", "project.json", "*/project.json"],
         cwd=REPO_ROOT,
-        env={**os.environ, "NX_DAEMON": "false"},
-        check=False,
+        check=True,
         text=True,
         capture_output=True,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    return json.loads(written.read_text(encoding="utf-8"))
+    ).stdout
+    return [
+        json.loads((REPO_ROOT / tracked).read_text(encoding="utf-8"))
+        for tracked in filter(None, listing.split("\0"))
+    ]
 
 
 @pytest.fixture(scope="module")
-def graph(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    return _nx_graph(tmp_path_factory.mktemp("nx-graph") / "graph.json")
+def graph() -> list[dict]:
+    return _project_declarations()
 
 
 @pytest.fixture(scope="module")
@@ -142,7 +144,7 @@ def stated() -> tuple[Rule, ...]:
 
 
 def test_every_edge_of_the_project_graph_keeps_to_the_stated_boundaries(
-    graph: dict, stated: tuple[Rule, ...]
+    graph: list[dict], stated: tuple[Rule, ...]
 ) -> None:
     read = Graph.read(graph)
     # A graph with no edges would pass any rule, so the read has to have found the
@@ -155,7 +157,7 @@ def test_every_edge_of_the_project_graph_keeps_to_the_stated_boundaries(
 
 
 def test_a_forbidden_edge_is_refused_naming_the_project_the_edge_and_the_rule(
-    graph: dict, stated: tuple[Rule, ...]
+    graph: list[dict], stated: tuple[Rule, ...]
 ) -> None:
     """One edge added to the real graph — a unit depending on the journeys' project — and
     one project carrying no tag a rule names, each refused by name."""
@@ -176,3 +178,12 @@ def test_a_forbidden_edge_is_refused_naming_the_project_the_edge_and_the_rule(
         f"{sorted(read.tags[journeys])}), which the rule 'a project tagged "
         "`type:test-support` may depend only on projects tagged `type:test-support`' forbids",
     ], refused
+
+
+def test_the_declarations_are_the_whole_graph_because_nx_json_declares_no_plugin() -> None:
+    """A plugin could add projects or edges no `project.json` states, which this scan reads past."""
+    configured = json.loads((REPO_ROOT / "nx.json").read_text(encoding="utf-8"))
+    assert not configured.get("plugins"), (
+        f"nx.json declares plugins {configured['plugins']}, so the graph is no longer only "
+        "the project declarations this scan reads; read the edges those plugins add too"
+    )

@@ -98,7 +98,7 @@ check:
 # has passed: the line coverage `just check` measured, which printing here is what
 # stops a reader opening `.coverage` by hand. The base commit the llmlint verdict
 # covers is the first line of that stage's log, as `just lint-llm-diff` prints it.
-# llmlint: ignore[changed_behavior_has_e2e] Running the complete gate from a test would recursively run this same suite; the stage order, refusals and summary are driven through traced Nx and llmlint doubles in tests/e2e/workspace_copies/test_workspace_contract_e2e.py, and its judged stage against the comparison base is proven end to end in tests/e2e/workspace_copies/test_llmlint_cache_e2e.py.
+# llmlint: ignore[changed_behavior_has_e2e] Running the complete gate from a test would recursively run this same suite; the stage order, refusals and summary are driven through traced Nx and llmlint doubles in tests/e2e/workspace_copies/test_workspace_contract_e2e.py, and its judged stage against the comparison base is proven in tests/e2e/workspace_copies/test_llmlint_cache_e2e.py with Nx doubled at its binary like the other published CLIs.
 # Both arguments default to empty and are passed straight through, because
 # `scripts/comparison-base.sh` is the one source of which remote and base the gate
 # judges against — including the environment chain the lifecycle exports it under.

@@ -7,12 +7,14 @@ Conventions for this repository's tests.
   installs the published CLIs. The engines those recipes delegate to are proven in their
   own repositories; nothing here re-proves them. Nx is one: the keys are held by static
   scans of the configuration, and which change selects, re-runs or replays which target
-  is Nx's behaviour over it, which no test here drives real Nx to assert.
+  is Nx's behaviour over it, which no test here asserts.
 - **e2e (`tests/e2e/`) drives the real thing**: the real `just` recipes, the real wrapper
-  scripts, the real `oneharness` CLI and its fallback chain, real Nx in copies of this
-  checkout. Exactly two doubles are sanctioned — the paid model, and the published CLI
-  a recipe delegates to, doubled below the seam under test. Never double a recipe, a
-  wrapper script, or the shell they run in.
+  scripts, the real `oneharness` CLI and its fallback chain. Exactly two doubles are
+  sanctioned — the paid model, and the published CLI a recipe delegates to, doubled
+  below the seam under test. Never double a recipe, a wrapper script, or the shell they
+  run in. Nx is a published CLI doubled at its binary like the others: a journey reaching
+  `node_modules/.bin/nx` reaches the recording stand-in in `tests/e2e/nx_workspace.py`,
+  and one whose subject is what a target does runs the target's declared command.
 - **A delegated recipe's journey is its row in
   `tests/e2e/registry_and_recipes/test_delegated_recipes_e2e.py`** — the `just` invocation and the one
   command line it must produce. Add the row with the recipe. A recipe whose answer moves
