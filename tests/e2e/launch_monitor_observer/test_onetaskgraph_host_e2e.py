@@ -20,6 +20,7 @@ import boundary_home
 import jsonschema
 import plan_root_variable
 import plan_store_client
+import plan_words
 import pytest
 import yaml
 from fake_backend import PROMPT_LOG_ENV, TURN_GATE_ENV, TURN_GATE_REACHED, TURN_GATE_RELEASED
@@ -3266,6 +3267,7 @@ RENDERED_FIRST = _RenderedNode("page-the-listing", "feat: page the node listing"
 RENDERED_SECOND = _RenderedNode("follow-the-cursor", "feat: follow the cursor from the view")
 RENDERED_ANSWERS: dict[str, dict[str, object]] = {
     RENDERED_FIRST.node: {
+        "user_words": plan_words.USER_WORDS,
         "what": "Add the paginated listing and the test that drives it.",
         "why": "An operator cannot see past the first screen of nodes.",
         "acceptance_criteria": [
@@ -3276,6 +3278,7 @@ RENDERED_ANSWERS: dict[str, dict[str, object]] = {
         ],
     },
     RENDERED_SECOND.node: {
+        "user_words": plan_words.USER_WORDS,
         "what": "Follow the stated cursor from the browser view.",
         "why": "The listing's cursor is worth nothing until something reads it.",
         "acceptance_criteria": [
@@ -3772,6 +3775,7 @@ SPIKES_TEMPLATE = REPO_ROOT / "templates" / "planning" / "spikes.md.j2"
 CHECKED_NODE = "the-checked-task"
 #: The answers every `plan-task` rendering here is given.
 CHECKED_ANSWERS = {
+    "user_words": plan_words.USER_WORDS,
     "what": "Add the health route and the test that drives it.",
     "why": "Operators cannot tell whether the service is up.",
     "acceptance_criteria": ["A request-level test drives the route end to end."],
@@ -3856,6 +3860,7 @@ def _described_project(environment: Mapping[str, str], native: str) -> str:
             native,
             "--var",
             "overview=Add a health route.",
+            *plan_words.description_arguments(),
             "--metadata",
             "onepipeline.schema_version=3",
             "--metadata",

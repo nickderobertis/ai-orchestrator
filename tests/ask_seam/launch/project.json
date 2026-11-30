@@ -53,6 +53,8 @@
       "{workspaceRoot}/scripts/decline-ruling-env.sh",
       "{workspaceRoot}/scripts/decline-ruling.sh",
       "{workspaceRoot}/scripts/plan-attestation-check.sh",
+      "{workspaceRoot}/scripts/plan-user-words-check.sh",
+      "{workspaceRoot}/templates/brief.md.j2",
       "{workspaceRoot}/scripts/template-env.sh",
       "{workspaceRoot}/templates/templates.yaml",
       "{workspaceRoot}/scripts/launcher-session.sh",

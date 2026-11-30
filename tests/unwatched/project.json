@@ -83,6 +83,8 @@
       "{workspaceRoot}/scripts/setup-llmlint.sh",
       "{workspaceRoot}/config/onepipeline.workflows.yaml",
       "{workspaceRoot}/scripts/plan-attestation-check.sh",
+      "{workspaceRoot}/scripts/plan-user-words-check.sh",
+      "{workspaceRoot}/templates/brief.md.j2",
       "{workspaceRoot}/scripts/review-plan-item.sh"
     ]
   },

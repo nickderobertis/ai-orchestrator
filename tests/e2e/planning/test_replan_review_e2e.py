@@ -48,6 +48,7 @@ from collections.abc import Iterator, Mapping
 from typing import Any, NamedTuple
 
 import engine_writeback_keys
+import plan_words
 import pytest
 import yaml
 from fake_backend import (
@@ -121,6 +122,7 @@ def _project(bench_: Bench, native: str, overview: str | None = None) -> str:
         bench_,
         f"{RESOLVE} plan-description --json | {STORE} project create authoring --id {native} "
         f"--title {shlex.quote('Health route ' + native)} --template-loader - "
+        f"{plan_words.description_flags()} "
         f"--var {shlex.quote('overview=' + (overview or 'Add a health route. ' + UNMET))} "
         "--metadata onepipeline.schema_version=3 "
         f"--metadata {shlex.quote('onepipeline.goal=' + goal)} "
@@ -138,7 +140,7 @@ def _task(bench_: Bench, plan: str, node: str, criterion: str | None = None) -> 
     created = _sh(
         bench_,
         f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {plan} "
-        f"--title {shlex.quote('feat: ' + node)} --template-loader - "
+        f"--title {shlex.quote('feat: ' + node)} --template-loader - {plan_words.task_flags()} "
         f"--var {shlex.quote(f'what={_what(node)}')} --var 'why=Operators need it.' "
         f"--var {shlex.quote('acceptance_criteria=' + _criteria(node, criterion))} "
         f"--metadata 'onepipeline.id={json.dumps(node)}' "

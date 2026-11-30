@@ -99,6 +99,7 @@
       "{workspaceRoot}/templates/follow-up-groom-shard.md.j2",
       "{workspaceRoot}/templates/plan-task.md.j2",
       "{workspaceRoot}/templates/plan-task-budgets.md.j2",
+      "{workspaceRoot}/templates/plan-user-words.md.j2",
       "{workspaceRoot}/templates/plan-description.md.j2",
       "{workspaceRoot}/templates/templates.yaml",
       "{projectRoot}/**/*"

@@ -27,6 +27,7 @@ from typing import Any, TypedDict
 import boundary_home
 import engine_writeback_keys
 import plan_fixture_source
+import plan_words
 from published_tools import ONETASKGRAPH_BIN
 
 from orchestrator.record_shapes import hosted_origin
@@ -389,7 +390,7 @@ def budgeted(
         raise AssertionError(f"the fixture's project could not be read: {shown.stderr}")
     title = json.loads(shown.stdout)["items"][0]["item"]["title"]
     with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as written:
-        json.dump(answers, written)
+        json.dump({**_words(description=True), **answers}, written)
         written.flush()
         created = subprocess.run(
             [str(ONETASKGRAPH_BIN), "project", "create", source, "--id", native]
@@ -454,6 +455,15 @@ def described_record(
         return relative, (root / relative).read_text(encoding="utf-8")
 
 
+def _words(*, description: bool) -> dict[str, object]:
+    """The user's words a fixture's rendering answers, as `plan_words` states them: a task's
+    `user_words`, and a description's `manager_guidance` beside them."""
+    words: dict[str, object] = {"user_words": plan_words.USER_WORDS}
+    if description:
+        words["manager_guidance"] = plan_words.MANAGER_GUIDANCE
+    return words
+
+
 def described(answers: Mapping[str, object]) -> dict[str, object]:
     """A project record as the store answers one whose description renders ``answers``.
 
@@ -462,7 +472,9 @@ def described(answers: Mapping[str, object]) -> dict[str, object]:
     stands in at the store CLI without writing a store. Rendered once per answers.
     """
     return {
-        "content": _rendered_description(json.dumps(answers, sort_keys=True)),
+        "content": _rendered_description(
+            json.dumps({**_words(description=True), **answers}, sort_keys=True)
+        ),
         "metadata": {
             PLAN_RECORD: dict(answers),
             "onetaskgraph.template": {"template": DESCRIPTION_REFERENCE},
@@ -548,7 +560,7 @@ def owning(
     ]
     if answers is not None:
         with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as written:
-            json.dump({**answers, "budgets": budgets}, written)
+            json.dump({**_words(description=False), **answers, "budgets": budgets}, written)
             written.flush()
             rendered = subprocess.run(
                 [str(ONETASKGRAPH_BIN), "task", "render", task, "--template-loader", "-"]

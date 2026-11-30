@@ -19,6 +19,8 @@ from orchestrator.root import REPO_ROOT
 
 #: The planned task's answers: the two the template requires, and one criterion.
 PLANNED_TASK_ANSWERS = (
+    "user_words:\n"
+    "  - quote: Give the service a health endpoint.\n"
     "what: Add a health endpoint to the service.\n"
     "why: Operators need to know the service is up before they route traffic to it.\n"
     "acceptance_criteria:\n"

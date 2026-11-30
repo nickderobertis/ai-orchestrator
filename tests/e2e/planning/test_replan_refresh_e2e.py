@@ -44,7 +44,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import engine_writeback_keys
+import plan_words
 import pytest
+import yaml
 from drafting import DESIGN_MARKER, DRAFT_MARKER, design_commands
 from github_board import _serving_board
 from planning_bench import (
@@ -94,6 +96,7 @@ def _plan(bench_: Bench, native: str) -> tuple[str, dict[str, str]]:
         bench_,
         f"{RESOLVE} plan-description --json | {STORE} project create authoring --id {native} "
         f"--title {shlex.quote('Health route ' + native)} --template-loader - "
+        f"{plan_words.description_flags()} "
         "--var 'overview=Add a health route.' --metadata onepipeline.schema_version=3 "
         f"--metadata {shlex.quote('onepipeline.goal=' + goal)} --no-interactive >/dev/null",
     )
@@ -103,6 +106,7 @@ def _plan(bench_: Bench, native: str) -> tuple[str, dict[str, str]]:
             bench_,
             f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {plan} "
             f"--title {shlex.quote('feat: ' + node)} --template-loader - "
+            f"{plan_words.task_flags()} "
             f"--var 'what=Build the {node} part.' --var 'why=Operators need it.' "
             f"--var 'acceptance_criteria=[\"A request-level test drives {node}.\"]' "
             f"--metadata 'onepipeline.id={json.dumps(node)}' "
@@ -179,10 +183,16 @@ def _planned(
     The run is the planning run this `just plan` added, because its id is made from the
     brief's title rather than from the plan's id, and one bench plans several plans.
     """
-    brief = bench_.tmp / f"{native}.brief.md"
+    brief = bench_.tmp / f"{native}.brief.yaml"
     brief.write_text(
-        f"# Replan {native}\n\n## What\n\nReplan the health route.\n\n"
-        f"Plan project: authoring:{native}\n",
+        yaml.safe_dump(
+            {
+                "title": f"Replan {native}",
+                "plan_project": f"authoring:{native}",
+                "user_words": plan_words.USER_WORDS,
+                "manager_guidance": plan_words.MANAGER_GUIDANCE,
+            }
+        ),
         encoding="utf-8",
     )
     mark(bench_, DESIGN_MARKER, *design_commands(native))

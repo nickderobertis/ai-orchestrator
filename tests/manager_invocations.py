@@ -110,7 +110,7 @@ _ENVELOPE = (
     "one file per run as its grant names"
 )
 _SHARED_ENVELOPE = "never one file shared between runs"
-_PLAN = "`just plan <brief.md>` launches `templates/planning/planning.md.j2` as one flow"
+_PLAN = "`just plan <brief answers>` launches `templates/planning/planning.md.j2` as one flow"
 _FINISH = "`just finish-plan <source>:<project>` runs it from `check` over an edited plan"
 _CHECK_PLAN = "`just check-plan` is the engine's plan load with this host's install check"
 _REVIEW_PLAN = (

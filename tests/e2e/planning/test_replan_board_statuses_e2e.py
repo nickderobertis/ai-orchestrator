@@ -29,6 +29,7 @@ from typing import Any, NamedTuple
 
 import engine_writeback_keys
 import onetaskgraph_user_layer
+import plan_words
 import pytest
 from drafting import DESIGN_MARKER, design_commands
 from github_board import _serving_board
@@ -140,6 +141,7 @@ def _setup(bench_: Bench, native: str, bar: str) -> Setup:
         bench_,
         f"{RESOLVE} plan-description --json | {STORE} project create authoring --id {native} "
         f"--title {shlex.quote('Health route ' + native)} --template-loader - "
+        f"{plan_words.description_flags()} "
         "--var 'overview=Add a health route.' --metadata onepipeline.schema_version=3 "
         f"--metadata {shlex.quote('onepipeline.goal=' + goal)} --no-interactive >/dev/null",
     )
@@ -149,6 +151,7 @@ def _setup(bench_: Bench, native: str, bar: str) -> Setup:
             bench_,
             f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {plan} "
             f"--title {shlex.quote('feat: ' + node)} --template-loader - "
+            f"{plan_words.task_flags()} "
             f"--var 'what={MARKER.format(node)}: build the {node} part.' "
             "--var 'why=Operators need it.' "
             f"--var 'acceptance_criteria=[\"A request-level test drives {node}.\"]' "
@@ -403,10 +406,12 @@ def successive(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) ->
             earlier,
             f"{RESOLVE} plan-description --json | {STORE} project create authoring "
             f"--id earlier-{tag} --title 'Health route' --template-loader - "
+            f"{plan_words.description_flags()} "
             "--var 'overview=Add a health route.' --metadata onepipeline.schema_version=3 "
             f"--no-interactive >/dev/null; {RESOLVE} plan-task --json | {STORE} task create "
             f"authoring --project {route} --title 'feat: add the health route' "
-            "--template-loader - --var 'what=Do route.' --var 'why=Operators need it.' "
+            f"--template-loader - {plan_words.task_flags()} "
+            "--var 'what=Do route.' --var 'why=Operators need it.' "
             "--var 'acceptance_criteria=[\"A request-level test drives the route.\"]' "
             "--metadata 'onepipeline.id=\"route\"' "
             "--metadata 'onepipeline.persona=\"engineer\"' "

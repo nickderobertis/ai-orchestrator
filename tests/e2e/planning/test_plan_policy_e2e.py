@@ -33,6 +33,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
+import plan_words
 import pytest
 import yaml
 from conftest import git
@@ -147,7 +148,11 @@ def _id(created: subprocess.CompletedProcess[str]) -> str:
 
 def _project(bench_: Bench, native: str, *, budgets: dict[str, object] | None = None) -> str:
     """A plan project in `authoring`, its description rendered from `plan-description`."""
-    answers: dict[str, object] = {"overview": f"Give the service a health route ({native})."}
+    answers: dict[str, object] = {
+        "overview": f"Give the service a health route ({native}).",
+        "user_words": plan_words.USER_WORDS,
+        "manager_guidance": plan_words.MANAGER_GUIDANCE,
+    }
     metadata: dict[str, object] = {
         "meta__onepipeline.schema_version": 3,
         "meta__onepipeline.goal": {"text": "Give the service a health route operators can poll"},
@@ -176,6 +181,7 @@ def _task(
     answers: dict[str, object] = {
         "what": f"Do {node}.",
         "why": "Operators cannot tell whether the service is up.",
+        "user_words": plan_words.USER_WORDS,
         "acceptance_criteria": criteria,
         "meta__onepipeline.id": node,
         "meta__onepipeline.persona": "engineer",

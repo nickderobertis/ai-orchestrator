@@ -53,7 +53,7 @@ from typing import Any
 
 import pytest
 import yaml
-from waits import end_carrying
+from waits import carrying, end_carrying
 from waits import timeout as e2e_timeout
 
 from orchestrator.gate_impact import Leaked, Record, StoppedBy
@@ -322,6 +322,73 @@ def test_a_clean_gate_is_admitted_with_all_three_within(host: Host) -> None:
     assert pushed.value("gate-leaked-processes") == 0
     assert pushed.record.leaked == []
     assert pushed.record.samples >= 1
+    host.assert_clean()
+
+
+def test_a_gate_that_ends_mid_reading_leaves_no_part_of_the_reading_running(host: Host) -> None:
+    """The gate ends while the step's dispatch reading — `just host` and the engine under
+    it — is still under way: stopping the sampling ends that whole reading, not only the
+    shell that started it, so nothing the step started is running once it returns.
+
+    The journey's runs root holds one run whose journal is a FIFO nothing writes, so the
+    real engine's reading of it blocks until it is ended, rather than finishing before the
+    gate does on an idle host.
+    """
+    stuck = host.root / "runs" / "stuck"
+    stuck.mkdir()
+    (stuck / "launch.json").write_text('{"run_id": "stuck"}', encoding="utf-8")
+    os.mkfifo(stuck / "events.jsonl")
+    root = shlex.quote(str(host.root))
+    gate = host.gate(
+        f"deadline=$((SECONDS + {int(e2e_timeout(30))}))\n"
+        "while :; do\n"
+        "    for entry in /proc/[0-9]*; do\n"
+        '        argv=$(tr "\\0" " " <"$entry/cmdline" 2>/dev/null) || continue\n'
+        '        case $argv in *onepipeline*" host "*) ;; *) continue ;; esac\n'
+        f'        if tr "\\0" "\\n" <"$entry/environ" 2>/dev/null | grep -qF -- {root}; then\n'
+        f'            echo "${{entry#/proc/}}" >{host.note("engine")}; exit 0\n'
+        "        fi\n"
+        "    done\n"
+        '    [ "$SECONDS" -lt "$deadline" ] ||\n'
+        '        { echo "stand-in: no reading started" >&2; exit 97; }\n'
+        "    sleep 0.05\n"
+        "done"
+    )
+
+    pushed = _push(host, host.budgets(), gate)
+
+    assert pushed.returncode == 0, pushed.stdout + pushed.stderr
+    engine = int(host.read("engine"))
+    assert carrying(host.root) == [], "the step returned with part of its dispatch reading running"
+    assert not _alive(engine)
+    host.assert_clean()
+
+
+@pytest.mark.parametrize("monitor", ["-m", "+m"])
+def test_the_step_leaves_the_caller_s_job_control_as_it_found_it(host: Host, monitor: str) -> None:
+    """Sampling turns job control on only for its own two starts: a shell that had it on,
+    as an interactive one sourcing the step does, still has it on once the step returns,
+    and one that had it off still has it off."""
+    ran = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'set {monitor}\n. "{STEP}"\ngate_within_budgets "$1" "$2"\n'
+            f"case $- in *m*) echo on ;; *) echo off ;; esac >{host.note('monitor')}",
+            "step",
+            str(host.budgets()),
+            str(host.gate("echo working >&2")),
+        ],
+        cwd=REPO_ROOT,
+        env=host.environment(),
+        text=True,
+        capture_output=True,
+        timeout=e2e_timeout(180),
+        check=False,
+    )
+
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert host.read("monitor") == ("on" if monitor == "-m" else "off"), ran.stderr
     host.assert_clean()
 
 

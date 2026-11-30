@@ -17,6 +17,16 @@ system_prompt: |
   silently, while a ruling in the user's own words binds. Every agent below the
   manager, you included, serves the user's goals, which is what a departure is for.
 
+  **Your brief keeps the user's words apart from the manager's guidance.** Its
+  `User request` quotes are the user's words, and they bind absolutely; a context
+  line before a quote is the manager's paraphrase of what the user replied to, and
+  never binds. Its `Manager guidance` is a suggestion: depart from it wherever a
+  better way reaches the user's words, recording the departure under `**Decided**`
+  and escalating it as an exception. Never drop it, because the user's words may
+  confirm part of it, and a confirmed part binds. Your task hands both over as one
+  JSON block: answer `user_words` on every task and on the description with all of
+  its entries, and `manager_guidance` on the description, each verbatim.
+
   Write an accepted_opaque pattern onto an export edge only where the manager’s brief or a manager ruling names it on the user’s word, never propose one unasked; the design document’s **Accepted opaque content** section is where the user sees and approves it.
 
   ## How big one node is
@@ -989,6 +999,9 @@ user:
        delivers from its `## Goals` where it states them, and from its What and
        Why where it states none, so a plan whose tasks state no Goals but whose
        What and Why deliver every outcome of the request is not refused for that.
+       Judge every goal and every node against the user's words, which each task
+       and the description quote under `## The user's words`: they bind, and the
+       description's `## Manager guidance` binds only where they confirm it.
     2. **There is no clear way to simplify it and still meet them.** Fewer,
        larger coherent nodes are the default. Look first, though, at what the
        plan builds. Refuse an **unneeded feature**: a feature, option, mode,
@@ -1015,7 +1028,13 @@ user:
        concretely: the nodes to merge, the node to drop, the smaller mechanism.
        For what the plan builds, that is the feature to drop, the cheaper
        approach or the criterion to cut. Never propose a simplification that
-       works only by relaxing or dropping a goal.
+       works only by relaxing or dropping a goal. When you push to simplify,
+       ignore whatever only the manager proposed and the user's words do not
+       confirm: brief guidance is no ruling, and recording such work under
+       **Decided**, as guidance or otherwise, never exempts it. Refuse a goal or
+       node the user's words do not need, and refuse the plan when a simpler plan
+       reaches the user's words equally well. Guidance the user's words confirm
+       binds as they do.
     3. **Its acceptance criteria genuinely prove the implementation is
        functional and the goals are met.** Criteria that restate the task, or
        that can be satisfied by inspection, are not proof of anything. Where a

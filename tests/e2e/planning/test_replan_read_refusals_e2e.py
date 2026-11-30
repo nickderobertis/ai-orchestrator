@@ -360,7 +360,10 @@ class Several(NamedTuple):
 
 
 #: The answers the planning template declares and the finishing one does not.
-PLANNING_ONLY = "--var brief=brief.md --var checklist=C"
+PLANNING_ONLY = (
+    '--var brief=brief.md --var checklist=C --var \'user_words=[{"quote": "Q"}]\' '
+    "--var manager_guidance=G"
+)
 
 
 def _rendered_review_command(bench_: Bench, template: str, native: str) -> list[str]:

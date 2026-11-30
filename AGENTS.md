@@ -270,20 +270,22 @@ them reach you; `manager` names the session role and is never a command.
    would pull you off the main goal, never line count or "it's faster than
    dispatching".
    <!-- llmlint: ignore-end[changed_behavior_has_e2e] -->
-2. **Write the planner's brief.** It is the whole input to a context that has never
-   seen this work: detail the **goals**, the **constraints** and a high-level
-   implementation marked as a suggestion, and give the user's motivation in their own
-   terms — what no reading of the code recovers, and what every node's `## Why` is
-   written from. Name the repository and the qualified project id the plan must create
-   on its own `Plan project: <source>:<project>` line, and brief every planner to write
-   into the `authoring` source; a plan of another repository stays local and launches
-   from there. **The brief's H1 is the plan's title**, naming its runs: natural language
-   opening with the subject — what the work changes — in words and spaces only, as the
-   run id turns each colon, comma or spaced dash into more `-`; the slug opens with the
-   same words, any date last. A plan spanning public and private repositories names
-   them as normalized origins on one `Repositories:` line, which the draft reads with
-   `onevcs boundary inspect` and, when it spans both visibilities, plans by the engine's
-   own `onepipeline boundary guidance`. Whatever reaches a public destination — the
+2. **Write the planner's brief** as the brief template's answers
+   (`templates/brief.md.j2`) handed to `just plan` — `title`, `plan_project`,
+   `repositories`, `user_words` and `manager_guidance` — the whole input to a context new
+   to this work. `user_words` holds only the user's verbatim words, one `{quote, context}`
+   each, a `context` (your paraphrase of what it replies to) only where a reply needs one;
+   all you add goes in `manager_guidance`: the repository, **goals**, **constraints**, a
+   suggested high-level implementation and the user's motivation, which no reading of the
+   code recovers and every `## Why` is written from.
+   `plan_project` is the plan's qualified id in the `authoring` source; a plan of another
+   repository stays local and launches from there. **The brief's `title` is the
+   plan's title**, naming its runs: natural language opening with the subject — what the
+   work changes — in words and spaces only, as the run id turns each colon, comma or
+   spaced dash into more `-`; the slug opens with the same words, any date last. A plan
+   spanning public and private repositories names them as normalized origins in
+   `repositories`, which the draft reads with `onevcs boundary inspect` and, spanning
+   both visibilities, plans by `onepipeline boundary guidance`. Whatever reaches a public destination — the
    brief's words a plan carries, its description, a public node's text — names nothing
    private, not even an inventory of the repositories you checked. Hand it no
    contracts, acceptance criteria or node breakdown: producing those is the dispatch.
@@ -816,7 +818,7 @@ so nothing runs outside the ledger.
 
 ### The plan flow
 
-`just plan <brief.md>` runs `templates/planning/` as one flow and `just finish-plan
+`just plan <brief answers>` runs `templates/planning/` as one flow and `just finish-plan
 <source>:<project>` reruns its tail, and only the edited spikes. Its one wait for a person
 is the design approval, `just approve-design <copy> [run]`. Relay a spikes run's check-in at once: it summarizes each spike, waits on
 nobody, and the user may have you `cancel`, `drop`, `retry` or `amend` a spike. A failed
@@ -841,8 +843,9 @@ library verbs it calls; the host-install rules are onevcs's, from `config/onevcs
 - `scripts/budget-design-doc-summary.sh` — the root `design-doc-budget-summary-length` budget's measurement.
 - `scripts/review-plan-item.sh` — `onepipeline plan writeback-keys`, `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onetaskgraph project attestation check` (`--not-status`, `--state`), `onetaskgraph task list`, `onetaskgraph project show`, `onetaskgraph project graph`, `onetaskgraph task show`, `onetaskgraph task attest` and `onetaskgraph project attest`.
 - `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline template resolve`, `onetaskgraph project attestation check` (`--not-status`, `--state`), `onetaskgraph document list` and `onetaskgraph document attestation check`.
+- `scripts/plan-user-words-check.sh` — `onetaskgraph project show`, `project answers`, `project list`, `task list`, `task answers` and `template render`.
 - `scripts/run-ended.sh` — its spike-discard lines: `onepipeline status` and `onepipeline unpublished --project --discard`.
-- `justfile` — the recipes `plan`, `refresh-plan`, `finish-plan`, `spikes`, `check-plan`, `review-plan`, `copy-plan` and `approve-design`: `onetaskgraph project create`, `project show`, `project copy`, `task list`, `task update-many`, `task deps`, `task update`, `document list` and `document attest`, `llmlint rules`, and `onepipeline flow run`, `start`, `plan check`, `plan writeback-keys`, `template resolve`, `attest`, `adopt`, `watch` and `status`, and `scripts/review-plan-item.sh`.
+- `justfile` — the recipes `plan`, `refresh-plan`, `finish-plan`, `spikes`, `check-plan`, `review-plan`, `copy-plan` and `approve-design`: `onetaskgraph project create`, `project show`, `project copy`, `task list`, `task update-many`, `task deps`, `task update`, `document list`, `document attest` and `template render`, `llmlint rules`, and `onepipeline flow run`, `start`, `plan check`, `plan writeback-keys`, `template resolve`, `attest`, `adopt`, `watch` and `status`, and `scripts/review-plan-item.sh` and `scripts/plan-user-words-check.sh`.
 
 Nothing else under `orchestrator/` or `scripts/` serves planning, and
 `tests/tree_scans/test_planning_ownership.py` holds it.
@@ -866,8 +869,7 @@ the gitignored root `.env`; a dispatch is handed none of them.
 ### Supervising
 
 `just runs`, `just status`, `just host`, `just results`, `just transcript`, and `just
-agents` are how a run is read; never rebuild run state from `events.jsonl`, `ps`, or a clone's `git
-log`. Read the **side** a failed node died on before its identity, because the chains
+agents` are how a run is read. Read the **side** a failed node died on before its identity, because the chains
 prefer different identities, and a `journal:` line as the one that makes the rest
 unprovable. Both `just status` and `just host` print the engine's own `free space:`
 line for every filesystem a run writes to, with or without `--providers`, so a watch still
@@ -875,8 +877,7 @@ sees it — read it, and leave acting on a filling disk to whoever owns what is 
 it. A run that settled with every node done has had its dispatch scratch removed; one
 that ended otherwise or paused keeps it, and `just status` and `just results` print a
 `scratch kept:` line naming its size, which `node_modules/.bin/onepipeline scratch discard
-<run-id>` removes once the run has ended. Answer a run's questions through `just channel-next` on that run, and read a
-blocking surface the bus marks `abandoned` as one nobody is waiting on now. A run's journal records a dispatch's own evidence —
+<run-id>` removes once the run has ended. A run's journal records a dispatch's own evidence —
 every tool call and its output — as references into the oneharness history store, which
 outlives the worktree, and `just transcript` resolves and renders it: reach for it when a
 settled node's evidence seems missing from its report. These views change no record the

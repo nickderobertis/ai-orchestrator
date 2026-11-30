@@ -22,6 +22,7 @@
     "support-nx-workspace",
     "support-onetaskgraph-user-layer",
     "support-plan-root-variable",
+    "support-plan-words",
     "support-project-fixtures",
     "support-scratch-identity",
     "support-short-state",
@@ -47,6 +48,9 @@
       "{workspaceRoot}/templates/**/*",
       "{workspaceRoot}/scripts/**/*",
       "{workspaceRoot}/orchestrator/**/*",
+      "{workspaceRoot}/tests/fixtures/legacy-user-words-plan/**/*",
+      "{workspaceRoot}/examples/projects/scheduler-research.md",
+      "{workspaceRoot}/examples/tasks/scheduler-research/**/*",
       "{projectRoot}/**/*"
     ]
   },

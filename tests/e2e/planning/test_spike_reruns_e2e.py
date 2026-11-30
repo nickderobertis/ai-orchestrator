@@ -599,195 +599,213 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         ONEVCS_HOME=str(identity.home),
         **identity.environment,
     )
-    native = f"plan-rr-{os.getpid()}"
-    plan = f"authoring:{native}"
-    first_images = _images(tmp / "images" / "first", FIRST_ENTRIES, 1)
-    second_images = _images(tmp / "images" / "second", (BLUE_BADGE, LEGEND), 50)
-
-    # 1. The first plan, drafted with each task's spikes: each spike runs once, then finalize.
-    drafting(
-        bench_,
-        native,
-        spikes=(str(identity.publication), EXECUTION_ALIAS),
-        spike_ids=(HEALTH, VISUAL),
-        definitions={VISUAL: FIRST_DEFINITION},
-        task_spikes=TASK_SPIKES,
-    )
-    mark(bench_, SPIKES[HEALTH].marker, *_health_commands(bench_))
-    mark(
-        bench_,
-        SPIKES[VISUAL].marker,
-        *_visual_commands(bench_, native, FIRST_ENTRIES, first_images),
-    )
-    before = set(runs_of(bench_))
-    planned = just(bench_, "plan", brief(bench_, native), BOARD, seconds=SETTLE_SECONDS)
-    first_spikes_run = _new_runs(bench_, before, "-spikes")
-    assert len(first_spikes_run) == 1, (runs_of(bench_), planned.stdout, planned.stderr)
-    tasks = {node: _task_id(bench_, plan, node) for node in TASK_SPIKES}
-    first_answers = {node: _spikes_named(bench_, task) for node, task in tasks.items()}
-    health = _task_id(bench_, f"{plan}-spikes", HEALTH)
-    visual = _task_id(bench_, f"{plan}-spikes", VISUAL)
-    finalize_edges = store_json(bench_, "task", "deps", f"{plan}-spikes-finalize")
-    first_branch = _branch_head(identity, VISUAL)
-    first_design = _design_on_board(bench_, native)
-
-    # 1b. The first re-finish, with nothing edited, dispatches nothing in the spikes project.
-    turns_before = _turns(bench_)
-    fresh = _refinish(bench_, native)
-    fresh_prompts = _prompts_since(bench_, turns_before)
-
-    # 2. The design review changed what the user sees: the manager regenerates the visual
-    # spike and the task built on it, then re-finishes the plan.
-    mark(
-        bench_,
-        SPIKES[VISUAL].marker,
-        *_visual_commands(bench_, native, SECOND_ENTRIES, second_images),
-    )
-    _render(
-        bench_, "plan-task", "task", visual, *_spike_answers(spike_what(VISUAL, SECOND_DEFINITION))
-    )
-    _render(
-        bench_,
-        "plan-task",
-        "task",
-        tasks["docs"],
-        *_task_answers("docs", DOCS_WITH_BLUE, native, *TASK_SPIKES["docs"]),
-    )
-    route_before_edit = _content(bench_, tasks["route"])
-    docs_before_edit = _content(bench_, tasks["docs"])
-    turns_before = _turns(bench_)
-    edited = _refinish(bench_, native)
-    route_after_edit = _content(bench_, tasks["route"])
-    docs_after_edit = _content(bench_, tasks["docs"])
-    second_branch = _branch_head(identity, VISUAL)
-    git("fetch", "-q", "origin", cwd=identity.publication)
-    ancestry = ["git", "merge-base", "--is-ancestor", first_branch.head, second_branch.head]
-    descends = (
-        # Exit 1 is the answer "not an ancestor", which the conftest `git` helper would raise on.
-        subprocess.run(ancestry, cwd=identity.publication, check=False).returncode == 0
-    )
-    visual_prompts = [
-        one for one in _prompts_since(bench_, turns_before) if SECOND_DEFINITION in one
-    ]
-    second_design = _design_on_board(bench_, native)
-
-    # 3. Only a task built on a spike is reworded: nothing runs in the spikes project.
-    _render(
-        bench_,
-        "plan-task",
-        "task",
-        tasks["docs"],
-        *_task_answers("docs", DOCS_REWORDED, native, *TASK_SPIKES["docs"]),
-    )
-    unchanged = _refinish(bench_, native)
-
-    # 4. A spike edited while its re-run is under way.
-    hold = tmp / "release-health"
-    mark(bench_, SPIKES[HEALTH].marker, *_health_commands(bench_, hold))
-    _render(
-        bench_, "plan-task", "task", health, *_spike_answers(spike_what(HEALTH, "Measure p99."))
-    )
-    before = set(runs_of(bench_))
-    started = _popen(bench_, "midrun", "just", "finish-plan", plan, BOARD)
-    running: dict[str, str] = {}
-
-    def health_running() -> bool:
-        spikes_run = _spikes_run_started(bench_, before)
-        if spikes_run is None or _nodes(status(bench_, spikes_run)).get(HEALTH) != "running":
-            return False
-        running["run"] = spikes_run
-        return True
-
+    # Every run the sequence started is stopped however it ends: a setup that fails partway
+    # would otherwise leave its drivers running into the next module's teardown on the worker.
     try:
-        _until(started.process, "the edited spike running", health_running)
+        native = f"plan-rr-{os.getpid()}"
+        plan = f"authoring:{native}"
+        first_images = _images(tmp / "images" / "first", FIRST_ENTRIES, 1)
+        second_images = _images(tmp / "images" / "second", (BLUE_BADGE, LEGEND), 50)
+
+        # 1. The first plan, drafted with each task's spikes: each spike runs once, then finalize.
+        drafting(
+            bench_,
+            native,
+            spikes=(str(identity.publication), EXECUTION_ALIAS),
+            spike_ids=(HEALTH, VISUAL),
+            definitions={VISUAL: FIRST_DEFINITION},
+            task_spikes=TASK_SPIKES,
+        )
+        mark(bench_, SPIKES[HEALTH].marker, *_health_commands(bench_))
+        mark(
+            bench_,
+            SPIKES[VISUAL].marker,
+            *_visual_commands(bench_, native, FIRST_ENTRIES, first_images),
+        )
+        before = set(runs_of(bench_))
+        planned = just(bench_, "plan", brief(bench_, native), BOARD, seconds=SETTLE_SECONDS)
+        first_spikes_run = _new_runs(bench_, before, "-spikes")
+        assert len(first_spikes_run) == 1, (runs_of(bench_), planned.stdout, planned.stderr)
+        tasks = {node: _task_id(bench_, plan, node) for node in TASK_SPIKES}
+        first_answers = {node: _spikes_named(bench_, task) for node, task in tasks.items()}
+        health = _task_id(bench_, f"{plan}-spikes", HEALTH)
+        visual = _task_id(bench_, f"{plan}-spikes", VISUAL)
+        finalize_edges = store_json(bench_, "task", "deps", f"{plan}-spikes-finalize")
+        first_branch = _branch_head(identity, VISUAL)
+        first_design = _design_on_board(bench_, native)
+
+        # 1b. The first re-finish, with nothing edited, dispatches nothing in the spikes project.
+        turns_before = _turns(bench_)
+        fresh = _refinish(bench_, native)
+        fresh_prompts = _prompts_since(bench_, turns_before)
+
+        # 2. The design review changed what the user sees: the manager regenerates the visual
+        # spike and the task built on it, then re-finishes the plan.
+        mark(
+            bench_,
+            SPIKES[VISUAL].marker,
+            *_visual_commands(bench_, native, SECOND_ENTRIES, second_images),
+        )
         _render(
             bench_,
             "plan-task",
             "task",
-            health,
-            *_spike_answers(spike_what(HEALTH, "Measure p99 and p999.")),
+            visual,
+            *_spike_answers(spike_what(VISUAL, SECOND_DEFINITION)),
         )
-        hold.touch()
+        _render(
+            bench_,
+            "plan-task",
+            "task",
+            tasks["docs"],
+            *_task_answers("docs", DOCS_WITH_BLUE, native, *TASK_SPIKES["docs"]),
+        )
+        route_before_edit = _content(bench_, tasks["route"])
+        docs_before_edit = _content(bench_, tasks["docs"])
+        turns_before = _turns(bench_)
+        edited = _refinish(bench_, native)
+        route_after_edit = _content(bench_, tasks["route"])
+        docs_after_edit = _content(bench_, tasks["docs"])
+        second_branch = _branch_head(identity, VISUAL)
+        git("fetch", "-q", "origin", cwd=identity.publication)
+        ancestry = ["git", "merge-base", "--is-ancestor", first_branch.head, second_branch.head]
+        descends = (
+            # Exit 1 is the answer "not an ancestor", which the conftest `git` helper raises on.
+            subprocess.run(ancestry, cwd=identity.publication, check=False).returncode == 0
+        )
+        visual_prompts = [
+            one for one in _prompts_since(bench_, turns_before) if SECOND_DEFINITION in one
+        ]
+        second_design = _design_on_board(bench_, native)
+
+        # 3. Only a task built on a spike is reworded: nothing runs in the spikes project.
+        _render(
+            bench_,
+            "plan-task",
+            "task",
+            tasks["docs"],
+            *_task_answers("docs", DOCS_REWORDED, native, *TASK_SPIKES["docs"]),
+        )
+        unchanged = _refinish(bench_, native)
+
+        # 4. A spike edited while its re-run is under way.
+        hold = tmp / "release-health"
+        mark(bench_, SPIKES[HEALTH].marker, *_health_commands(bench_, hold))
+        _render(
+            bench_, "plan-task", "task", health, *_spike_answers(spike_what(HEALTH, "Measure p99."))
+        )
+        before = set(runs_of(bench_))
+        started = _popen(bench_, "midrun", "just", "finish-plan", plan, BOARD)
+        running: dict[str, str] = {}
+
+        # The edit must land after the dispatch read its task, and `running` in the run's status
+        # says only that the node was dispatched: a lifecycle spike then opens its session before
+        # its worker's task is composed, a gap a loaded host widens past the poll. The doubled
+        # worker's first command records its run, from inside the turn that task was composed for.
+        def health_running() -> bool:
+            spikes_run = _spikes_run_started(bench_, before)
+            if spikes_run is None or _nodes(status(bench_, spikes_run)).get(HEALTH) != "running":
+                return False
+            if spikes_run not in _dispatched(bench_, HEALTH):
+                return False
+            running["run"] = spikes_run
+            return True
+
+        try:
+            _until(started.process, "the edited spike running", health_running)
+            _render(
+                bench_,
+                "plan-task",
+                "task",
+                health,
+                *_spike_answers(spike_what(HEALTH, "Measure p99 and p999.")),
+            )
+            hold.touch()
+        finally:
+            midrun = _refinished(bench_, native, before, _finished(started))
+
+        # 5. The next re-finish re-runs that spike, whose worker asks its manager a question.
+        mark(bench_, SPIKES[HEALTH].marker, *_health_commands(bench_, asks=True))
+        before = set(runs_of(bench_))
+        started = _popen(bench_, "asked", "just", "finish-plan", plan, BOARD)
+        try:
+            answered = _answer_the_question(bench_, started.process, before)
+        finally:
+            asked = _refinished(bench_, native, before, _finished(started))
+        received = tmp / "answered"
+
+        # 6. The visual spike is regenerated and its re-finish is interrupted: the spikes run is
+        # stopped while finalize runs, after the spike re-ran; the next re-finish runs finalize.
+        finalize_hold = tmp / "release-finalize"
+        mark(bench_, FINALIZE_MARKER, *finalize_commands(bench_, native, finalize_hold))
+        _render(
+            bench_,
+            "plan-task",
+            "task",
+            visual,
+            *_spike_answers(spike_what(VISUAL, THIRD_DEFINITION)),
+        )
+        before = set(runs_of(bench_))
+        started = _popen(bench_, "interrupted", "just", "finish-plan", plan, BOARD)
+        stopping: dict[str, str] = {}
+
+        def finalize_running() -> bool:
+            spikes_run = _spikes_run_started(bench_, before)
+            if spikes_run is None or spikes_run not in _dispatched(bench_, "finalize"):
+                return False
+            stopping["run"] = spikes_run
+            return True
+
+        try:
+            _until(started.process, "finalize running behind the edited spike", finalize_running)
+            stopped = just(bench_, "stop", stopping["run"], seconds=120)
+            assert stopped.returncode == 0, stopped.stdout + stopped.stderr
+        finally:
+            finalize_hold.touch()
+            interrupted = _refinished(bench_, native, before, _finished(started))
+        mark(bench_, FINALIZE_MARKER, *finalize_commands(bench_, native))
+        resumed = _refinish(bench_, native)
+
+        yield Sequence(
+            native,
+            tasks,
+            planned,
+            first_spikes_run[0],
+            _nodes(status(bench_, first_spikes_run[0])),
+            {HEALTH: health, VISUAL: visual},
+            first_answers,
+            first_branch,
+            first_design,
+            finalize_edges,
+            fresh,
+            fresh_prompts,
+            edited,
+            route_before_edit,
+            route_after_edit,
+            docs_before_edit,
+            docs_after_edit,
+            second_branch,
+            descends,
+            visual_prompts,
+            second_design,
+            unchanged,
+            midrun,
+            running.get("run", ""),
+            asked,
+            answered,
+            received.read_text(encoding="utf-8") if received.is_file() else "",
+            interrupted,
+            resumed,
+            _by_run(bench_, "rework"),
+            _by_run(bench_, "changed"),
+            _dispatched(bench_, HEALTH),
+            _dispatched(bench_, VISUAL),
+            _dispatched(bench_, "finalize"),
+        )
     finally:
-        midrun = _refinished(bench_, native, before, _finished(started))
-
-    # 5. The next re-finish re-runs that spike, whose worker asks its manager a question.
-    mark(bench_, SPIKES[HEALTH].marker, *_health_commands(bench_, asks=True))
-    before = set(runs_of(bench_))
-    started = _popen(bench_, "asked", "just", "finish-plan", plan, BOARD)
-    try:
-        answered = _answer_the_question(bench_, started.process, before)
-    finally:
-        asked = _refinished(bench_, native, before, _finished(started))
-    received = tmp / "answered"
-
-    # 6. The visual spike is regenerated and its re-finish is interrupted: the spikes run is
-    # stopped while finalize runs, after the spike re-ran; the next re-finish runs finalize.
-    finalize_hold = tmp / "release-finalize"
-    mark(bench_, FINALIZE_MARKER, *finalize_commands(bench_, native, finalize_hold))
-    _render(
-        bench_, "plan-task", "task", visual, *_spike_answers(spike_what(VISUAL, THIRD_DEFINITION))
-    )
-    before = set(runs_of(bench_))
-    started = _popen(bench_, "interrupted", "just", "finish-plan", plan, BOARD)
-    stopping: dict[str, str] = {}
-
-    def finalize_running() -> bool:
-        spikes_run = _spikes_run_started(bench_, before)
-        if spikes_run is None or spikes_run not in _dispatched(bench_, "finalize"):
-            return False
-        stopping["run"] = spikes_run
-        return True
-
-    try:
-        _until(started.process, "finalize running behind the edited spike", finalize_running)
-        stopped = just(bench_, "stop", stopping["run"], seconds=120)
-        assert stopped.returncode == 0, stopped.stdout + stopped.stderr
-    finally:
-        finalize_hold.touch()
-        interrupted = _refinished(bench_, native, before, _finished(started))
-    mark(bench_, FINALIZE_MARKER, *finalize_commands(bench_, native))
-    resumed = _refinish(bench_, native)
-
-    yield Sequence(
-        native,
-        tasks,
-        planned,
-        first_spikes_run[0],
-        _nodes(status(bench_, first_spikes_run[0])),
-        {HEALTH: health, VISUAL: visual},
-        first_answers,
-        first_branch,
-        first_design,
-        finalize_edges,
-        fresh,
-        fresh_prompts,
-        edited,
-        route_before_edit,
-        route_after_edit,
-        docs_before_edit,
-        docs_after_edit,
-        second_branch,
-        descends,
-        visual_prompts,
-        second_design,
-        unchanged,
-        midrun,
-        running.get("run", ""),
-        asked,
-        answered,
-        received.read_text(encoding="utf-8") if received.is_file() else "",
-        interrupted,
-        resumed,
-        _by_run(bench_, "rework"),
-        _by_run(bench_, "changed"),
-        _dispatched(bench_, HEALTH),
-        _dispatched(bench_, VISUAL),
-        _dispatched(bench_, "finalize"),
-    )
-    for one in runs_of(bench_):
-        if not one.startswith(".") and one != "human-items":
-            just(bench_, "stop", one, seconds=120)
+        for one in runs_of(bench_):
+            if not one.startswith(".") and one != "human-items":
+                just(bench_, "stop", one, seconds=120)
 
 
 #: Every node a spikes run of this plan holds.

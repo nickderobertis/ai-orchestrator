@@ -231,33 +231,49 @@ orchestrate *args:
 # library verbs, the workflow itself being `templates/planning/`'s plan graphs and its policy
 # `graphs/planner.yaml`'s judge panel and `config/plan-checklist.llmlint.yml`.
 #
-# `just plan <brief.md> [destination]` creates a planning project from
-# `templates/planning/planning.md.j2` — the plan's id read from the brief's `Plan project:`
-# line, its title from the brief's H1, the checklist's rules as `llmlint rules` prints them —
-# and launches it under `onepipeline flow run`, so the planning run and the spikes run it
-# starts are one flow. The project is titled `<plan title> planning`, the words the
-# navigation shows, and the flow named for it in the only characters a flow name takes,
-# every other one a `-`; the project id keeps the slug and timestamp.
+# `just plan <brief answers> [destination]` renders the brief from its answers — a YAML
+# mapping of `templates/brief.md.j2`'s variables, which `onetaskgraph template render`
+# validates and refuses at exit 2 naming the variable — and creates a planning project from
+# `templates/planning/planning.md.j2`: the brief's rendering as `brief_text`, its `title`,
+# `plan_project`, `user_words` and `manager_guidance` answers as given, and the checklist's
+# rules as `llmlint rules` prints them. It launches it under `onepipeline flow run`, so the
+# planning run and the spikes run it starts are one flow. The project is titled `<plan
+# title> planning`, the words the navigation shows, and the flow named for it in the only
+# characters a flow name takes, every other one a `-`; the project id keeps the slug and
+# timestamp. A refused brief creates nothing.
 [group("planning")]
-[doc("Draft, spike, check, review, document and copy a plan from a brief, in one flow.")]
+[doc("Draft, spike, check, review, document and copy a plan from a brief's answers, in one flow.")]
 plan brief destination="plans":
     #!/usr/bin/env bash
     set -euo pipefail
-    brief_text=$(cat -- {{ quote(brief) }}) || { echo "plan: the brief {{ brief }} cannot be read; name a readable brief file, then retry" >&2; exit 2; }
-    plan=$(sed -n 's/^Plan project:[[:space:]]*//p' <<<"$brief_text" | head -n 1)
-    [ -n "$plan" ] || { echo "plan: {{ brief }} states no 'Plan project: <source>:<project>' line; add one naming the project the planner writes, such as 'Plan project: authoring:<name>', then retry" >&2; exit 2; }
-    title=$(sed -n '/^#[[:space:]]/{s/^#[[:space:]]*//;s/[[:space:]]*$//;p;q;}' <<<"$brief_text")
-    [ -n "$title" ] || { echo "plan: {{ brief }} has no '# <title>' heading; open it with the plan's title, whose first words name what the work changes, then retry" >&2; exit 2; }
+    [ -f {{ quote(brief) }} ] && [ -r {{ quote(brief) }} ] || { echo "plan: the brief answers {{ brief }} cannot be read; name a readable answers file for templates/brief.md.j2, then retry" >&2; exit 2; }
+    scratch=$(mktemp -d) || { echo "plan: no temporary directory could be made for the brief's rendering; make TMPDIR (or /tmp) a writable directory with free space, then retry" >&2; exit 2; }
+    trap 'rm -rf -- "$scratch"' EXIT
+    rendered=$(.venv/bin/onetaskgraph template render templates/brief.md.j2 --answers {{ quote(brief) }} --json --no-interactive 2>"$scratch/said") || {
+        if grep -q "the answers document is refused" "$scratch/said"; then
+            echo "plan: {{ brief }} is not the brief template's answers (a Markdown brief, or another document that is no YAML mapping); write it as a YAML mapping answering templates/brief.md.j2's variables — title, plan_project, repositories, user_words and manager_guidance — then retry" >&2
+        else
+            echo "plan: the brief template templates/brief.md.j2 refused {{ brief }}'s answers: $(cat "$scratch/said"); correct that variable in the answers file, then retry" >&2
+        fi
+        exit 2
+    }
+    plan=$(jq -er '.answers.plan_project | select(test("^[^:\\s]+:\\S+$"))' <<<"$rendered") || { echo "plan: {{ brief }}'s plan_project answer is not a qualified project id; answer it as '<source>:<project>', such as 'authoring:<name>', then retry" >&2; exit 2; }
+    title=$(jq -er '.answers.title | select(test("\\S"))' <<<"$rendered") || { echo "plan: {{ brief }}'s title answer is blank; answer it with the plan's title, whose first words name what the work changes, then retry" >&2; exit 2; }
+    jq '{brief_text: .body, user_words: .answers.user_words, manager_guidance: .answers.manager_guidance}' <<<"$rendered" >"$scratch/answers.json" ||
+        { echo "plan: the planning project's answers could not be written to $scratch/answers.json; free space under ${TMPDIR:-/tmp} or point TMPDIR at a writable directory, then retry" >&2; exit 2; }
     native=${plan#*:}
     id="$native-planning-$(date +%Y%m%d%H%M%S)"
     checklist=$(llmlint rules -c config/plan-checklist.llmlint.yml --files "projects/$native.md" "tasks/$native-task.md" --format markdown) ||
         { echo "plan: llmlint could not print the plan checklist's rules (its diagnostic is above); repair config/plan-checklist.llmlint.yml or run 'just setup-llmlint', then retry" >&2; exit 2; }
     .venv/bin/onetaskgraph project create "${plan%%:*}" --id "$id" --title "$title planning" \
         --template templates/planning/planning.md.j2 --metadata onepipeline.schema_version=3 \
+        --answers "$scratch/answers.json" \
         --var "plan=$plan" --var "native=$native" --var "plan_title=$title" --var brief={{ quote(brief) }} \
-        --var "brief_text=$brief_text" --var destination={{ quote(destination) }} \
+        --var destination={{ quote(destination) }} \
         --var "checklist=$checklist" \
         --no-interactive >&2
+    rm -rf -- "$scratch" || echo "plan: could not remove its scratch directory $scratch; remove it by hand with rm -rf" >&2
+    trap - EXIT
     exec scripts/onepipeline.sh flow run --name "${title//[^A-Za-z0-9._-]/-}-planning" -- scripts/onepipeline.sh start "${plan%%:*}:$id" \
         --launch-config config/onepipeline.workflows.yaml --dag-graph off --label kind=planning
 
@@ -356,12 +372,15 @@ spikes plan:
 # `check` step: `onepipeline plan check`, whose load asks the onevcs it links whether each
 # release adoption can complete on this host — refusing a wait on a target
 # `config/onevcs.releases.yml` does not install (`uninstalled`) and a `published` adoption
-# naming no `consumes` behind a producer this host installs (`default-taken`). Exit 1 is a
-# refusal.
+# naming no `consumes` behind a producer this host installs (`default-taken`). Then it runs
+# `scripts/plan-user-words-check.sh`, the launch's user-words check, as a second load given
+# only that check: the first is the bare form `scripts/onepipeline.sh` reads a spikes
+# project's rendered-only answer from, which a `--check` would hide. Exit 1 is a refusal.
 [group("planning")]
-[doc("Load a plan as its launch will, holding each release adoption to what this host installs.")]
+[doc("Load a plan as its launch will, holding each release adoption to what this host installs and its records to its brief's words.")]
 check-plan plan:
     @scripts/plan-store.sh scripts/onepipeline.sh plan check {{ quote(plan) }}
+    @scripts/plan-store.sh scripts/onepipeline.sh plan check {{ quote(plan) }} --require-rendered false --check scripts/plan-user-words-check.sh
 
 # `just review-plan <source>:<project>` judges, with `graphs/planner.yaml`'s judge-only run,
 # every task and the project whose `plan-review` attestation is not valid under the current

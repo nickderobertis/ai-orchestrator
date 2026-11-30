@@ -29,6 +29,7 @@ from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 import onetaskgraph_user_layer
+import plan_words
 import pytest
 from drafting import design_commands
 from github_board import _serving_board
@@ -62,10 +63,12 @@ def _plan(bench_: Bench, native: str) -> str:
     _sh(
         bench_,
         f"{RESOLVE} plan-description --json | {STORE} project create authoring --id {native} "
-        f"--title {shlex.quote(TITLE)} --template-loader - --var 'overview=Add a health route.' "
+        f"--title {shlex.quote(TITLE)} --template-loader - {plan_words.description_flags()} "
+        "--var 'overview=Add a health route.' "
         "--metadata onepipeline.schema_version=3 --no-interactive > /dev/null; "
         f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {plan} "
-        "--title 'feat: add the health route' --template-loader - --var 'what=Do route.' "
+        f"--title 'feat: add the health route' --template-loader - {plan_words.task_flags()} "
+        "--var 'what=Do route.' "
         "--var 'why=Operators need it.' "
         "--var 'acceptance_criteria=[\"A request-level test drives the route.\"]' "
         "--metadata 'onepipeline.id=\"route\"' --metadata 'onepipeline.persona=\"engineer\"' "

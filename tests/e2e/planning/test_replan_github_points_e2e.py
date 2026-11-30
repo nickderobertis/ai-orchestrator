@@ -16,11 +16,12 @@ The workload has no task a live `add` created; importing one is
 
 The replan's steps run through the real recipes and the launch gate, in order: `just
 refresh-plan`, `just review-plan` (which refreshes first) after the replan edits 3 todo tasks,
-`just review-plan` again (a retried review step), `just copy-plan`, and
-`scripts/plan-attestation-check.sh` over the board copy, handed the plan the engine's loader
-loads as a launch hands it. Each step's requests and points are what the board recorded while
-it ran, every document priced by `REQUEST_PRICES`, an unpriced one failing the journey; the
-setup's requests are cleared before each step and never counted. One `budget_telemetry` part
+`just review-plan` again (a retried review step), `just copy-plan`, and the launch gate's two
+registered checks, `scripts/plan-attestation-check.sh` and `scripts/plan-user-words-check.sh`,
+over the board copy, each handed the plan the engine's loader loads as a launch hands it.
+Each step's requests and points are what the board recorded while it ran, every document
+priced by `REQUEST_PRICES`, an unpriced one failing the journey; the setup's requests are
+cleared before each step and never counted. One `budget_telemetry` part
 per step is recorded, its requests beside its points, for the planning project's `budgets`
 target to read.
 """
@@ -38,6 +39,7 @@ from typing import Any, NamedTuple
 import budget_telemetry
 import engine_writeback_keys
 import onetaskgraph_user_layer
+import plan_words
 import pytest
 from drafting import design_commands
 from github_board import RequestCost, _GitHubFixture, _request_points, _serving_board
@@ -53,7 +55,7 @@ RESOLVE = "scripts/onepipeline.sh template resolve"
 DONE, TODO, CANCELLED = 17, 9, 1
 NEWER_STATUSES, AMENDMENTS, STALE, EDITED = 4, 5, 3, 3
 #: Each measured step, in the order a replan takes them, as its telemetry part is labelled.
-STEPS = ("refresh", "review", "review again", "copy", "launch gate")
+STEPS = ("refresh", "review", "review again", "copy", "launch gate", "user-words gate")
 
 
 def _sh(bench_: Bench, script: str, seconds: float = 600) -> str:
@@ -71,12 +73,14 @@ def _generated(bench_: Bench, native: str) -> tuple[str, list[str]]:
         f"{RESOLVE} plan-description --json > .description.json; {RESOLVE} plan-task --json "
         f"> .task.json; {STORE} project create authoring --id {native} --title "
         f"{shlex.quote('Print-stack improvements ' + native)} --template-loader - "
+        f"{plan_words.description_flags()} "
         "--var 'overview=Print every run improvement on one stack.' "
         "--metadata onepipeline.schema_version=3 "
         f"--metadata {shlex.quote('onepipeline.goal=' + goal)} "
         "--no-interactive < .description.json > /dev/null; "
         f"for n in $(seq 1 {DONE + TODO + CANCELLED}); do {STORE} task create authoring "
         f'--project {plan} --title "feat: print improvement $n" --template-loader - '
+        f"{plan_words.task_flags()} "
         '--var "what=Print improvement $n on the stack." --var "why=Operators read the stack." '
         '--var "acceptance_criteria=[\\"A test reads improvement $n off the printed stack.\\"]" '
         '--metadata "onepipeline.id=\\"step-$n\\"" --metadata \'onepipeline.persona="engineer"\' '
@@ -261,8 +265,15 @@ def replan(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Ite
                 lambda: run(bench_, "scripts/plan-attestation-check.sh", input_text=loaded),
             )
         )
+        # The launch gate's other registered check, over the same loaded plan.
+        steps.append(
+            _measured(
+                "user-words gate",
+                lambda: run(bench_, "scripts/plan-user-words-check.sh", input_text=loaded),
+            )
+        )
         board_items_after = len(_listed(bench_, PLANS, board))
-    gate = steps[-1].ran
+    gate = next(step.ran for step in steps if step.label == "launch gate")
     refusals = (
         [str(one["reason"]) for one in json.loads(gate.stdout)["refusals"]]
         if gate.returncode == 0

@@ -21,3 +21,8 @@ templates:
   spike-brief:
     role: document
     description: A local draft preview, with one question and use per actual spike agent.
+  brief:
+    role: document
+    description: >-
+      A manager's brief to a planner, rendered from its answers: the user's exact words and the
+      manager's guidance in fixed sections, which `just plan <brief answers>` renders and plans from.

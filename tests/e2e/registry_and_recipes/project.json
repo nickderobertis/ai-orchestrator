@@ -90,6 +90,8 @@
       "{projectRoot}/**/*",
       "{workspaceRoot}/scripts/review-plan-item.sh",
       "{workspaceRoot}/scripts/plan-attestation-check.sh",
+      "{workspaceRoot}/scripts/plan-user-words-check.sh",
+      "{workspaceRoot}/templates/brief.md.j2",
       "{workspaceRoot}/config/onepipeline.workflows.yaml"
     ]
   },
@@ -125,6 +127,7 @@
             "support-plan-store-cache",
             "support-plan-store-user-layer",
             "support-probe-run-root",
+            "support-plan-words",
             "support-project-fixtures",
             "support-published-tools",
             "support-pytest-temp-root",
@@ -173,6 +176,7 @@
             "support-plan-store-cache",
             "support-plan-store-user-layer",
             "support-probe-run-root",
+            "support-plan-words",
             "support-project-fixtures",
             "support-published-tools",
             "support-pytest-temp-root",

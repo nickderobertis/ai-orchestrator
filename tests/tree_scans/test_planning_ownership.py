@@ -120,6 +120,7 @@ RESIDUE = (
 WRAPPERS = (
     "scripts/review-plan-item.sh",
     "scripts/plan-attestation-check.sh",
+    "scripts/plan-user-words-check.sh",
     "scripts/run-ended.sh",
     "justfile",
 )
@@ -429,6 +430,7 @@ def _wrapper_bodies() -> Iterator[tuple[str, str]]:
     for path in (
         "scripts/review-plan-item.sh",
         "scripts/plan-attestation-check.sh",
+        "scripts/plan-user-words-check.sh",
     ):
         yield path, _text(path)
     yield "scripts/run-ended.sh (spike discard)", _discard_lines()

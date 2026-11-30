@@ -40,8 +40,17 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import engine_writeback_keys
+import plan_words
 import pytest
-from drafting import DRAFT_MARKER, brief, drafting, plan_commands
+from drafting import (
+    DRAFT_MARKER,
+    brief,
+    draft_words_commands,
+    drafting,
+    fixed_words_commands,
+    plan_commands,
+    words_record,
+)
 from judging_codex import JudgeInput
 from planning_bench import (
     BOARD,
@@ -113,7 +122,7 @@ def _task_line(plan: str, node: str) -> str:
     depends = f' --depends-on "$(cat .rv-{after}.id)"' if after else ""
     return (
         f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {plan} "
-        f"--title {shlex.quote('feat: ' + node)} --template-loader - "
+        f"--title {shlex.quote('feat: ' + node)} --template-loader - {plan_words.task_flags()} "
         f"--var {shlex.quote('what=' + _what(node))} --var 'why=Operators need it.' "
         f"--var 'acceptance_criteria=[\"A request-level test drives {node} end to end.\"]' "
         f"--metadata 'onepipeline.id=\"{node}\"' --metadata 'onepipeline.persona=\"engineer\"' "
@@ -391,10 +400,12 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     flow_native = f"plan-rv-flow-{os.getpid()}"
     flow_plan = f"authoring:{flow_native}"
     drafting(bench_, flow_native)
+    flow_words = words_record(bench_, flow_native)
     mark(
         bench_,
         DRAFT_MARKER,
-        plan_commands(flow_native)[0],
+        *draft_words_commands(flow_native, flow_words),
+        plan_commands(flow_native, flow_words)[0],
         *_four_tasks(flow_plan),
     )
     before = len(judge_inputs(bench_))
@@ -406,7 +417,9 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     # `just review-plan` over a second plan, then again after one open task changes.
     native = f"plan-rv-{os.getpid()}"
     plan = f"authoring:{native}"
-    _sh(bench_, plan_commands(native)[0])
+    words = words_record(bench_, native)
+    for line in [*fixed_words_commands(words), plan_commands(native, words)[0]]:
+        _sh(bench_, line)
     for line in _four_tasks(plan):
         _sh(bench_, line)
     first = _review(bench_, plan, tmp / "store-first.trace")

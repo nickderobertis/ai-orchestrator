@@ -2,7 +2,12 @@
 
 One sequence on one bench (`planning_bench`), each step through the real recipe:
 
-1. `just plan <brief> board` drafts a two-task plan with no spikes project. Its `spikes` step
+1. `just plan <brief answers> board` drafts a two-task plan with no spikes project from a
+   brief of three user-word entries — one with a context, one quoting three lines — and a
+   manager guidance of several paragraphs with a `###` subsection. The planning project
+   records the brief's rendering and those answers as given, the planner's draft turn holds
+   them as the answers it is told to pass on, and the doubled planner copies them from that
+   turn's task onto the description and both tasks, verbatim. Its `spikes` step
    settles `done` at once — no spikes run is started, no person is asked to approve
    spikes, and no finalize planner or judge is dispatched — so the run goes on to check,
    review, design and copy and waits at `approve-design` with the plan and its design
@@ -23,13 +28,25 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from drafting import DESIGN_MARKER, FINALIZE_MARKER, brief, drafting, plan_title
+import yaml
+from drafting import (
+    BRIEF_GUIDANCE,
+    BRIEF_WORDS,
+    DESIGN_MARKER,
+    DRAFT_MARKER,
+    FINALIZE_MARKER,
+    brief,
+    drafting,
+    plan_title,
+)
 from judging_codex import JudgeInput
 from planning_bench import (
     BOARD,
@@ -87,6 +104,7 @@ class Sequence(NamedTuple):
 
     bench: Bench
     native: str
+    brief: str
     planned: subprocess.CompletedProcess[str]
     planning_run: str
     planning: dict[str, object]
@@ -187,7 +205,8 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     native = f"plan-ns-{os.getpid()}"
     drafting(bench_, native)
 
-    planned = just(bench_, "plan", brief(bench_, native), BOARD)
+    answers = brief(bench_, native, BRIEF_WORDS, BRIEF_GUIDANCE)
+    planned = just(bench_, "plan", answers, BOARD)
     # The planning flow's own review step is project mode too, and the first a refused
     # reviewer breaks: named here rather than as the missing design document it leads to.
     assert_reviewed_on_codex(judge_inputs(bench_), planned)
@@ -228,6 +247,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         "-c",
         "scripts/onepipeline.sh template resolve plan-task --json | "
         f".venv/bin/onetaskgraph task render {edited_task} --template-loader - "
+        f"--var {shlex.quote('user_words=' + json.dumps(BRIEF_WORDS))} "
         "--var 'what=Do route.' --var 'why=Operators need it.' "
         f"--var 'acceptance_criteria=[\"{NEW_CRITERION}\"]' --no-interactive",
     )
@@ -242,6 +262,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     yield Sequence(
         bench_,
         native,
+        answers,
         planned,
         planning_run,
         planning,
@@ -460,3 +481,96 @@ def test_the_raised_question_links_where_the_board_copy_holds_the_design_documen
     body = json.dumps(asked[0])
     assert f"[Read the design document]({location['path']})" in body, body
     assert "${steps." not in body, body
+
+
+def _content(bench: Bench, kind: str, record: str) -> str:
+    shown = store_json(bench, kind, "show", record)
+    return str(_listed(shown)[0]["item"]["content"])
+
+
+def _assert_carries_the_words(content: str, before: str) -> None:
+    """``content`` holds the brief's words in its `## The user's words` section, placed just
+    before the ``before`` heading: each quote a blockquote, each context the line before its
+    quote, marked as the manager's paraphrase."""
+    start = content.index("## The user's words\n")
+    section = content[start : content.index(f"\n{before}\n", start)]
+    assert "they bind absolutely" in section, section
+    expected = []
+    for entry in BRIEF_WORDS:
+        quote = "> " + entry["quote"].replace("\n", "\n> ")
+        if "context" in entry:
+            quote = f"*Context, paraphrased by the manager: {entry['context']}*\n\n{quote}"
+        expected.append(quote)
+    assert section.endswith("\n\n" + "\n\n".join(expected) + "\n"), section
+
+
+def test_the_planning_project_records_the_brief_rendering_and_its_answers_as_given(
+    sequence: Sequence,
+) -> None:
+    """`brief_text` is the brief template's own rendering of the answers file, byte for byte,
+    and the answers `user_words` and `manager_guidance` are the file's."""
+    rendered = run(
+        sequence.bench,
+        *(".venv/bin/onetaskgraph", "template", "render", "templates/brief.md.j2"),
+        *("--answers", sequence.brief, "--json", "--no-interactive"),
+        seconds=120,
+    )
+    assert rendered.returncode == 0, rendered.stdout + rendered.stderr
+    given = yaml.safe_load(Path(sequence.brief).read_text(encoding="utf-8"))
+    answers = store_json(sequence.bench, "project", "answers", sequence.planning_approval.project)
+    assert answers["brief_text"] == json.loads(rendered.stdout)["body"]
+    assert answers["user_words"] == given["user_words"] == BRIEF_WORDS
+    assert answers["manager_guidance"] == given["manager_guidance"] == BRIEF_GUIDANCE
+
+
+def test_the_planners_draft_turn_hands_it_the_brief_words_to_pass_on(sequence: Sequence) -> None:
+    """The draft turn the doubled provider recorded holds the brief's `user_words` and
+    `manager_guidance`, as given, in the one JSON block its task tells it to answer them from."""
+    turns = [
+        json.loads(line)
+        for line in sequence.bench.turn_log.read_text(encoding="utf-8").splitlines()
+    ]
+    drafts = [
+        str(turn["prompt"])
+        for turn in turns
+        if DRAFT_MARKER in str(turn.get("prompt")) and "judge" not in str(turn.get("config"))
+    ]
+    assert drafts, "no draft turn reached the doubled provider"
+    for prompt in drafts:
+        told = " ".join(prompt.split())
+        assert (
+            "Answer `user_words` on the description and on every task, spike tasks included, "
+            "with exactly the `user_words` list below"
+        ) in told, prompt
+        block = prompt.split("```json\n", 1)[1].split("\n```\n", 1)[0]
+        assert json.loads(block) == {
+            "user_words": BRIEF_WORDS,
+            "manager_guidance": BRIEF_GUIDANCE,
+        }, block
+
+
+def test_the_drafted_description_and_tasks_carry_the_brief_words_verbatim(
+    sequence: Sequence,
+) -> None:
+    """Read back from the store after the flow's `check` step accepted them: the description
+    and every task answer `user_words` with all three entries in order and render them, and
+    the description answers and renders the manager guidance byte for byte."""
+    bench, plan = sequence.bench, f"authoring:{sequence.native}"
+    described = store_json(bench, "project", "answers", plan)
+    assert described["user_words"] == BRIEF_WORDS
+    assert described["manager_guidance"] == BRIEF_GUIDANCE
+    description = _content(bench, "project", plan)
+    _assert_carries_the_words(description, "## Manager guidance")
+    assert description.index("Add a health route and document it.") < description.index(
+        "## The user's words"
+    )
+    guidance = description.split("\n## Manager guidance\n", 1)[1]
+    assert f"binds.\n\n{BRIEF_GUIDANCE}\n" in guidance, guidance
+    tasks = _listed(store_json(bench, "task", "list", "--source", "authoring", "--project", plan))
+    assert len(tasks) >= 2, tasks
+    for task in tasks:
+        record = str(task["id"])
+        assert store_json(bench, "task", "answers", record)["user_words"] == BRIEF_WORDS
+        _assert_carries_the_words(_content(bench, "task", record), "## Why")
+    nodes = _nodes(sequence.planning)
+    assert nodes["check"] == "done", nodes

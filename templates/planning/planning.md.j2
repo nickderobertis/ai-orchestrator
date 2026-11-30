@@ -6,10 +6,10 @@ description: >-
   spikes it needs run and the spikes project's `finalize` reworks the plan from their
   reports, the plan is checked and reviewed, its design document is written,
   plan and document are copied onto the board, and the run waits for the user's approval.
-  `just plan <brief>` creates it and launches it in one flow.
+  `just plan <brief answers>` creates it and launches it in one flow.
 variables:
   plan:
-    description: The qualified id of the plan project the planner writes, `authoring:<native id>`, from the brief's `Plan project:` line.
+    description: The qualified id of the plan project the planner writes, `authoring:<native id>`, the brief's `plan_project` answer.
     type: text
     required: true
   native:
@@ -17,15 +17,29 @@ variables:
     type: text
     required: true
   plan_title:
-    description: The plan's title, the brief's H1, which the plan project is titled with.
+    description: The plan's title, the brief's `title` answer, which the plan project is titled with.
     type: text
     required: true
   brief:
-    description: The path of the manager's brief, as the recipe was given it.
+    description: The path of the manager's brief answers file, as the recipe was given it.
     type: text
     required: true
   brief_text:
-    description: The brief's whole text.
+    description: The brief's whole text, as `templates/brief.md.j2` renders its answers.
+    type: text
+    required: true
+  user_words:
+    description: >-
+      The brief's `user_words` answer, as given: the user's exact words, one `{quote,
+      context}` per passage, which the draft hands the planner to answer on the plan's
+      description and on every task.
+    type: list
+    items: object
+    required: true
+  manager_guidance:
+    description: >-
+      The brief's `manager_guidance` answer, as given, which the draft hands the planner to
+      answer on the plan's description.
     type: text
     required: true
   checklist:
@@ -54,6 +68,8 @@ members:
       plan_title: "{{ plan_title }}"
       brief: "{{ brief }}"
       brief_text: "{{ brief_text }}"
+      user_words: "{{ user_words | tojson }}"
+      manager_guidance: "{{ manager_guidance }}"
       checklist: "{{ checklist }}"
       destination: "{{ destination }}"
     depends_on: ["{{ native }}-planning-refresh"]
@@ -75,12 +91,12 @@ members:
     title: "Check {{ plan }} as its launch will load it"
     template: {file: step.md.j2}
     answers:
-      description: "`onepipeline plan check` over the plan, whose load holds each release adoption to what this host installs."
+      description: "`just check-plan` over the plan: the engine's own load, which holds each release adoption to what this host installs, and `scripts/plan-user-words-check.sh` holding every task and the description to the brief's words."
     depends_on: ["{{ native }}-planning-spikes"]
     metadata:
       onepipeline.id: check
       onepipeline.kind: command
-      onepipeline.command: [scripts/onepipeline.sh, plan, check, "{{ plan }}"]
+      onepipeline.command: [just, check-plan, "{{ plan }}"]
   - id: "{{ native }}-planning-review"
     title: "Review {{ plan }}"
     template: {file: step.md.j2}
@@ -135,5 +151,5 @@ members:
             title: Approve
             description: The design is right as written, and the plan may run.
 ---
-The planning run of `{{ plan }}`, from the brief `{{ brief }}`: refresh, draft, spikes, check, review,
+The planning run of `{{ plan }}`, from the brief answers `{{ brief }}`: refresh, draft, spikes, check, review,
 design document, copy to `{{ destination }}`, and the user's approval.

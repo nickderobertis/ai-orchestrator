@@ -19,6 +19,33 @@ variables:
       state impact and leave this record here.
     type: text
     required: true
+  user_words:
+    description: >-
+      The user's exact words from the plan's brief, a verbatim copy and never a paraphrase:
+      every entry of the brief's `user_words`, in its order, one `{quote, context}` each —
+      `quote` the user's own text, and `context`, where the brief gives one, the manager's
+      paraphrase of what the quote replies to. Required, with no default, and the same list
+      as every task's. Rendered as `## The user's words`, right after the overview.
+    type: list
+    items: object
+    required: true
+    schema:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [quote]
+        properties:
+          quote: {type: string, pattern: '\S'}
+          context: {type: string}
+  manager_guidance:
+    description: >-
+      The brief's `manager_guidance`, a verbatim copy and never a paraphrase: everything the
+      manager added to the user's words. Required, and empty only where the brief's is.
+      Rendered as `## Manager guidance`, after the user's words.
+    type: text
+    required: true
   sizing:
     description: >-
       The short "What we're sizing for" paragraph a person reads first: the realistic
@@ -170,6 +197,20 @@ variables:
   held to.
 -#}
 {{ overview }}
+
+{% include "plan-user-words.md.j2" %}
+
+## Manager guidance
+
+This is the manager's guidance, verbatim. It is a suggestion only: it yields wherever a
+better way reaches the user's words, except for any part the user's words confirm, which
+binds.
+
+{% if manager_guidance %}
+{{ manager_guidance }}
+{% else %}
+The manager added no guidance.
+{% endif %}
 
 {% if sizing %}
 ## Budgets

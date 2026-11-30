@@ -48,6 +48,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
+import plan_words
 import pytest
 from conftest import git
 from drafting import (
@@ -493,7 +494,16 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     assert just(bench_, "approve-design", copy, planning_run).returncode == 0
     approved = _launch(bench_, copy, losing)
 
-    _render(bench_, "plan-description", "project", copy, "overview=Add a health route; poll it.")
+    # A board source stores no template answers, so the edit answers the words every record
+    # of the plan carries beside the overview it changes.
+    _render(
+        bench_,
+        "plan-description",
+        "project",
+        copy,
+        "overview=Add a health route; poll it.",
+        *plan_words.description_arguments()[1::2],
+    )
     description_edited = just(bench_, "orchestrate", copy, "--dag-graph", "off")
     assert just(bench_, "review-plan", copy).returncode == 0
     description_reviewed = _launch(bench_, copy, losing)

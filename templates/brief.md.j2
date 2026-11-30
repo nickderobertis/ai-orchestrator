@@ -1,0 +1,73 @@
+---
+onetaskgraph_template: 1
+description: >-
+  A manager's brief to a planner, rendered from its answers so the user's exact words and
+  the manager's own guidance stand in sections no reader has to find: `just plan <answers>`
+  renders it and plans from the rendering. The variable names and shapes are a contract
+  AGENTS.md names; change them only through the manager.
+variables:
+  title:
+    description: >-
+      The plan's title, opening the brief as its `# ` heading: natural language opening with
+      what the work changes.
+    type: string
+    required: true
+  plan_project:
+    description: The qualified id of the plan project the planner writes, `<source>:<project>`.
+    type: string
+    required: true
+  repositories:
+    description: >-
+      The normalized origins the plan spans, rendered as the `Repositories:` line, or `[]`
+      when the brief names none.
+    type: list
+    items: string
+    default: []
+  user_words:
+    description: >-
+      The user's exact words, in the order they were given, one `{quote, context}` per
+      passage. `quote` is the user's text verbatim, never paraphrased and never blank.
+      `context` is the manager's short paraphrase of what the agent had said, given only
+      where the quote makes sense only as a reply to it, and otherwise omitted.
+    type: list
+    items: object
+    required: true
+    schema:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [quote]
+        properties:
+          quote: {type: string, pattern: '\S'}
+          context: {type: string}
+  manager_guidance:
+    description: >-
+      Everything the manager adds to the user's words, verbatim: goals, constraints and a
+      suggested implementation. Empty when the manager adds nothing.
+    type: text
+    required: true
+---
+# {{ title }}
+
+Plan project: {{ plan_project }}
+{% if repositories %}
+Repositories: {{ repositories | join(", ") }}
+{% endif %}
+
+## User request (the user's exact words; these bind)
+{% for entry in user_words %}
+
+{% if entry.context is defined and entry.context %}
+*Context, paraphrased by the manager: {{ entry.context | replace("\n", " ") }}*
+
+{% endif %}
+> {{ entry.quote | replace("\n", "\n> ") }}
+{% endfor %}
+
+## Manager guidance (overridable when a better way reaches the user's goals)
+{% if manager_guidance %}
+
+{{ manager_guidance }}
+{% endif %}

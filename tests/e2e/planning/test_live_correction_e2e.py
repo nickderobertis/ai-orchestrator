@@ -30,8 +30,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import engine_writeback_keys
+import plan_words
 import pytest
-from drafting import design_commands, plan_commands
+from drafting import design_commands, fixed_words_commands, plan_commands
 from fake_backend import JUDGE_REFUSAL, JUDGE_REFUSES_ENV
 from judging_codex import JudgeInput
 from planning_bench import (
@@ -141,12 +142,14 @@ def _sh(bench: Bench, script: str) -> None:
 def _plan(bench: Bench, native: str) -> str:
     """A three-task plan, `flaky` <- `route` <- `docs`; its design document comes later."""
     plan = f"authoring:{native}"
-    for line in plan_commands(native)[:-1]:
+    words = bench.tmp / f"words-{native}.json"
+    for line in [*fixed_words_commands(words), *plan_commands(native, words)[:-1]]:
         _sh(bench, line)
     _sh(
         bench,
         f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {plan} "
-        "--title 'feat: probe the route' --template-loader - --var 'what=Probe the route.' "
+        f"--title 'feat: probe the route' --template-loader - {plan_words.task_flags()} "
+        "--var 'what=Probe the route.' "
         "--var 'why=Operators need it.' "
         "--var 'acceptance_criteria=[\"A request-level test drives the probe.\"]' "
         f"--metadata 'onepipeline.id=\"{FLAKY}\"' --metadata 'onepipeline.persona=\"engineer\"' "

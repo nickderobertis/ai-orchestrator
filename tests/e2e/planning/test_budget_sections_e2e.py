@@ -26,6 +26,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
+import plan_words
 import pytest
 from project_fixtures import designed, owning, write_plan_project
 from published_tools import ONETASKGRAPH_BIN
@@ -76,12 +77,18 @@ def _resolved(template: str) -> str:
 def _rendered(
     template: str, answers: Mapping[str, object], tmp_path: Path
 ) -> subprocess.CompletedProcess[str]:
-    """``answers`` rendered by the locked store through the engine's ``template``."""
+    """``answers`` rendered by the locked store through the engine's ``template``, beside the
+    user's words every plan record answers (`plan_words`)."""
+    words = (
+        plan_words.description_arguments()
+        if template == "plan-description"
+        else plan_words.task_arguments()
+    )
     written = tmp_path / f"{template}-answers.json"
     written.write_text(json.dumps(answers), encoding="utf-8")
     return subprocess.run(
         [str(ONETASKGRAPH_BIN), "template", "render", "--template-loader", "-"]
-        + ["--answers", str(written), "--no-interactive"],
+        + ["--answers", str(written), *words, "--no-interactive"],
         cwd=REPO_ROOT,
         input=_resolved(template),
         text=True,

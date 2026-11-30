@@ -7,15 +7,24 @@ variables:
     type: text
     required: true
   plan_title:
-    description: The plan's title, the brief's H1.
+    description: The plan's title, the brief's `title` answer.
     type: text
     required: true
   brief:
-    description: The path of the manager's brief.
+    description: The path of the manager's brief answers file.
     type: text
     required: true
   brief_text:
     description: The brief's whole text.
+    type: text
+    required: true
+  user_words:
+    description: The brief's `user_words` answer, as given, which every task and the description answer exactly.
+    type: list
+    items: object
+    required: true
+  manager_guidance:
+    description: The brief's `manager_guidance` answer, as given, which the description answers exactly.
     type: text
     required: true
   checklist:
@@ -32,13 +41,25 @@ variables:
 ## Where the plan goes
 
 Write the plan as the project `{{ plan }}` in the `authoring` source, titled with the
-brief's H1, `{{ plan_title }}`, since the navigation lists its runs by that title: its
+brief's title, `{{ plan_title }}`, since the navigation lists its runs by that title: its
 description rendered from the `plan-description` template and each task from the `plan-task` template,
 both as `onepipeline template resolve <name> --json` resolves them, piped into
 `onetaskgraph project create` and `onetaskgraph task create` with `--template-loader -`.
 Give every task the `orchestrator.unit` metadata naming the unit it changes, and its
-`orchestrator.budgets` record as its `budgets` answer. The brief above is
+`orchestrator.budgets` record as its `budgets` answer. The brief above is rendered from
 `{{ brief }}`.
+
+**The user's words and the manager's guidance.** Answer `user_words` on the description and
+on every task, spike tasks included, with exactly the `user_words` list below, and
+`manager_guidance` on the description with exactly the `manager_guidance` text below: every
+entry, in order, byte for byte, never paraphrased, trimmed or merged. Save the block to a
+file, which is an answers file as it stands: give it whole as the description's `--answers`,
+and `jq '{user_words}'` of it as each task's, rather than retyping either. The launch
+refuses a plan whose words differ from the brief's.
+
+```json
+{{ {"user_words": user_words, "manager_guidance": manager_guidance} | tojson(indent=2) }}
+```
 
 **Spikes.** When a decision needs a measurement before it can be planned, create the spikes
 project `{{ plan }}-spikes` from this host's `templates/planning/spikes.md.j2` (answer `plan`
@@ -88,6 +109,7 @@ rules, so write them to these rules on the first draft:
 
 - `{{ plan }}` is titled `{{ plan_title }}` and holds the plan the brief asks for: its description rendered from `plan-description` and every task rendered from `plan-task`, each with its `orchestrator.unit` and its budget record.
 - Every task and the description are written to the plan checklist's rules above.
+- The description and every task answer `user_words` with exactly the list above, and the description answers `manager_guidance` with exactly the text above.
 - Where the plan needs a measurement, `{{ plan }}-spikes`, titled `{{ plan_title }} spikes`, holds a spike task for it from the spikes template, and that project's `finalize` depends on every spike, and every task that builds on a spike names it in its `spikes` answer; otherwise no spikes project exists.
 
 ## Additional info

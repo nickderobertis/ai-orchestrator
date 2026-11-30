@@ -4,9 +4,9 @@ The navigation lists runs and projects by their stored names, often truncated af
 of dozen characters, so a planning or finishing run whose name opens with the plan's slug
 cannot be told from its siblings. Each recipe titles the project it creates, and names the
 flow it launches it in, from the plan's own title followed by one word: `plan` takes that
-title from the brief's H1, and `finish-plan` from the plan project's stored title. A flow
-name takes only letters, digits, `.`, `_` and `-`, so the flow is named for the title with
-every other character a `-`. Project ids keep their slug-and-timestamp form, because no view
+title from the brief's `title` answer, and `finish-plan` from the plan project's stored title.
+A flow name takes only letters, digits, `.`, `_` and `-`, so the flow is named for the title
+with every other character a `-`. Project ids keep their slug-and-timestamp form, because no view
 lists them.
 
 The recipes, their wrapper scripts and the shell are real, and so is the plan store: the
@@ -43,7 +43,7 @@ from orchestrator.root import REPO_ROOT
 TITLE = "Make run names readable"
 NATIVE = "run-names-readable-2026-11-16"
 PLAN = f"authoring:{NATIVE}"
-BRIEF = "briefs/run-names-readable.md"
+BRIEF = "briefs/run-names-readable.yaml"
 
 #: The engine: one JSON argument vector per call, the release the pin names on `--version`,
 #: and a flow's program run after its `--`, as the engine's `flow run` runs it — refusing, as
@@ -71,12 +71,15 @@ printf -- '- **plan_rule**: the plan is written to the checklist.\\n'
 
 
 def _brief(title: str | None) -> str:
-    heading = f"# {title}\n\n" if title is not None else ""
-    return (
-        f"{heading}Plan project: {PLAN}\n\n"
-        "## What\n\nName every run by what its plan changes.\n\n"
-        "## Why\n\nA supervisor picks a run out of a truncated list by its first words.\n"
-    )
+    """The brief template's answers for this plan, titled ``title``, or with no title."""
+    answers: dict[str, object] = {
+        "plan_project": PLAN,
+        "user_words": [{"quote": "Name every run by what its plan changes."}],
+        "manager_guidance": "A supervisor picks a run out of a truncated list by its first words.",
+    }
+    if title is not None:
+        answers = {"title": title, **answers}
+    return json.dumps(answers)
 
 
 class Bench(NamedTuple):
@@ -91,6 +94,7 @@ class Bench(NamedTuple):
 def bench(tmp_path: Path) -> Bench:
     checkout, trace = checkout_for(tmp_path)
     shutil.copytree(REPO_ROOT / "templates/planning", checkout / "templates/planning")
+    shutil.copy2(REPO_ROOT / "templates/brief.md.j2", checkout / "templates/brief.md.j2")
     store = checkout / ".venv/bin/onetaskgraph"
     store.write_text(f'#!/bin/sh\nexec {REPO_ROOT / ".venv/bin/onetaskgraph"} "$@"\n')
     store.chmod(0o755)
@@ -170,7 +174,7 @@ def _started(bench: Bench) -> list[str]:
     return [call[1] for call in _engine_calls(bench) if call[:1] == ["start"]]
 
 
-def test_plan_titles_its_planning_project_and_flow_with_the_briefs_h1(bench: Bench) -> None:
+def test_plan_titles_its_planning_project_and_flow_with_the_briefs_title(bench: Bench) -> None:
     (bench.checkout / BRIEF).write_text(_brief(TITLE), encoding="utf-8")
 
     planned = _just(bench, "plan", BRIEF)
@@ -188,7 +192,7 @@ def test_plan_titles_its_planning_project_and_flow_with_the_briefs_h1(bench: Ben
     ]
     shown = _store(bench, "task", "show", str(draft["id"]))
     task = " ".join(str(shown["items"][0]["item"]["content"]).split())
-    assert f"titled with the brief's H1, `{TITLE}`" in task, task
+    assert f"titled with the brief's title, `{TITLE}`" in task, task
     assert f"title it with the plan's title plus ` spikes`, `{TITLE} spikes`" in task, task
 
 
@@ -200,7 +204,7 @@ def test_plan_refuses_a_brief_with_no_title_before_it_creates_or_launches_anythi
     refused = _just(bench, "plan", BRIEF)
 
     assert refused.returncode == 2, refused.stdout + refused.stderr
-    assert f"plan: {BRIEF} has no '# <title>' heading" in refused.stderr, refused.stderr
+    assert "a required variable is unanswered: title" in refused.stderr, refused.stderr
     assert _store(bench, "project", "list", "--source", "authoring")["items"] == []
     assert _engine_calls(bench) == []
 

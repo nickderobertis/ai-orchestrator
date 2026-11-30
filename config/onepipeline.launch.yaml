@@ -39,9 +39,12 @@ pr_author_graph: graphs/pr-author.yaml
 # launch loads (one `done` or withdrawn by its own status is not checked) and the project carry a
 # `plan-review` attestation valid under the planner's current bar and
 # its design document a valid `design-approval`, each read with `onetaskgraph ...
-# attestation check`, the plan read from the check document's `project`.
+# attestation check`, the plan read from the check document's `project`; and
+# `scripts/plan-user-words-check.sh` refuses a plan whose description or open tasks do not
+# carry the user's words its brief recorded.
 checks:
   - [scripts/plan-attestation-check.sh]
+  - [scripts/plan-user-words-check.sh]
 # Every live edit that introduces or changes a node's task — `amend`, `retry`, `requeue`,
 # `add` — is judged by the same judge-only review as authoring before any of it applies; a
 # `note` never reaches it.

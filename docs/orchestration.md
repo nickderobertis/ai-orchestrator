@@ -309,11 +309,12 @@ just approve-design plans:<project> <run> # the user's approval of the copy they
 just orchestrate plans:<project>
 ```
 
-**The planning road is configuration.** `just plan <brief.md> [destination]` creates a
-planning project in the plan's source from
-[`templates/planning/planning.md.j2`](../templates/planning/planning.md.j2) — the plan id read
-from the brief's `Plan project: <source>:<project>` line, the plan's title from its H1, the
-brief's text, and the plan checklist's rules as `llmlint rules -c
+**The planning road is configuration.** `just plan <brief answers> [destination]` renders
+the brief from its answers through [`templates/brief.md.j2`](../templates/brief.md.j2), which
+refuses a missing or mistyped variable, and creates a planning project in the plan's source
+from [`templates/planning/planning.md.j2`](../templates/planning/planning.md.j2) — the plan id
+and title from the brief's `plan_project` and `title` answers, the brief's rendering, its
+`user_words` and `manager_guidance` answers as given, and the plan checklist's rules as `llmlint rules -c
 config/plan-checklist.llmlint.yml` prints them — and launches it with `onepipeline start`
 inside `onepipeline flow run`, under
 `config/onepipeline.workflows.yaml`. That launch config registers no launch check, no
@@ -325,7 +326,7 @@ which is the point of it. Its members, in order:
 | `refresh` | command | `just refresh-plan <plan> <destination>`: a replan starts from its run's current state |
 | `draft` | planner, `graphs/planner.yaml` | writes the plan into `authoring`, and `<plan>-spikes` when it needs a measurement |
 | `spikes` | command | `just spikes <plan>`: runs `<plan>-spikes`, its spikes and then its `finalize`, to its ending in the same flow when the draft created one; `done` at once otherwise |
-| `check` | command | `onepipeline plan check <plan>` |
+| `check` | command | `just check-plan <plan>`: the engine's plan load, then the user-words check |
 | `review` | command | `scripts/review-plan-item.sh <plan> <destination>` |
 | `design` | design-doc writer, `graphs/design-doc.yaml` | renders the design document as a document of the plan |
 | `copy` | command | `just copy-plan <plan> <destination>`, publishing the step output `design_url` |
@@ -735,7 +736,7 @@ The top-level session agent is the **manager**: it holds the user conversation,
 launches runs, reviews what settles, and answers surfaces. The **planner** is not
 that session. It is a dispatched onejudge worker like every other node — supervised
 by its own simulated-user judge, costing turns, settling on the ledger — whose
-deliverable is a local Markdown project, and `just plan <brief.md>` is the launch that
+deliverable is a local Markdown project, and `just plan <brief answers>` is the launch that
 dispatches it. What each of the two decides is stated where that role reads it: the
 manager's in [AGENTS.md](../AGENTS.md#your-loop-as-manager), the planner's in
 [`personas/planner.yaml`](../personas/planner.yaml), which is that dispatch's own

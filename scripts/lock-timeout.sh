@@ -95,19 +95,31 @@ LOCAL_DIRECT_GATE_SAMPLE_SECONDS=60
 # that fails is skipped rather than written, so a quantity no sample could read is one
 # whose file stays empty. Two loops, so a slow view never delays the load samples; their
 # pids are kept in `GATE_SAMPLER_PIDS`, in this shell, for `stop_gate_sampling`.
+#
+# Each loop is started as the leader of a process group of its own — job control on for
+# just those two starts, then put back as it was — so every reading, nap and process a
+# reading starts (`just host` and the engine under it) shares that group, from the moment
+# it is forked, and a stop ends the whole of it. Signalling the loop's pid alone left two
+# kinds of process running past the gate: a reading's own descendants, which a kill of
+# the reading's shell does not reach, and a nap or reading forked in the instant before
+# the loop had recorded its pid.
 GATE_SAMPLER_PIDS=()
 start_gate_sampling() {
     local samples=$1 every=${ORCHESTRATOR_GATE_SAMPLE_SECONDS:-$LOCAL_DIRECT_GATE_SAMPLE_SECONDS}
+    local monitor=+m
     # A value `sleep` would refuse would end each loop after its first sample, leaving a
     # whole gate described by its first moments; and zero would spin.
     if ! [[ $every =~ ^[0-9]+(\.[0-9]+)?$ ]] || [ -z "${every//[0.]/}" ]; then
         echo "lock-timeout: ORCHESTRATOR_GATE_SAMPLE_SECONDS=$every is not a positive number of seconds, so the host is sampled every ${LOCAL_DIRECT_GATE_SAMPLE_SECONDS}s instead; unset it, or export a positive number, before the next push" >&2
         every=$LOCAL_DIRECT_GATE_SAMPLE_SECONDS
     fi
+    [[ $- != *m* ]] || monitor=-m
+    set -m
     gate_sample_loop "$samples/dispatches" "$every" "${BASH_SOURCE[0]%/*}/budget-dispatches.sh" &
     GATE_SAMPLER_PIDS+=("$!")
     gate_sample_loop "$samples/load1" "$every" gate_sample_load &
     GATE_SAMPLER_PIDS+=("$!")
+    set "$monitor"
 }
 
 # Append each reading command "${@:3}" prints to file $1, every $2 seconds, until stopped.
@@ -178,12 +190,13 @@ gate_sample_failures() {
     fi
 }
 
-# Stop the loops `start_gate_sampling` started — by the pids it kept, and no others — so
-# nothing read after the gate ended is written as a sample of it.
+# Stop the loops `start_gate_sampling` started — by the process groups they lead, and no
+# others — so nothing read after the gate ended is written as a sample of it, and nothing
+# a loop started outlives the gate.
 stop_gate_sampling() {
     local pid
     for pid in "${GATE_SAMPLER_PIDS[@]}"; do
-        kill "$pid" 2>/dev/null || true
+        kill -TERM -- "-$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
     done
     GATE_SAMPLER_PIDS=()

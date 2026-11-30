@@ -8,7 +8,7 @@ description: >-
   <plan>` creates it and launches it in one flow.
 variables:
   plan:
-    description: The qualified id of the plan project the planner writes, `authoring:<native id>`, from the brief's `Plan project:` line.
+    description: The qualified id of the plan project the planner writes, `authoring:<native id>`, the brief's `plan_project` answer.
     type: text
     required: true
   native:
@@ -51,12 +51,12 @@ members:
     title: "Check {{ plan }} as its launch will load it"
     template: {file: step.md.j2}
     answers:
-      description: "`onepipeline plan check` over the plan, whose load holds each release adoption to what this host installs."
+      description: "`just check-plan` over the plan: the engine's own load, which holds each release adoption to what this host installs, and `scripts/plan-user-words-check.sh` holding every task and the description to the brief's words."
     depends_on: ["{{ native }}-finishing-spikes"]
     metadata:
       onepipeline.id: check
       onepipeline.kind: command
-      onepipeline.command: [scripts/onepipeline.sh, plan, check, "{{ plan }}"]
+      onepipeline.command: [just, check-plan, "{{ plan }}"]
   - id: "{{ native }}-finishing-review"
     title: "Review {{ plan }}"
     template: {file: step.md.j2}
