@@ -23,7 +23,10 @@ so a judge config not stating `skip_git_repo_check = true` is refused here as th
 refuses it, and oneharness falls through to the next identity. Each record says where the
 turn ran (`cwd`), whether git placed that directory in a work tree (`repository`) — read
 while it exists, since a review removes its scratch directory when it ends — and whether
-the turn was refused (`refused`).
+the turn was refused (`refused`). A reviewer turn's record also holds each artifact its prompt
+names to read directly (`named`) and, read while the turn runs, the content of each file
+among them or listed under a named directory (`artifacts`): a review removes what it laid out
+when it ends, so only the provider can say what a judge would have found there.
 
 Keep this deterministic and stdlib-only — this file *is* the provider binary.
 """
@@ -66,6 +69,11 @@ class JudgeInput(TypedDict):
     repository: bool
     #: Whether this provider refused the launch as an untrusted directory.
     refused: bool
+    #: Each artifact the prompt names to read directly, in order: a file's or a directory's path.
+    named: list[str]
+    #: Each file among `named`, or listed under a named directory, as it held when the
+    #: launch was made.
+    artifacts: dict[str, str]
 
 
 #: `{rule name: text}`: refuse that rule wherever the batch's targets carry that text; a value
@@ -102,6 +110,30 @@ def _read(batch: fake_codex.Batch, argv: list[str]) -> dict[str, str]:
         path = where / target
         read[target] = path.read_text(encoding="utf-8") if path.is_file() else ""
     return read
+
+
+#: The heading onejudge opens a judge-side prompt's artifact section with.
+ARTIFACT_SECTION = "ARTIFACTS TO READ DIRECTLY"
+#: How the section marks a named directory, its files listed beneath it one level deeper.
+DIRECTORY = " (directory; "
+
+
+def _artifacts(prompt: str | None) -> tuple[list[str], dict[str, str]]:
+    """The artifacts ``prompt`` names to read directly, and each file's content among them."""
+    if prompt is None or ARTIFACT_SECTION not in prompt:
+        return [], {}
+    named: list[str] = []
+    files: dict[str, str] = {}
+    for line in prompt.split(ARTIFACT_SECTION, 1)[1].splitlines()[2:]:
+        if not line.startswith("  "):
+            break
+        top = line.startswith("  - ")
+        path = line.strip().removeprefix("- ").split(DIRECTORY, 1)[0]
+        if top:
+            named.append(path)
+        if Path(path).is_file():
+            files[path] = Path(path).read_text(encoding="utf-8")
+    return named, files
 
 
 def _verdict(prompt: str, batch: fake_codex.Batch, read: dict[str, str]) -> str:
@@ -151,6 +183,7 @@ def main() -> int:
     batch = fake_codex.llmlint_batch(prompt)
     refused = untrusted.refused(argv)
     read = _read(batch, argv) if batch is not None and not refused else {}
+    named, artifacts = _artifacts(prompt) if batch is None else ([], {})
     if log := os.environ.get(LOG_ENV):
         with open(log, "a", encoding="utf-8") as stream:
             where = untrusted.working_directory(argv)
@@ -162,6 +195,8 @@ def main() -> int:
                 cwd=str(where),
                 repository=untrusted.inside_a_repository(where),
                 refused=refused,
+                named=named,
+                artifacts=artifacts,
             )
             stream.write(json.dumps(record) + "\n")
     if refused:

@@ -13,10 +13,11 @@ without the words presenting it as the run's applied record; `judging_codex.py` 
   nodes have not met: one with no board copy whose own tasks and project carry what a run
   writes, and one whose clean authoring copy has a board copy holding an amendment. Each
   passes, every judge reads the bar and the framing — that a task's text need not restate its
-  amendment, which binds where they differ — none reads a run-written key, each amendment
-  reaches the reviewer verbatim after its task's body in a section presenting it as the run's
-  applied record rather than a ruling of the plan, and the run's keys on the first plan are
-  left as they were. New run-written values after a pass re-open nothing.
+  amendment, which binds where they differ, and that a sibling's defect is not its task's —
+  none reads a run-written key, each amendment reaches the reviewer verbatim after its task's
+  body in a section presenting it as the run's applied record rather than a ruling of the
+  plan, and the run's keys on the first plan are left as they were. New run-written values
+  after a pass re-open nothing.
 * **Done tasks are not reviewed.** A board-copied plan whose statuses move on its board copy,
   which the refresh `just review-plan` runs first brings in, and a plan with no board copy
   whose own tasks are marked. After the bar moves, a task whose status is `done` is neither
@@ -77,17 +78,19 @@ RESOLVE = "scripts/onepipeline.sh template resolve"
 
 #: The planner persona's plan-review bar, as its first line states it.
 BAR = "You are a principal engineer reviewing a plan before anyone builds from it."
-#: The review's task framing, one phrase of each of its parts: what the plan document is, that
-#: a task's text need not restate its amendment, which binds where the two differ, and that a
-#: task is judged alone, its siblings context.
+#: The review's framing, one phrase of each part every judge reads: what the plan document is,
+#: and that a task's text need not restate its amendment, which binds where the two differ.
 FRAMING = (
     "reviewed under the plan-review bar before or during its delivery",
     "Its acceptance criteria state what its nodes will deliver",
     "Its delivery state",
     "A task's own text is not expected to restate its amendment",
     "or to be rewritten to match it; where the two differ, the amendment binds.",
-    "When the material under review is one task, judge that task alone",
 )
+#: What the description's judge reads besides: that a task is judged alone, its siblings context.
+PROJECT_FRAMING = "When the material under review is one task, judge that task alone"
+#: What a task's judge reads besides: that a defect wholly inside a sibling is not its task's.
+TASK_FRAMING = "A defect wholly inside another task is that task's, not this one's"
 #: What the description's judge is told besides: which tasks beside it are delivered work.
 DELIVERED_FRAMING = "The tasks under delivered/ beside this description were settled done"
 #: A criterion that does not prove its goal: the defect the doubled judges refuse.
@@ -639,9 +642,9 @@ def _composed(turn: dict[str, Any]) -> str:
     return f"{turn.get('system')}\n{turn.get('prompt')}"
 
 
-def _framed(turn: dict[str, Any]) -> bool:
+def _framed(turn: dict[str, Any], besides: str) -> bool:
     composed = _composed(turn)
-    return BAR in composed and all(phrase in composed for phrase in FRAMING)
+    return BAR in composed and all(phrase in composed for phrase in (*FRAMING, besides))
 
 
 def test_a_plan_carrying_run_state_and_unmet_delivery_criteria_passes_review(
@@ -667,9 +670,13 @@ def test_a_plan_carrying_run_state_and_unmet_delivery_criteria_passes_review(
 def test_every_judge_reads_the_plan_review_bar_and_the_framing(sequence: Sequence) -> None:
     for plan, node in ((sequence.own, "broke"), (sequence.boarded, "first")):
         review = sequence.reviews[plan]
-        assert _framed(_project_turn(review, plan)), "the project was not judged as a plan"
-        assert _framed(_turn_of(review, node)), f"{node} was not judged as a plan"
-        assert _framed(_turn_of(review, "amended")), "the amended task was not judged as a plan"
+        assert _framed(_project_turn(review, plan), PROJECT_FRAMING), (
+            "the project was not judged as a plan"
+        )
+        assert _framed(_turn_of(review, node), TASK_FRAMING), f"{node} was not judged as a plan"
+        assert _framed(_turn_of(review, "amended"), TASK_FRAMING), (
+            "the amended task was not judged as a plan"
+        )
 
 
 def test_no_judge_reads_a_run_written_key(sequence: Sequence) -> None:
@@ -753,7 +760,7 @@ def test_a_description_is_attested_beside_a_settled_task_carrying_the_defect(
     assert review.ran.returncode == 0, review.ran.stdout + review.ran.stderr
     assert [node for node in (*SETTLED, *UNSETTLED) if review.judged(node)] == ["open"]
     turn = _project_turn(review, settled.plan)
-    assert _framed(turn) and DELIVERED_FRAMING in _composed(turn)
+    assert _framed(turn, PROJECT_FRAMING) and DELIVERED_FRAMING in _composed(turn)
     assert settled.project_state == "valid"
     assert settled.gate_after == [] and not settled.gate_after_project, settled.gate_after
 
@@ -766,7 +773,7 @@ def test_a_plan_quality_defect_is_still_refused(sequence: Sequence) -> None:
     assert sequence.defect_records[flawed]["state"] != "valid", sequence.defect_records
     assert sequence.defect_records[sound]["state"] == "valid", sequence.defect_records
     assert sequence.defect_project != "valid"
-    assert _framed(_turn_of(defect, "flawed"))
+    assert _framed(_turn_of(defect, "flawed"), TASK_FRAMING)
 
 
 def test_a_description_carrying_the_defect_is_still_refused(sequence: Sequence) -> None:
@@ -798,7 +805,7 @@ def test_a_withdrawn_task_is_never_judged_or_attested_and_the_gate_never_names_i
     ], "the description was judged beside a refused task"
     assert settled.refused.judged("open")
     assert settled.repaired.ran.returncode == 0, settled.repaired.ran.stderr
-    assert _framed(_project_turn(settled.repaired, settled.plan))
+    assert _framed(_project_turn(settled.repaired, settled.plan), PROJECT_FRAMING)
     assert settled.project_state == "valid"
     assert settled.records[settled.tasks[WITHDRAWN]]["state"] == "absent", settled.records
     assert WITHDRAWN not in settled.gate_before + settled.gate_refused + settled.gate_after

@@ -8,7 +8,9 @@ boundary, its
 `.venv/bin` path. The double states its verdict the way the pinned `oneagentgraph run
 --judge-only` does — the event rendering on stdout, a fail's findings on stderr under its
 `<member> failed its bar (<bar>):` line — with a prompt line in that rendering, so a refusal
-leaking the rendering is visible on either stream.
+leaking the rendering is visible on either stream. The plan the hook document names is a real
+project of a local source the installed plan store reads, because the hook lays that plan out
+beside the edit before it judges.
 
 The engine reads a refusal's first non-empty stdout line as its one-line summary and stderr as
 its full reason; a pass exits 0, and a judge that could not judge exits 2 with its cause.
@@ -24,8 +26,10 @@ from typing import NamedTuple
 
 import pytest
 from delegation_checkout import ENGINE, at, delegation_checkout
+from planning_bench import local_source
 
 from orchestrator import npm_installs
+from orchestrator.root import REPO_ROOT
 
 TITLE = "feat: probe the route"
 FIRST_FINDING = "reviewer (judge) failed: the criterion names a procedure, not a property"
@@ -37,6 +41,9 @@ CANNOT_JUDGE = "the judge side died (provider-unavailable): the provider did not
 COULD_NOT_JUDGE = f"oneagentgraph: worker could not judge the input: {CANNOT_JUDGE}"
 #: A fail stated in no shape the hook recognizes as findings.
 UNSHAPED = "the reviewer refused in words of its own"
+#: The local source the hook document's plan is a project of, and that plan.
+SOURCE = "hooked"
+PLAN = f"{SOURCE}:probe-plan"
 
 #: The doubled `oneagentgraph`: its event rendering on stdout whatever it decides, then the
 #: verdict `FAKE_JUDGE_VERDICT` names, stated as the pinned release states it.
@@ -85,11 +92,30 @@ def checkout(tmp_path: Path) -> Path:
     judge.write_text(ONEAGENTGRAPH, encoding="utf-8")
     judge.chmod(0o755)
     # llmlint: ignore-end[e2e_not_mocked]
+    # The installed plan store, holding the plan the hook document names.
+    (root / ".venv" / "bin" / "onetaskgraph").symlink_to(REPO_ROOT / ".venv/bin/onetaskgraph")
+    plans = root / "plans"
+    plans.mkdir()
+    created = subprocess.run(
+        [
+            str(root / ".venv" / "bin" / "onetaskgraph"),
+            *("project", "create", SOURCE, "--id", PLAN.split(":", 1)[1]),
+            *("--title", "Probe the route", "--no-interactive"),
+        ],
+        cwd=root,
+        env={**os.environ, **local_source(SOURCE, plans)},
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=120,
+    )
+    assert created.returncode == 0, created.stdout + created.stderr
     return root
 
 
-def _hook(checkout: Path, verdict: str, title: str = TITLE) -> Hooked:
-    """Run the hook as the engine does: the document on stdin, no arguments."""
+def _hook(checkout: Path, verdict: str, title: str = TITLE, plan: str | None = PLAN) -> Hooked:
+    """Run the hook as the engine does: the document on stdin, no arguments; ``plan`` `None`
+    leaves the document's `plan` out."""
     argv = checkout / f"judge-argv.{verdict}"
     argv.write_text("", encoding="utf-8")
     scratch = checkout / "scratch-root"
@@ -104,11 +130,14 @@ def _hook(checkout: Path, verdict: str, title: str = TITLE) -> Hooked:
         TMPDIR=str(scratch),
         FAKE_JUDGE_ARGV=str(argv),
         FAKE_JUDGE_VERDICT=verdict,
+        **local_source(SOURCE, checkout / "plans"),
     )
-    document = {
+    document: dict[str, object] = {
         "node": {"id": "probe-a", "deps": ["route"]},
         "task": {"title": title, "body": "## What\n\nProbe the route.\n"},
     }
+    if plan is not None:
+        document["plan"] = plan
     done = subprocess.run(
         [str(checkout / "scripts" / "review-plan-item.sh")],
         cwd=checkout,
@@ -180,3 +209,10 @@ def test_a_judge_that_cannot_judge_exits_two_with_its_cause_on_stderr(checkout: 
     assert CANNOT_JUDGE in done.stderr, done.stderr
     assert f"could not judge '{TITLE}'" in done.stderr and "send the edit again" in done.stderr
     assert PROMPT_LINE not in done.stdout + done.stderr
+
+
+def test_a_document_naming_no_plan_is_judged_by_no_judge(checkout: Path) -> None:
+    hooked = _hook(checkout, "pass", plan=None)
+    assert hooked.done.returncode == 2, hooked.done.stdout + hooked.done.stderr
+    assert "names no plan as a qualified id" in hooked.done.stderr, hooked.done.stderr
+    assert hooked.argv == [], hooked.argv

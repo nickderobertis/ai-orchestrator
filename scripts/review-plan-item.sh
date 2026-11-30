@@ -18,12 +18,14 @@
 #       member's fingerprint (`--bar-fingerprint`); the store's filtered check
 #       (`onetaskgraph project attestation check --tasks --not-status "done" --not-status
 #       cancelled --state void --state absent`) names the tasks to judge, and each is judged
-#       and, on a pass, attested with `onetaskgraph task attest`, excluding the whole
-#       run-written list. A task's own status decides whether it is judged — `just
-#       refresh-plan` brings the board copy's statuses in first — so a `done` task is laid out
-#       under `delivered/` as context and a `cancelled` (withdrawn) one is left out. Then, when
+#       — named, as artifacts to open, the rest of the plan (below) — and, on a pass, attested
+#       with `onetaskgraph task attest`, excluding the whole run-written list, so the
+#       attestation is keyed on that task's own content and the bar, never on a sibling's.
+#       A task's own status decides whether it is judged — `just refresh-plan` brings the
+#       board copy's statuses in first — so a `done` task is laid out under `delivered/` as
+#       context and a `cancelled` (withdrawn) one is left out. Then, when
 #       no task was refused and the project's own attestation is not valid, the project's
-#       description is judged, its tasks beside it, and attested on a pass.
+#       description is judged, named its open and delivered tasks, and attested on a pass.
 #       `destination` names the configured source the review is run for, the key of each
 #       task's `onetaskgraph.copies` that `just refresh-plan <plan> <destination>` reads the
 #       project's copy by; it decides only which copy's amendment a task copied to several
@@ -34,7 +36,11 @@
 #   review-plan-item.sh < <hook document>
 #       The engine's plan-edit hook (`plan_edit_hook` in config/onepipeline.launch.yaml):
 #       the document on stdin is one live edit's composed task, judged the same way and
-#       recorded nothing. Exit 0 passes, 1 refuses, anything else is "could not be judged".
+#       recorded nothing. The plan its `plan` names is read from the store as the review reads
+#       it and laid out beside the edit, the edited node's stored record — the task whose
+#       `onepipeline.id` is the document's node — left out, the composed task judged in its
+#       place; a read the store cannot answer whole exits 2, judging nothing. Exit 0 passes,
+#       1 refuses, anything else is "could not be judged".
 #       A refusal's first stdout line is one line naming the reviewed task and the
 #       reviewer's first finding, and its stderr the reviewer's findings alone: the engine
 #       reads the first non-empty stdout line as the refusal's summary and stderr as its full
@@ -43,10 +49,14 @@
 #       could not judge leaves its cause on stderr.
 #
 # The judged material is laid out under a scratch directory as the checklist's globs read it —
-# `tasks/<id>.md` for a task, `projects/<id>.md` for a description, and `delivered/<id>.md`,
-# which no glob reads, for a `done` task — each a front matter of the record's title,
-# `depends_on` (from `onetaskgraph project graph --format json --complete`, or a hook
-# document's `.node.deps`) and its metadata less the run-written keys, over its body. A judged
+# `tasks/<id>.md` for an open task or a live edit, `projects/<id>.md` for the description, and
+# `delivered/<id>.md`, which no glob reads, for a `done` task — each a front matter of the
+# record's title, `depends_on` (from `onetaskgraph project graph --format json --complete`,
+# saved whole as `graph.json`, or a hook document's `.node.deps`) and its metadata less the
+# run-written keys, over its body. Every task's judge (`--task` saying how to read them) is
+# named as artifacts each other open task's file, `delivered/`, the description and
+# `graph.json`, all from the reads the review makes anyway; the description's judge,
+# `tasks/` and `delivered/`. The checklist judge lints the judged file alone. A judged
 # task's `onepipeline.amendment` — its own, or its board copy's, read through its
 # `onetaskgraph.copies` link, because the refresh copies status alone — is rendered after its
 # body as the run's applied record: criteria the run added by a live edit, part of its bar,
@@ -73,9 +83,15 @@ judge=("$graph" run graphs/planner.yaml --judge-only --member worker)
 plan_reviewer=../personas/planner.yaml
 # What every judge is told it reads: the things the plan-review bar needs said of a plan
 # partway through its delivery, so a node not yet landed is never read as work missing and a
-# task its run amended is never refused for not restating the amendment, and one task is
-# never refused for a sibling's defect, which the sibling's own judgment refuses.
-framing="This is a plan document — a project's description or one of its tasks, or a live edit to one — reviewed under the plan-review bar before or during its delivery. It is not finished work. Its acceptance criteria state what its nodes will deliver, not work this review requires to be done. Its delivery state — task statuses, settlements, landings, change requests, open issues — is not judged. A task's own text is not expected to restate its amendment, the criteria its run added by a live edit, or to be rewritten to match it; where the two differ, the amendment binds. When the material under review is one task, judge that task alone: the plan's other files are context, and a defect in one of them is not this task's."
+# task its run amended is never refused for not restating the amendment. `framing` is the
+# description judge's whole framing, which also says one task is never refused for a sibling's
+# defect, which the sibling's own judgment refuses.
+plan_document="This is a plan document — a project's description or one of its tasks, or a live edit to one — reviewed under the plan-review bar before or during its delivery. It is not finished work. Its acceptance criteria state what its nodes will deliver, not work this review requires to be done. Its delivery state — task statuses, settlements, landings, change requests, open issues — is not judged. A task's own text is not expected to restate its amendment, the criteria its run added by a live edit, or to be rewritten to match it; where the two differ, the amendment binds."
+framing="$plan_document When the material under review is one task, judge that task alone: the plan's other files are context, and a defect in one of them is not this task's."
+# What a task's judge is told instead: to open the rest of the plan, named beside the task as
+# artifacts, so a task building what another provides, or conflicting with one, or serving no
+# words of the user's, is refused before anything is dispatched to build it.
+task_framing="$plan_document The material under review is one task of this plan, and the artifacts named beside it are the rest of the plan, there to be opened: its other open tasks under tasks/, its delivered tasks under delivered/, settled done by their run, its description under projects/ and its dependency graph, graph.json, whose edges run from a dependency to its dependent. Open the tasks that could affect, or be affected by, this one: its dependencies, its dependents, and any task touching the same files, surface or goal. Refuse this task when another task already provides what it builds, duplicates it, or contradicts it, naming that task. Read the user's words and the manager's guidance from the description, and judge this task against them under the plan-review bar. A defect wholly inside another task is that task's, not this one's: its own review refuses it."
 # What the description's judge is told besides: which tasks beside it are delivered work.
 delivered_framing="The tasks under delivered/ beside this description were settled done by their run: they are delivered work, shown as context only. Never refuse the description for the content of one of them."
 
@@ -177,81 +193,25 @@ native_file() {
     printf '%s/%s.md\n' "$2" "$native"
 }
 
+# Both paths judge against the whole plan, read once from the store: the review names it, and a
+# live edit's hook document names it as `plan`.
 if [ "$#" -eq 0 ]; then
     hook=$(cat)
-    jq -e '(.node.id | type) == "string" and .node.id != "" and (.task.title | type) == "string" and (.task.body | type) == "string" and (.node.deps | if . == null then [] else . end | type == "array" and all(type == "string" and . != ""))' >/dev/null <<<"$hook" 2>/dev/null || {
-        echo "review-plan-item: the plan-edit hook's document names no node id, task title and task body, or names its node's dependencies as something other than a list of ids, so nothing was judged; report it to the engine" >&2
+    jq -e '(.plan | type == "string" and test("^[^:\\s]+:\\S+$")) and (.node.id | type) == "string" and .node.id != "" and (.task.title | type) == "string" and (.task.body | type) == "string" and (.node.deps | if . == null then [] else . end | type == "array" and all(type == "string" and . != ""))' >/dev/null <<<"$hook" 2>/dev/null || {
+        echo "review-plan-item: the plan-edit hook's document names no plan as a qualified id, node id, task title and task body, or names its node's dependencies as something other than a list of ids, so nothing was judged; report it to the engine" >&2
         exit 2
     }
-    id=$(jq -r '.node.id' <<<"$hook")
-    file=$(native_file "$id" "$scratch/tasks") || exit 2
-    composed=$(jq -r '"---\n" + ({title: .task.title, depends_on: (.node.deps | if . == null then [] else . end)} | tojson) + "\n---\n" + .task.body' <<<"$hook") || exit 2
-    printf '%s\n' "$composed" >"$file" || scratch_failed "$file"
-    # The event rendering carries the judge's whole prompt and the run's event log, which a
-    # refusal's reader cannot show in a line, so it goes to a log no refusal reads; what the
-    # judge printed on stderr is kept to be read back below.
-    # llmlint: ignore-block[changed_behavior_has_e2e] Each arm here fails only when the scratch directory this script made, and wrote the judged task into a moment before, refuses a further write or read, or when jq fails on a title the document check above already proved is a string; no journey reaches either without racing the filesystem under the test or doubling coreutils or jq, which this repository's journeys never double. Each arm exits 2 with the same could-not-judge meaning the journeys drive for real through a judge that cannot judge.
-    exec 3>"$scratch/judge-events.log" || scratch_failed "$scratch/judge-events.log"
-    # Made before the judge runs, so a scratch that cannot hold it stops here rather than
-    # leaving the redirection's failure to read as the judge's refusal.
-    : >"$scratch/judge.err" || scratch_failed "$scratch/judge.err"
-    title=$(jq -r 'if .task.title == "" then .node.id else .task.title end' <<<"$hook" |
-        tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//') || read_failed "read the hook document's task title"
-    status=0
-    judged "$file" "$plan_reviewer" "$framing" 2>"$scratch/judge.err" || status=$?
-    judge_err=$(cat -- "$scratch/judge.err") || {
-        echo "review-plan-item: the plan reviewer exited $status, but what it wrote on stderr could not be read back from $scratch/judge.err, so its verdict is unknown; free space under ${TMPDIR:-/tmp} or point TMPDIR at a writable directory, then send the edit again" >&2
-        exit 2
-    }
-    # llmlint: ignore-end[changed_behavior_has_e2e]
-    if [ "$status" -ne 1 ]; then
-        [ -z "$judge_err" ] || printf '%s\n' "$judge_err" >&2
-        [ "$status" -eq 0 ] ||
-            echo "review-plan-item: the plan reviewer could not judge '$title' (exit $status; its diagnostic is above), so nothing was judged; repair what it names, then send the edit again" >&2
-        exit "$status"
-    fi
-    # oneagentgraph states a fail as a `<member> failed its bar (<bar>):` line followed by one
-    # `  - <finding>` line per finding, a finding's further lines indented beneath it; what
-    # follows that line is the findings. The first finding is the summary's, whole and on one
-    # line, because its first line alone can be only a judge's tally; the engine reads a
-    # bounded stdout and cuts the summary on a character boundary, so it is not cut here.
-    # llmlint: ignore-block[changed_behavior_has_e2e] Reached only when sed or tr fail on text already in memory, which no journey produces without doubling coreutils, which this repository's journeys never do; the arm exits 2, the could-not-judge exit the journeys drive for real.
-    unread() {
-        printf '%s\n' "$judge_err" >&2
-        echo "review-plan-item: the plan reviewer refused '$title', but sed or tr could not $1 (their diagnostic is above, beside all the reviewer wrote), so no summary was made; check that those tools answer, then send the edit again" >&2
-        exit 2
-    }
-    findings=$(sed -n '/^oneagentgraph: .* failed its bar (.*):$/,$p' <<<"$judge_err" | sed '1d') ||
-        unread "read its findings from what it wrote on stderr"
-    first="" seen=0
-    while IFS= read -r line; do
-        case $line in
-            "  - "*)
-                [ "$seen" -eq 0 ] || break
-                seen=1 first=${line#"  - "}
-                ;;
-            *) [ "$seen" -eq 0 ] || first+=" $line" ;;
-        esac
-    done <<<"$findings"
-    first=$(tr -s '[:space:]' ' ' <<<"$first" | sed 's/^ //; s/ $//') ||
-        unread "put its first finding on one line"
-    # llmlint: ignore-end[changed_behavior_has_e2e]
-    # A refusal whose findings are not in that shape still refuses, with all it said beside it.
-    # llmlint: ignore-block[tool_output_is_signal] The plan-edit hook contract (onepipeline docs/contract.md, "The plan-edit hook's two streams") makes stdout's first line the refusal's one-line summary and stderr its findings alone, so a resubmission instruction has no place on either; the engine's own refusal tells the manager that none of the reply's edits were applied.
-    printf "the plan reviewer refused '%s': %s\n" "$title" "${first:-its findings are on stderr}"
-    printf '%s\n' "${findings:-$judge_err}" >&2
-    # llmlint: ignore-end[tool_output_is_signal]
-    exit 1
+    plan=$(jq -r '.plan' <<<"$hook")
+    # The edited node's stored record is left out: its composed task from the document is what
+    # is judged in its place.
+    edited=$(jq -r '.node.id' <<<"$hook")
+    destination=""
+else
+    plan=$1
+    destination=${2:-}
+    edited=""
 fi
-
-plan=$1
-destination=${2:-}
 described=$(native_file "$plan" "$scratch/projects") || exit 2
-bar=$("${judge[@]}" --bar-fingerprint) && [ -n "$bar" ] || {
-    echo "review-plan-item: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint' answers, then retry" >&2
-    exit 2
-}
-refused=0
 
 # One listing per layout, each filtered by the store on the task's own status. A source that
 # fails answers its errors in the listing and exits non-zero, so the answer is read either way.
@@ -300,9 +260,11 @@ write_record() {
         --arg amendment "$amendment" "$compose" <<<"$task") || read_failed "compose $file"
     printf '%s\n' "$composed" >"$file" || scratch_failed "$file"
 }
+# A live edit's own node, by its `onepipeline.id`, is left out of both layouts.
 lay_out() {
     local items task native file
-    items=$(jq -c '.items[]' "$scratch/$1.json") || read_failed "split the listing of $plan's tasks"
+    items=$(jq -c --arg edited "$edited" '.items[] | select($edited == "" or .item.metadata["onepipeline.id"] != $edited)' "$scratch/$1.json") ||
+        read_failed "split the listing of $plan's tasks"
     while IFS= read -r task; do
         [ -n "$task" ] || continue
         native=$(jq -r '.id' <<<"$task") || read_failed "read a listed task's id of $plan"
@@ -312,6 +274,94 @@ lay_out() {
 }
 lay_out open tasks
 lay_out delivered delivered
+
+# The description, its tasks beside it: what the description's judge reads, and an artifact of
+# every task's. Its `tasks` are every task but a withdrawn one, which the launch omits.
+composed=$(jq -r --slurpfile open "$scratch/open.json" --slurpfile delivered "$scratch/delivered.json" --slurpfile graph "$scratch/graph.json" --argjson keys "$run_written" '
+    def authored: (. // {}) | with_entries(select(.key | IN($keys[]) or . == "onetaskgraph.attestations" | not));
+    .items[0] | "---\n" + ({id: .id, title: .item.title, metadata: (.item.metadata | authored), tasks: [($open[0].items + $delivered[0].items)[] | .id as $id | {id, title: .item.title, depends_on: [$graph[0].edges[] | select(.to == $id) | .from], metadata: (.item.metadata | authored)}]} | tojson) + "\n---\n" + (.item.content // "")' "$scratch/project.json") ||
+    read_failed "compose $plan's judged description"
+printf '%s\n' "$composed" >"$described" || scratch_failed "$described"
+
+# What every task's judge is named to open beside the task it judges: each other open task, the
+# delivered tasks, the description and the graph.
+plan_artifacts() {
+    local file
+    for file in "$scratch"/tasks/*.md; do
+        [ "$file" = "$1" ] || [ ! -e "$file" ] || printf '%s\n' --artifact "$file"
+    done
+    printf '%s\n' --artifact "$scratch/delivered" --artifact "$described" --artifact "$scratch/graph.json"
+}
+
+if [ -n "$edited" ]; then
+    id=$edited
+    file=$(native_file "$id" "$scratch/tasks") || exit 2
+    composed=$(jq -r '"---\n" + ({title: .task.title, depends_on: (.node.deps | if . == null then [] else . end)} | tojson) + "\n---\n" + .task.body' <<<"$hook") || exit 2
+    printf '%s\n' "$composed" >"$file" || scratch_failed "$file"
+    # The event rendering carries the judge's whole prompt and the run's event log, which a
+    # refusal's reader cannot show in a line, so it goes to a log no refusal reads; what the
+    # judge printed on stderr is kept to be read back below.
+    # llmlint: ignore-block[changed_behavior_has_e2e] Each arm here fails only when the scratch directory this script made, and wrote the judged task into a moment before, refuses a further write or read, or when jq fails on a title the document check above already proved is a string; no journey reaches either without racing the filesystem under the test or doubling coreutils or jq, which this repository's journeys never double. Each arm exits 2 with the same could-not-judge meaning the journeys drive for real through a judge that cannot judge.
+    exec 3>"$scratch/judge-events.log" || scratch_failed "$scratch/judge-events.log"
+    # Made before the judge runs, so a scratch that cannot hold it stops here rather than
+    # leaving the redirection's failure to read as the judge's refusal.
+    : >"$scratch/judge.err" || scratch_failed "$scratch/judge.err"
+    title=$(jq -r 'if .task.title == "" then .node.id else .task.title end' <<<"$hook" |
+        tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//') || read_failed "read the hook document's task title"
+    status=0
+    artifacts=()
+    mapfile -t artifacts < <(plan_artifacts "$file")
+    judged "$file" "$plan_reviewer" "$task_framing" "${artifacts[@]}" 2>"$scratch/judge.err" || status=$?
+    judge_err=$(cat -- "$scratch/judge.err") || {
+        echo "review-plan-item: the plan reviewer exited $status, but what it wrote on stderr could not be read back from $scratch/judge.err, so its verdict is unknown; free space under ${TMPDIR:-/tmp} or point TMPDIR at a writable directory, then send the edit again" >&2
+        exit 2
+    }
+    # llmlint: ignore-end[changed_behavior_has_e2e]
+    if [ "$status" -ne 1 ]; then
+        [ -z "$judge_err" ] || printf '%s\n' "$judge_err" >&2
+        [ "$status" -eq 0 ] ||
+            echo "review-plan-item: the plan reviewer could not judge '$title' (exit $status; its diagnostic is above), so nothing was judged; repair what it names, then send the edit again" >&2
+        exit "$status"
+    fi
+    # oneagentgraph states a fail as a `<member> failed its bar (<bar>):` line followed by one
+    # `  - <finding>` line per finding, a finding's further lines indented beneath it; what
+    # follows that line is the findings. The first finding is the summary's, whole and on one
+    # line, because its first line alone can be only a judge's tally; the engine reads a
+    # bounded stdout and cuts the summary on a character boundary, so it is not cut here.
+    # llmlint: ignore-block[changed_behavior_has_e2e] Reached only when sed or tr fail on text already in memory, which no journey produces without doubling coreutils, which this repository's journeys never do; the arm exits 2, the could-not-judge exit the journeys drive for real.
+    unread() {
+        printf '%s\n' "$judge_err" >&2
+        echo "review-plan-item: the plan reviewer refused '$title', but sed or tr could not $1 (their diagnostic is above, beside all the reviewer wrote), so no summary was made; check that those tools answer, then send the edit again" >&2
+        exit 2
+    }
+    findings=$(sed -n '/^oneagentgraph: .* failed its bar (.*):$/,$p' <<<"$judge_err" | sed '1d') ||
+        unread "read its findings from what it wrote on stderr"
+    first="" seen=0
+    while IFS= read -r line; do
+        case $line in
+            "  - "*)
+                [ "$seen" -eq 0 ] || break
+                seen=1 first=${line#"  - "}
+                ;;
+            *) [ "$seen" -eq 0 ] || first+=" $line" ;;
+        esac
+    done <<<"$findings"
+    first=$(tr -s '[:space:]' ' ' <<<"$first" | sed 's/^ //; s/ $//') ||
+        unread "put its first finding on one line"
+    # llmlint: ignore-end[changed_behavior_has_e2e]
+    # A refusal whose findings are not in that shape still refuses, with all it said beside it.
+    # llmlint: ignore-block[tool_output_is_signal] The plan-edit hook contract (onepipeline docs/contract.md, "The plan-edit hook's two streams") makes stdout's first line the refusal's one-line summary and stderr its findings alone, so a resubmission instruction has no place on either; the engine's own refusal tells the manager that none of the reply's edits were applied.
+    printf "the plan reviewer refused '%s': %s\n" "$title" "${first:-its findings are on stderr}"
+    printf '%s\n' "${findings:-$judge_err}" >&2
+    # llmlint: ignore-end[tool_output_is_signal]
+    exit 1
+fi
+
+bar=$("${judge[@]}" --bar-fingerprint) && [ -n "$bar" ] || {
+    echo "review-plan-item: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint' answers, then retry" >&2
+    exit 2
+}
+refused=0
 
 # A record with no amendment has none; one holding anything but text, `false` and `null`
 # among them, is refused.
@@ -392,7 +442,9 @@ for id in ${stale[@]+"${stale[@]}"}; do
     file=$(native_file "$id" "$scratch/tasks") || exit 2
     [ -z "$amendment" ] || write_record "$task" "$file" "$amendment"
     status=0
-    judged "$file" "$plan_reviewer" "$framing" || status=$?
+    artifacts=()
+    mapfile -t artifacts < <(plan_artifacts "$file")
+    judged "$file" "$plan_reviewer" "$task_framing" "${artifacts[@]}" || status=$?
     case "$status" in
         0)
             "$store" task attest "$id" --kind plan-review --by review-plan --bar "$bar" "${excludes[@]}" --no-interactive >/dev/null || {
@@ -416,12 +468,6 @@ project_status=0
 case "$project_status" in
     0) ;;
     3)
-        # The description's `tasks` are every task but a withdrawn one, which the launch omits.
-        composed=$(jq -r --slurpfile open "$scratch/open.json" --slurpfile delivered "$scratch/delivered.json" --slurpfile graph "$scratch/graph.json" --argjson keys "$run_written" '
-            def authored: with_entries(select(.key | IN($keys[]) or . == "onetaskgraph.attestations" | not));
-            .items[0] | "---\n" + ({id: .id, title: .item.title, metadata: (.item.metadata | authored), tasks: [($open[0].items + $delivered[0].items)[] | .id as $id | {id, title: .item.title, depends_on: [$graph[0].edges[] | select(.to == $id) | .from], metadata: (.item.metadata | authored)}]} | tojson) + "\n---\n" + (.item.content // "")' "$scratch/project.json") ||
-            read_failed "compose $plan's judged description"
-        printf '%s\n' "$composed" >"$described" || scratch_failed "$described"
         status=0
         judged "$described" "$plan_reviewer" "$framing $delivered_framing" --artifact "$scratch/tasks" --artifact "$scratch/delivered" || status=$?
         case "$status" in
