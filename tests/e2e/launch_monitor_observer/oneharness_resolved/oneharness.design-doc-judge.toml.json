@@ -407,6 +407,9 @@
   "reasoning": {
     "value": null
   },
+  "replace_system": {
+    "value": null
+  },
   "require_available": {
     "value": false
   },
@@ -419,7 +422,7 @@
   "schema_max_retries": {
     "value": null
   },
-  "schema_version": "0.15",
+  "schema_version": "0.16",
   "server_overloaded_max_retries": {
     "value": 2
   },
