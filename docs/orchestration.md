@@ -2245,9 +2245,12 @@ Stated to the model on both sides of the member, in
 by `tests/test_observer_grounding.py`.
 
 A launch leaves a board plan's withdrawn tasks (closed as not planned) out of the
-executable graph and refuses a dependency on one. Re-copying a plan uses
-`--status-policy preserve-destination`: existing tasks and the project item keep their
-board status and open/closed state; newly created items take their source status.
+executable graph and refuses a dependency on one, and a launch continuing a finished plan
+closes a withdrawn node's open draft and deletes its branch. Re-copying a plan with `just
+copy-plan` writes each `authoring` task's status onto its existing board task and creates
+the tasks the board lacks; `just refresh-plan`, which `just finish-plan` runs first, gives
+each `authoring` task its board task's status, so a node is withdrawn on the board copy
+([Updating a finished plan's drafts](repo-lifecycle.md#updating-a-finished-plans-drafts)).
 
 ### Live graph edits
 

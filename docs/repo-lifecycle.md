@@ -1964,6 +1964,60 @@ then publishes with drafting. A restack its publication refused follows the
 retry-on-the-same-branch rules, and a driver adopting a run whose restack died restacks
 it afresh. `node-restack-started` and `node-restacked` journal each.
 
+### Updating a finished plan's drafts
+
+While a run is live, `rework` is how a draft is reworked. Once a plan's run has ended with
+nodes left as unlanded drafts, those drafts are updated **through the plan they came from,
+never through a new plan**, so each piece of work keeps one plan, one branch and one change
+request for its whole life:
+
+1. **Change a node** by regenerating its task in the plan's `authoring` copy, as AGENTS.md
+   says a task is changed. **Add a node** by creating its task in the same `authoring`
+   project.
+2. **Withdraw a node on the plan's board copy**, by setting its task's status to
+   `cancelled` there (`just plans task status set <board task id> cancelled`, or closing
+   its issue as not planned), never only in the `authoring` copy. `just finish-plan` starts
+   with `just refresh-plan`, which gives every `authoring` task its board task's status, so
+   a withdrawal made only in `authoring` is reverted before anything copies it; one made on
+   the board is carried into `authoring` by that refresh and kept by the copy after it. An
+   added task needs nothing more: the copy creates it on the board copy.
+3. **Rerun the plan's tail** with `just finish-plan <source>:<project>`, which reviews what
+   changed, rewrites the design document and copies the plan onto its existing board copy.
+4. **Launch the same plan again** with `just orchestrate` on its board copy.
+
+The relaunch is a new run of the same project. The engine's own statement of it, and the
+exact names its launch record and journal use, are the paragraph *"A launch redoes changed
+work, and a redone node's done dependents with it"* in `onepipeline`'s `docs/contract.md`
+and the two paragraphs after it, at the release `config/onepipeline.version` pins. In plain
+words:
+
+- **Only changed work is dispatched**: the nodes whose task changed, and the dependents the
+  engine's rules redo with them. Everything else is continued as it settled.
+- **A changed draft is reworked in place.** It continues its branch and its open draft
+  change request, whose title is checked against the net diff. Its worker works in the
+  directory its earlier dispatch used and continues its earlier conversation there, told
+  the task change. On this host that conversation is compacted first when its context is
+  known to exceed 250,000 tokens (`resume_compact_above_tokens` in
+  `config/onepipeline.launch.yaml`). The draft may wait for its repository's warm worktree
+  while another session holds it. Where the earlier conversation cannot be continued — the
+  run that settled the draft is not on this host, say — the worker gets a fresh
+  conversation carrying the task change and the branch's net diff, and the run's record
+  says so.
+- **An unchanged draft stacked above a reworked one is restacked**, not redone, and keeps
+  its change request.
+- **An edited node whose change already landed is carried on as a follow-on change**, on a
+  fresh branch with a new change request.
+- **A withdrawn node's open draft is closed**: the relaunch closes its change request and
+  deletes its branch, and leaves a withdrawn node whose change landed alone. The closed
+  change request on the host still holds the work, and putting the task back makes a new
+  draft rather than reopening it. Withdrawing a node that a retained unlanded draft is
+  stacked on is refused until that draft is withdrawn too, or the parent is kept.
+- **An added node runs as new work**, with its own change request, stacked on a draft it
+  depends on.
+
+`just orchestrate <board copy> --keep-changed` opts out: every changed `done` node is
+continued as it settled rather than redone.
+
 ### Replies to a reviewer
 
 Review comments reach a run only when a manager runs `just review-comments <run-id>`,
