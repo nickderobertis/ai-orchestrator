@@ -1,0 +1,47 @@
+{
+  "name": "criteria-groups",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "tests/e2e/criteria_groups",
+  "tags": [
+    "scope:criteria-groups",
+    "type:tests"
+  ],
+  "implicitDependencies": [
+    "support-conftest"
+  ],
+  "namedInputs": {
+    "criteriaGroupsWorkspace": [
+      "{workspaceRoot}/nx.json",
+      "{workspaceRoot}/pyproject.toml",
+      "{workspaceRoot}/uv.lock",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/bun.lock",
+      "{workspaceRoot}/onetaskgraph.yaml",
+      "{workspaceRoot}/config/onepipeline.version",
+      "{workspaceRoot}/config/onetaskgraph.version",
+      "{workspaceRoot}/config/onevcs.version",
+      "{workspaceRoot}/templates/**/*",
+      "{workspaceRoot}/scripts/onepipeline.sh",
+      "{workspaceRoot}/scripts/launcher-session.sh",
+      "{workspaceRoot}/scripts/template-env.sh",
+      "{workspaceRoot}/orchestrator/root.py",
+      "{projectRoot}/**/*"
+    ]
+  },
+  "targets": {
+    "test": {
+      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/e2e/criteria_groups -n 4 --dist loadgroup --no-cov",
+      "options": {
+        "cwd": "."
+      },
+      "inputs": [
+        "criteriaGroupsWorkspace",
+        {
+          "input": "testSupport",
+          "dependencies": true
+        }
+      ]
+    }
+  }
+}

@@ -1411,6 +1411,17 @@ Pre-push runs it only when the pushed endpoint diff touches `scripts/`,
 are on that list because they are where an identity, a model or a credential mask now
 changes — a launch path can move without any role file being touched at all.
 
+`just judge-bar` spends the other paid tier: the `judge-bar` project's journeys, which run
+the real `graphs/node-scope.yaml` worker judge over fixture dispatches to prove it holds a
+merge-path-verified criterion to its committed, wired check rather than to a run, and never
+fails a dispatch for an operational note; and the real plan checklist over fixture tasks
+placing criteria in each group. Pre-push runs it only when the pushed endpoint diff
+touches judge-bar paths `config/onejudge.base.yaml`, `templates/plan-task.md.j2`,
+`templates/dispatch-appendix.md`, `graphs/node-scope.yaml`, `config/onepipeline.version`,
+`oneharness.judge.toml`, `oneharness.dispatch.toml`, `oneharness.identities.toml`,
+`config/plan-checklist.llmlint.yml`, `oneharness.llmlint.toml` or `tests/judge_bar/`;
+every other pushed diff skips it.
+
 ### The record a fallback chain is judged by
 
 `run_mode = "fallback"` records **every candidate it attempts**, in priority order,

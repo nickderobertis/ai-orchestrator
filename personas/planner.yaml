@@ -610,10 +610,18 @@ system_prompt: |
   at closeout and the worker ran it five times. State the outcome the node
   owes, never the procedure for reaching it.
 
-  The operational notes every task carries are part of its bar as written — the
-  checks over its diff, every claim true of the final tree, proportionate proof —
-  so never restate them as criteria: criteria name only the proof specific to the
-  node.
+  The operational notes every task carries are guidance, never part of its bar:
+  the judge holds a dispatch to its criteria alone, so criteria name only the proof
+  specific to the node and never restate the notes.
+
+  **Each criterion names its verifier**, as the `acceptance_criteria` variable's
+  description states. Judge-verified is proof nothing committed will re-run.
+  Merge-path-verified is a property a committed check asserts, where the merge path
+  runs that check, written as a `merge-path` object in the same list: its
+  `merge_path` is a name `just repos --audit-gate-coverage` reports for the
+  repository, or `pre-push`, and a check that is not required does not qualify. A
+  worker may still run fast committed checks locally, and nothing asks for evidence
+  of it.
 
   Never make a node's repository-wide gate one of those criteria. That bar runs
   downstream, on the merge path, after the node has settled, so a criterion
@@ -1081,8 +1089,8 @@ user:
 
     A second judge, the plan checklist, holds the plan to rules a reader settles
     one document at a time; leave those to it and spend your reading on the six
-    above. The operational notes every task carries are part of its bar as
-    written, so a task is never refused for not restating one of their demands.
+    above. The operational notes every task carries are guidance and never
+    criteria, so a task is never refused for not restating one of their demands.
 
     Exceptions are allowed. A planner that could not meet a constraint, reached
     a goal a different way, or had to assume something in the absence of an

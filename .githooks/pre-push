@@ -45,6 +45,10 @@ if "$hook_root/scripts/pre-push-smoke-needed.sh" "$comparison" <"$updates"; then
   echo "pre-push: launch path changed; running one real-harness smoke..." >&2
   just smoke
 fi
+if "$hook_root/scripts/pre-push-judge-bar-needed.sh" "$comparison" <"$updates"; then
+  echo "pre-push: judge-facing files changed; running the paid judge-bar journeys..." >&2
+  just judge-bar
+fi
 
 # This gate is what a `local-direct` publication runs inside the clone it holds under
 # `onevcs`'s merge-queue lock, so how long it takes is how long every sibling waiting to

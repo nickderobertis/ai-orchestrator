@@ -25,6 +25,8 @@
       "{workspaceRoot}/scripts/session-setup.sh",
       "{workspaceRoot}/scripts/comparison-base.sh",
       "{workspaceRoot}/scripts/pre-push-smoke-needed.sh",
+      "{workspaceRoot}/scripts/pre-push-judge-bar-needed.sh",
+      "{workspaceRoot}/scripts/pre-push-paths-touched.sh",
       "{workspaceRoot}/scripts/gate-budgets.sh",
       "{workspaceRoot}/scripts/lock-timeout.sh",
       "{workspaceRoot}/scripts/workspace-install.sh",

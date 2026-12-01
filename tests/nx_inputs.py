@@ -612,6 +612,25 @@ SESSION_SETUP_PYPI_WORKSPACE = "sessionSetupPypiWorkspace"
 #: The directory it owns, which every other project's tiers ignore.
 SESSION_SETUP_PYPI_ROOT = "tests/session_setup_pypi"
 
+# llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one catalog
+# of test projects, where every project has its entry, and
+# `tests/tree_scans/test_nx_cache_scope.py` fails when a project's tests fall outside the tiers it
+# describes; the judge-bar entry sits beside the others' because the catalog is the domain.
+#: The project whose one target owns the paid journeys over what a judge on this host holds a
+#: node to: the real `graphs/node-scope.yaml` worker judge over fixture dispatches, and the real
+#: plan checklist over fixture tasks. A project of its own so `nx affected` keeps its paid
+#: turns off every edit that cannot move them.
+JUDGE_BAR_PROJECT = "judge-bar"
+#: That project's one target, outside `SELECTED_TARGETS` and `UNCONDITIONAL_TARGETS` and every
+#: recipe's target list: each case spends a paid judge turn, so `just judge-bar` alone runs it,
+#: which the pre-push hook calls only through `scripts/pre-push-judge-bar-needed.sh`.
+JUDGE_BAR_SCOPED = "test-paid"
+#: The named input its own files are declared under in its `project.json`.
+JUDGE_BAR_WORKSPACE = "judgeBarWorkspace"
+#: The directory it owns, which every other project's tiers ignore.
+JUDGE_BAR_ROOT = "tests/judge_bar"
+# llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
+
 #: The project whose test target owns the journeys over `just status` and `just host` —
 #: the two views a supervisor reads a run and this host through, driven as real recipes
 #: over the installed engine, one of them over a run root a real launch wrote. A project
@@ -814,6 +833,9 @@ E2E_JOURNEYS: tuple[JourneyProject, ...] = (
         "pooled-server-session", f"{E2E_ROOT}/pooled_server_session", "pooledServerSessionWorkspace"
     ),
     JourneyProject("planning", f"{E2E_ROOT}/planning", "planningWorkspace"),
+    # The renderings of the criteria groups through the host's templates and the pinned
+    # engine and store, keyed on those alone rather than on planning's whole checkout copy.
+    JourneyProject("criteria-groups", f"{E2E_ROOT}/criteria_groups", "criteriaGroupsWorkspace"),
     JourneyProject("review-drafting", f"{E2E_ROOT}/review_drafting", "reviewDraftingWorkspace"),
     JourneyProject(
         "publish-and-landing", f"{E2E_ROOT}/publish_and_landing", "publishAndLandingWorkspace"
@@ -1019,6 +1041,7 @@ def catalogued_roots() -> dict[str, str]:
         POST_CHECKOUT_PROVISIONING_PROJECT: POST_CHECKOUT_PROVISIONING_ROOT,
         SESSION_SETUP_PROJECT: SESSION_SETUP_ROOT,
         SESSION_SETUP_PYPI_PROJECT: SESSION_SETUP_PYPI_ROOT,
+        JUDGE_BAR_PROJECT: JUDGE_BAR_ROOT,
         UNFINISHED_PROJECT: UNFINISHED_ROOT,
         UNPUBLISHED_VIEW_PROJECT: UNPUBLISHED_VIEW_ROOT,
         UNWATCHED_PROJECT: UNWATCHED_ROOT,

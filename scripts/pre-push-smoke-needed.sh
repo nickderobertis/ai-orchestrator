@@ -21,52 +21,8 @@ if [[ ${1:-} == --print-paths ]]; then
   exit 0
 fi
 
-comparison=${1:?comparison ref is required}
-zero=0000000000000000000000000000000000000000
-git rev-parse --verify --quiet "$comparison^{commit}" >/dev/null || {
-  echo "pre-push-smoke-needed: comparison '$comparison' is not a commit; fetch it or choose a valid comparison base" >&2
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd) || {
+  echo "pre-push-smoke-needed: could not resolve the directory this script lives in; run it by its path inside a readable checkout, then retry" >&2
   exit 2
 }
-updates=()
-while IFS= read -r update; do
-  read -r -a fields <<<"$update"
-  (( ${#fields[@]} == 4 )) || {
-    echo "pre-push-smoke-needed: Git supplied an invalid ref update; retry the push after checking repository integrity" >&2
-    exit 2
-  }
-  local_ref=${fields[0]}
-  local_sha=${fields[1]}
-  remote_ref=${fields[2]}
-  remote_sha=${fields[3]}
-  [[ -n $local_ref && -n $remote_ref && $local_sha =~ ^[0-9a-f]{40}$ && $remote_sha =~ ^[0-9a-f]{40}$ ]] || {
-    echo "pre-push-smoke-needed: Git supplied an invalid ref update; retry the push after checking repository integrity" >&2
-    exit 2
-  }
-  updates+=("$local_sha $remote_sha")
-done
-if (( ${#updates[@]} == 0 )); then
-  updates+=("HEAD $zero")
-fi
-
-for update in "${updates[@]}"; do
-  read -r local_sha remote_sha <<<"$update"
-  [[ $local_sha != "$zero" ]] || continue
-  git rev-parse --verify --quiet "$local_sha^{commit}" >/dev/null || {
-    echo "pre-push-smoke-needed: local object '$local_sha' is not a commit; push a branch commit" >&2
-    exit 2
-  }
-  base=$remote_sha
-  [[ $base != "$zero" ]] || base=$comparison
-  changed=$(git diff --name-only "$base" "$local_sha" --) || {
-    echo "pre-push-smoke-needed: cannot compare '$base' with '$local_sha'; fetch the remote and retry" >&2
-    exit 2
-  }
-  while IFS= read -r path; do
-    for launch_path in "${launch_paths[@]}"; do
-      if [[ $launch_path == */ && $path == "$launch_path"* ]] || [[ $path == "$launch_path" ]]; then
-        exit 0
-      fi
-    done
-  done <<<"$changed"
-done
-exit 1
+exec "$script_dir/pre-push-paths-touched.sh" pre-push-smoke-needed "${1:?comparison ref is required}" "${launch_paths[@]}"

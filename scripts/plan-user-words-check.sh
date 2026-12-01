@@ -117,8 +117,10 @@ shaped() {
     words=$(jq -c 'if (.user_words | type) == "array" and (.user_words | length) > 0 then .user_words else empty end' <<<"$1") ||
         read_failed "read a stored user_words answer" "$1"
     if [ -n "$words" ]; then
-        "$store" template render "$root/templates/brief.md.j2" --var title=- --var plan_project=a:b \
-            --var manager_guidance= --var "user_words=$words" --no-interactive >/dev/null 2>"$said" || status=$?
+        jq -c '{title: "-", plan_project: "a:b", manager_guidance: "", user_words: .}' <<<"$words" >"$scratch/words.json" ||
+            read_failed "write a stored user_words answer to $scratch/words.json"
+        "$store" template render "$root/templates/brief.md.j2" --answers "$scratch/words.json" \
+            --no-interactive >/dev/null 2>"$said" || status=$?
         [ "$status" -eq 0 ] || [ "$status" -eq 2 ] || read_failed "hold a user_words answer to the brief template's schema ($(cat -- "$said" 2>/dev/null))"
     fi
     jq -c --argjson shaped "$([ "$status" -eq 0 ] && echo true || echo false)" '. + {shaped: $shaped}' <<<"$1" ||
@@ -202,8 +204,8 @@ else
     described=$(answers_of project answers "$source_plan") || exit 2
 fi
 described=$(shaped "$described") || exit 2
-held=$(jq -n --argjson metadata "$description" --argjson legacy "$legacy" \
-    '$metadata["onetaskgraph.template"].digest as $digest | $legacy | index($digest) | not') ||
+held=$(jq --argjson legacy "$legacy" \
+    '.["onetaskgraph.template"].digest as $digest | $legacy | index($digest) | not' <<<"$description") ||
     read_failed "read whether $plan's description is a legacy rendering"
 
 if ! tasks=$("$store" task list --source "${plan%%:*}" --project "$plan" --not-status "done" --not-status cancelled \
@@ -229,12 +231,15 @@ if ! held_tasks=$(jq -r --argjson legacy "$legacy" --argjson copied "$copied" '.
     | if all(.[]; type == "string" and test("^[^:\\s]+:\\S+$")) then @tsv else error("\(.[0]) names no qualified origin") end' <<<"$tasks"); then
     read_failed "read, as qualified ids, which of $plan's open tasks are rendered from plan-task and where each was copied from"
 fi
-task_answers='[]'
+# Every record's answers reach jq through a file or stdin, never an argument, so a plan whose
+# answers pass Linux's 128 KiB per-argument limit is checked rather than refused by `exec`.
+task_answers="$scratch/task-answers.jsonl"
+: >"$task_answers" || read_failed "write under $scratch"
 while IFS=$'\t' read -r id origin; do
     [ -n "$id" ] || continue
     answer=$(answers_of task answers "$origin") || exit 2
     answer=$(shaped "$answer") || exit 2
-    task_answers=$(jq -c --arg id "$id" --argjson answers "$answer" '. + [{id: $id, answers: $answers}]' <<<"$task_answers") ||
+    jq -c --arg id "$id" '{id: $id, answers: .}' <<<"$answer" >>"$task_answers" ||
         read_failed "gather the stored answers of $id"
 done <<<"$held_tasks"
 
@@ -278,5 +283,10 @@ program='
         elif .user_words != $described.user_words then refuse($id; "the task`s user_words differ from the description`s; answer it with the description`s list exactly, every entry in order")
         else empty end)
     ] | {refusals: .}'
-jq -cn --arg plan "$plan" --argjson held "$held" --argjson described "$described" \
-    --argjson tasks "$task_answers" --argjson brief "$brief" "${program//\`/\'}"
+if ! printf '%s\n' "$described" >"$scratch/described.json" || ! printf '%s\n' "$brief" >"$scratch/brief.json"; then
+    read_failed "write the plan's answers under $scratch"
+fi
+jq -cn --arg plan "$plan" --argjson held "$held" --slurpfile described "$scratch/described.json" \
+    --slurpfile tasks "$task_answers" --slurpfile brief "$scratch/brief.json" \
+    "\$described[0] as \$described | \$brief[0] as \$brief | ${program//\`/\'}" ||
+    read_failed "compare $plan's answers with its brief's from the files under $scratch"

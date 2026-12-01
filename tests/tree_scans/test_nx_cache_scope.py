@@ -76,6 +76,8 @@ from nx_inputs import (
     HOST_VIEWS_ROOT,
     HOST_VIEWS_SCOPED,
     JOURNEYS_THE_UNIT_GATES_READ,
+    JUDGE_BAR_ROOT,
+    JUDGE_BAR_SCOPED,
     JUDGE_GRANT_ROOT,
     JUDGE_GRANT_SCOPED,
     MANAGER_ALLOWLIST_ROOT,
@@ -491,6 +493,11 @@ PARALLEL_SITES = (
         for target in sorted(_test_tiers(subject.root))
     ),
     (f"{SESSION_SETUP_PYPI_ROOT}/project.json", SESSION_SETUP_PYPI_SCOPED),
+    # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
+    # catalog of test projects, which this module partitions the whole suite across, so every
+    # project's entry sits here; the judge-bar entry is one row of it.
+    (f"{JUDGE_BAR_ROOT}/project.json", JUDGE_BAR_SCOPED),
+    # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     ("orchestrator/project.json", CODE_SCOPED),
     ("orchestrator/project.json", DOCS_SCOPED),
     ("orchestrator/project.json", RECIPE_SCOPED),
@@ -775,7 +782,8 @@ def _collected_once(selection: tuple[str, ...]) -> frozenset[str]:
 #: `session-setup` project owns the journey over this checkout's own provisioning in
 #: one, the `host-sweep` project owns the journeys over the host sweep session setup
 #: starts detached in one, the `session-setup-pypi` project owns the journeys that
-#: install the published tools from PyPI in one, the
+#: install the published tools from PyPI in one, the `judge-bar` project owns the paid
+#: journeys over the dispatch judge and the plan checklist in one, the
 #: `unwatched` project owns the journeys over the verb a `Stop` hook reads and the hook
 #: itself in one, the `merge-policy` project owns the journeys that hold
 #: the restated `merge_policy` vocabulary to the launcher in one, the `writeback-budget`
@@ -823,6 +831,11 @@ SUITE_TIERS = (
     (f"{HOST_SWEEP_ROOT}/project.json", HOST_SWEEP_SCOPED),
     # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     (f"{SESSION_SETUP_PYPI_ROOT}/project.json", SESSION_SETUP_PYPI_SCOPED),
+    # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
+    # catalog of test projects, which this module partitions the whole suite across, so every
+    # project's entry sits here; the judge-bar entry is one row of it.
+    (f"{JUDGE_BAR_ROOT}/project.json", JUDGE_BAR_SCOPED),
+    # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     *((f"{journey.root}/project.json", ASK_SEAM_SCOPED) for journey in ASK_SEAM_JOURNEYS),
     (f"{DAG_UI_ROOT}/project.json", DAG_UI_SCOPED),
     (f"{UNWATCHED_ROOT}/project.json", UNWATCHED_SCOPED),

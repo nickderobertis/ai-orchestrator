@@ -174,6 +174,23 @@ def _render_task(bench_: Bench, task: str, words: list[dict[str, str]]) -> None:
     )
 
 
+#: Past Linux's 128 KiB limit on one argument, so an answer handed to a tool as one fails to
+#: `exec` rather than being read.
+LARGE_ANSWER = "x" * (200 * 1024)
+
+
+def _render_large(bench_: Bench, task: str) -> None:
+    """Regenerate ``task`` through `plan-task` with a `what` answer of `LARGE_ANSWER`, its
+    other answers kept, through an answers file as a planner's own large answer arrives."""
+    answers = bench_.tmp / f"large-{task.replace(':', '-')}.json"
+    answers.write_text(json.dumps({"what": LARGE_ANSWER}), encoding="utf-8")
+    _sh(
+        bench_,
+        f"{RESOLVE} plan-task --json | {STORE} task render {task} --template-loader - "
+        f"--answers {shlex.quote(str(answers))} --no-interactive >/dev/null",
+    )
+
+
 def _render_description(bench_: Bench, plan: str, name: str, value: object) -> None:
     """Regenerate ``plan``'s description answering ``name`` with ``value``."""
     answer = value if isinstance(value, str) else json.dumps(value)
@@ -330,6 +347,9 @@ class Journey(NamedTuple):
     relayed_differs_task: str
     unreadable_source: subprocess.CompletedProcess[str]
     unlisted_sources: subprocess.CompletedProcess[str]
+    #: The same plans checked small and with one task's answers over 128 KiB: accepted, and
+    #: with one task dropping an entry, by `(size, outcome)`.
+    sized: dict[tuple[str, str], Checked]
 
 
 def _launchable_copy(bench_: Bench, plan: str) -> str:
@@ -571,6 +591,17 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         seconds=300,
     )
 
+    sized: dict[tuple[str, str], Checked] = {}
+    for size in ("small", "large"):
+        for outcome in ("accepted", "refused"):
+            plan, _ = planned(f"words-{size}-{outcome}")
+            tasks = {node: str(one["id"]) for node, one in _tasks(bench_, plan).items()}
+            if size == "large":
+                _render_large(bench_, tasks["route"])
+            if outcome == "refused":
+                _render_task(bench_, tasks["docs"], BRIEF_WORDS[1:])
+            sized[size, outcome] = Checked(plan, {"plan-check": _checked(bench_, plan)})
+
     yield Journey(
         bench_,
         base,
@@ -597,6 +628,7 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         str(copied_task),
         unreadable,
         unlisted,
+        sized,
     )
     for one in sorted(path.name for path in bench_.runs.iterdir()) if bench_.runs.is_dir() else []:
         if not one.startswith("."):
@@ -801,3 +833,28 @@ def test_the_legacy_records_name_only_digests_the_check_exempts() -> None:
     assert len(_digests(LEGACY)) == 2, earlier
     assert _digests(*EXAMPLE_RECORDS) - _digests(LEGACY), earlier
     assert earlier <= set(_legacy()), earlier - set(_legacy())
+
+
+def test_a_plan_whose_answers_pass_the_argument_limit_is_judged_as_the_same_plan_small(
+    journey: Journey,
+) -> None:
+    """A task answering over 128 KiB is read through files and stdin, never as one argument,
+    so the check reaches the same verdict as for the same plan small: accepted whole, and
+    refused for one task's dropped entry, naming that task and its defect."""
+    for size in ("small", "large"):
+        accepted = journey.sized[size, "accepted"]
+        _accepted(accepted.at["plan-check"])
+    outcomes = {}
+    for size in ("small", "large"):
+        refused = journey.sized[size, "refused"]
+        done = refused.at["plan-check"]
+        assert done.returncode != 0, done.stdout + done.stderr
+        assert "Argument list too long" not in done.stdout + done.stderr, done.stderr
+        docs = str(_tasks(journey.bench, refused.plan)["docs"]["id"])
+        outcomes[size] = [one.replace(docs, "<docs>") for one in _refusals(done)]
+    assert outcomes["large"] == outcomes["small"], outcomes
+    assert outcomes["small"] == [
+        "<docs>: the task`s user_words differ from the description`s; "
+        "answer it with the description`s list exactly, every entry "
+        "in order".replace("`", "'")
+    ], outcomes

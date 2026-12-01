@@ -1183,6 +1183,14 @@ validate-personas *args: _provisioned
 smoke *args:
     @./scripts/smoke.sh "$@"
 
+# The paid judge-bar journeys (`tests/judge_bar/`): the real `graphs/node-scope.yaml` worker
+# judge over fixture dispatches, and the real plan checklist over fixture tasks, a few paid
+# judge turns. Outside `just check` and `just gate`; the pre-push hook selects it through
+# `scripts/pre-push-judge-bar-needed.sh` for a pushed diff touching what those judges read.
+# llmlint: ignore[external_service_suite_stays_out_of_the_affected_tier] The tier is in no affected selection: `just gate` never runs it, and the pre-push hook selects it only through `scripts/pre-push-judge-bar-needed.sh`, for a pushed diff touching the judge-facing files it exists to prove, the only change its paid turns can say anything about.
+judge-bar *nx_args:
+    @./scripts/nx.sh run judge-bar:test-paid {{nx_args}}
+
 # Render the manager's allowlist, `config/manager-allowlist.toml`, into the two tools a
 # manager session is started in — `.claude/settings.json`'s `permissions.allow` and
 # `.codex/rules/oneharness.rules` — with the pinned `oneharness sync --exact`, which holds

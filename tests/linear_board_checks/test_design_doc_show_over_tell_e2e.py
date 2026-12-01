@@ -12,8 +12,8 @@ show`.
 The same answers rendered through a copy of the template as it stood before this layout
 (`fixtures/todays_design_doc/`, a host root of its own) show what the layout checks are worth:
 every check of a behaviour the layout introduces fails there. And a unit answered in an earlier
-shape renders through both templates to the same bytes, because a stored document keeps the
-answers it was written with.
+shape renders through both templates to the same bytes but for its criteria, which now sit under
+the judge-verified heading, because a stored document keeps the answers it was written with.
 
 llmlint: ignore-file[expensive_tests_stay_behind_their_own_edge] The approved acceptance
 criteria of the task that introduced this layout name this journey, in this tracker project, as
@@ -719,10 +719,20 @@ def test_todays_template_fails_every_check_of_what_the_layout_introduces(
 def test_a_unit_in_an_earlier_shape_renders_byte_for_byte_as_todays_template_renders_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A stored document keeps its answers, so a regeneration of it must not move its body."""
+    """A stored document keeps its answers, so a regeneration of it must not move its body.
+
+    The one deliberate move is the criteria section: a plain list of strings is read as
+    judge-verified and renders under both group headings, `### Merge-path-verified` empty.
+    """
     now = _rendered(tmp_path / "now", monkeypatch, TEMPLATES, EARLIER_ANSWERS)
     before = _rendered(tmp_path / "before", monkeypatch, TODAYS, EARLIER_ANSWERS)
     assert "**Reversible:**" in before
     assert "<summary>Examples</summary>" in before
     assert "+ Preview: yes" in before
-    assert now == before
+    flat = "## Acceptance criteria\n\n- A preview writes nothing.\n\n"
+    grouped = (
+        "## Acceptance criteria\n\n### Judge-verified\n\n- A preview writes nothing.\n\n"
+        "### Merge-path-verified\n\n"
+    )
+    assert before.count(flat) == 1, before
+    assert now == before.replace(flat, grouped)

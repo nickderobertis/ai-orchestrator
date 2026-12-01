@@ -83,10 +83,13 @@ judge=("$graph" run graphs/planner.yaml --judge-only --member worker)
 plan_reviewer=../personas/planner.yaml
 # What every judge is told it reads: the things the plan-review bar needs said of a plan
 # partway through its delivery, so a node not yet landed is never read as work missing and a
-# task its run amended is never refused for not restating the amendment. `framing` is the
+# task its run amended is never refused for not restating the amendment, and a merge-path-verified
+# criterion is read as the engine's `plan-task` declares it, held to its committed, wired check
+# rather than to the merge path passing (`tests/plan_guidance/test_criteria_group_names.py`
+# holds the names it uses to that declaration). `framing` is the
 # description judge's whole framing, which also says one task is never refused for a sibling's
 # defect, which the sibling's own judgment refuses.
-plan_document="This is a plan document — a project's description or one of its tasks, or a live edit to one — reviewed under the plan-review bar before or during its delivery. It is not finished work. Its acceptance criteria state what its nodes will deliver, not work this review requires to be done. Its delivery state — task statuses, settlements, landings, change requests, open issues — is not judged. A task's own text is not expected to restate its amendment, the criteria its run added by a live edit, or to be rewritten to match it; where the two differ, the amendment binds."
+plan_document="This is a plan document — a project's description or one of its tasks, or a live edit to one — reviewed under the plan-review bar before or during its delivery. It is not finished work. Its acceptance criteria state what its nodes will deliver, not work this review requires to be done. Its delivery state — task statuses, settlements, landings, change requests, open issues — is not judged. A task's own text is not expected to restate its amendment, the criteria its run added by a live edit, or to be rewritten to match it; where the two differ, the amendment binds. A criterion under \`### Merge-path-verified\` is satisfiable inside its dispatch: its bar is the check its \`Check:\` line names being committed and wired into the merge-path check named there, never that merge path passing, and the task's own worker usually writes that check, so it is never refused because its check does not exist yet or is not yet wired. Refuse one placed in the wrong group: a one-off proof, such as a measurement, a backfill or a check of current state, under \`### Merge-path-verified\`, or one whose named check, as the task describes it, would not assert the property it states."
 framing="$plan_document When the material under review is one task, judge that task alone: the plan's other files are context, and a defect in one of them is not this task's."
 # What a task's judge is told instead: to open the rest of the plan, named beside the task as
 # artifacts, so a task building what another provides, or conflicting with one, or serving no

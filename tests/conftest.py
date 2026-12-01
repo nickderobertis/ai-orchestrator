@@ -52,6 +52,9 @@ from nx_inputs import (
     HOST_SWEEP_WORKSPACE,
     HOST_VIEWS_ROOT,
     HOST_VIEWS_WORKSPACE,
+    JUDGE_BAR_ROOT,
+    JUDGE_BAR_SCOPED,
+    JUDGE_BAR_WORKSPACE,
     JUDGE_GRANT_ROOT,
     JUDGE_GRANT_WORKSPACE,
     MANAGER_ALLOWLIST_ROOT,
@@ -269,6 +272,11 @@ OWNED_PROJECTS = {
     SESSION_SETUP_PYPI_ROOT: OwnedProject(
         key=SESSION_SETUP_PYPI_WORKSPACE, docs_tier=False, target=SESSION_SETUP_PYPI_SCOPED
     ),
+    # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
+    # catalog of test projects, which this module partitions the whole suite across, so every
+    # project's entry sits here; the judge-bar entry is one row of it.
+    JUDGE_BAR_ROOT: OwnedProject(key=JUDGE_BAR_WORKSPACE, docs_tier=False, target=JUDGE_BAR_SCOPED),
+    # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
     # catalog of test projects, where every project has its entry, and
     # `tests/tree_scans/test_nx_cache_scope.py` fails when a project's tests fall outside the tiers

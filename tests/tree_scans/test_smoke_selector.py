@@ -15,9 +15,17 @@ from conftest import git
 
 ROOT = Path(__file__).parents[2]
 SELECTOR = ROOT / "scripts/pre-push-smoke-needed.sh"
+#: The judge-bar tier's selector, and the sentence of the same page that lists its paths.
+JUDGE_BAR_SELECTOR = ROOT / "scripts/pre-push-judge-bar-needed.sh"
+SMOKE_LIST = re.compile(
+    r"when the pushed endpoint diff touches (?P<paths>.+?);\s+every other", re.DOTALL
+)
+JUDGE_BAR_LIST = re.compile(r"touches judge-bar paths (?P<paths>.+?);\s+every other", re.DOTALL)
 
 
-def run_selector_cases(source: Path, clone: Path) -> str:
+def run_selector_cases(
+    source: Path, clone: Path, selector: Path = SELECTOR, listed: re.Pattern[str] = SMOKE_LIST
+) -> str:
     """Clone ``source``, make a comparison commit in the clone, and assert every case.
 
     The comparison base is a commit the clone makes itself rather than a remote-tracking
@@ -37,7 +45,7 @@ def run_selector_cases(source: Path, clone: Path) -> str:
 
     def selected(before: str, after: str) -> bool:
         proc = subprocess.run(
-            [str(SELECTOR), comparison],
+            [str(selector), comparison],
             cwd=clone,
             input=f"refs/heads/main {after} refs/heads/main {before}\n",
             text=True,
@@ -53,7 +61,7 @@ def run_selector_cases(source: Path, clone: Path) -> str:
 
     previous = ordinary
     declared = subprocess.run(
-        [str(SELECTOR), "--print-paths"],
+        [str(selector), "--print-paths"],
         text=True,
         capture_output=True,
         check=True,
@@ -73,21 +81,17 @@ def run_selector_cases(source: Path, clone: Path) -> str:
     assert not selected(previous, "0" * 40)
 
     documented_lists = {
-        "docs/onejudge-integration.md": re.search(
-            r"when the pushed endpoint diff touches (?P<paths>.+?);\s+every other",
-            (ROOT / "docs/onejudge-integration.md").read_text(encoding="utf-8"),
-            re.DOTALL,
+        "docs/onejudge-integration.md": listed.search(
+            (ROOT / "docs/onejudge-integration.md").read_text(encoding="utf-8")
         ),
     }
     for document, match in documented_lists.items():
         assert match is not None, f"{document} must retain its documented launch-path list"
         documented = re.findall(r"`([^`]+)`", match.group("paths"))
-        assert documented == declared, (
-            f"{document} launch paths must exactly match pre-push-smoke-needed.sh"
-        )
+        assert documented == declared, f"{document} paths must exactly match {selector.name}"
 
     invalid = subprocess.run(
-        [str(SELECTOR), "not-a-revision"],
+        [str(selector), "not-a-revision"],
         cwd=clone,
         text=True,
         capture_output=True,
@@ -99,7 +103,7 @@ def run_selector_cases(source: Path, clone: Path) -> str:
         f"refs/heads/main {base}  {'0' * 40}\n",
     ):
         malformed = subprocess.run(
-            [str(SELECTOR), comparison],
+            [str(selector), comparison],
             cwd=clone,
             input=update,
             text=True,
@@ -112,6 +116,25 @@ def run_selector_cases(source: Path, clone: Path) -> str:
 @pytest.mark.reads_docs
 def test_smoke_selector_covers_exact_documented_launch_paths(tmp_path: Path) -> None:
     run_selector_cases(ROOT, tmp_path / "clone")
+
+
+@pytest.mark.reads_docs
+def test_judge_bar_selector_runs_the_paid_journeys_exactly_for_their_documented_paths(
+    tmp_path: Path,
+) -> None:
+    """The judge-bar tier is selected the way the smoke is: by an ordinary edit never, by an
+    edit to each judge-facing path, the paid tests and their fixtures among them, always."""
+    declared = subprocess.run(
+        [str(JUDGE_BAR_SELECTOR), "--print-paths"], text=True, capture_output=True, check=True
+    ).stdout.splitlines()
+    for path in (
+        "config/plan-checklist.llmlint.yml",
+        "config/onejudge.base.yaml",
+        "templates/dispatch-appendix.md",
+        "tests/judge_bar/",
+    ):
+        assert path in declared, path
+    run_selector_cases(ROOT, tmp_path / "clone", JUDGE_BAR_SELECTOR, JUDGE_BAR_LIST)
 
 
 # llmlint: ignore-block[shell_test_tiers_stay_split,test_tiers_split_by_project_not_by_marker] This

@@ -507,20 +507,8 @@ def _drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, template_root: Path)
             *("template", "check", "design-doc", "--item", linear_document),
             *("--template-root", str(template_root)),
         )
-        # The one known divergence: the pinned engine links onetaskgraph 0.16.0
-        # (`tests/linked_divergences.py`), whose read of Linear's section inside a section is
-        # not the authored nested block, so its launch-time check refuses a Linear copy holding
-        # one as differing from its rendering. A plan on a GitHub board is unaffected. Once the
-        # engine links onetaskgraph 0.17.2 or later the check accepts the copy and this goes red,
-        # and the refusal is a finding again like any other.
-        known = nested and "body differs from its rendering" in checked.stderr
-        if checked.returncode != 0 and not known:
+        if checked.returncode != 0:
             found.append(f"the launch-time check refuses the Linear copy:\n{checked.stderr}")
-        elif nested and checked.returncode == 0:
-            found.append(
-                "the launch-time check accepts a Linear copy holding a nested block, so the "
-                "engine reads nested sections: expect the check to pass and retire this divergence"
-            )
 
         (linear_project,) = linear.projects()
         _cli(

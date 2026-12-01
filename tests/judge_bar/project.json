@@ -1,0 +1,62 @@
+{
+  "name": "judge-bar",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "tests/judge_bar",
+  "tags": [
+    "scope:judge-bar",
+    "type:tests"
+  ],
+  "implicitDependencies": [
+    "support-conftest"
+  ],
+  "namedInputs": {
+    "judgeBarWorkspace": [
+      "{workspaceRoot}/pyproject.toml",
+      "{workspaceRoot}/uv.lock",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/bun.lock",
+      "{workspaceRoot}/config/onejudge.base.yaml",
+      "{workspaceRoot}/config/onepipeline.version",
+      "{workspaceRoot}/config/plan-checklist.llmlint.yml",
+      "{workspaceRoot}/graphs/node-scope.yaml",
+      "{workspaceRoot}/oneharness.judge.toml",
+      "{workspaceRoot}/oneharness.dispatch.toml",
+      "{workspaceRoot}/oneharness.identities.toml",
+      "{workspaceRoot}/oneharness.llmlint.toml",
+      "{workspaceRoot}/templates/plan-task.md.j2",
+      "{workspaceRoot}/templates/plan-task-budgets.md.j2",
+      "{workspaceRoot}/templates/plan-user-words.md.j2",
+      "{workspaceRoot}/templates/plan-description.md.j2",
+      "{workspaceRoot}/templates/dispatch-appendix.md",
+      "{workspaceRoot}/scripts/onepipeline.sh",
+      "{workspaceRoot}/scripts/dispatch-env.sh",
+      "{workspaceRoot}/scripts/credentials-env.sh",
+      "{workspaceRoot}/scripts/claude-alt-config-dir.sh",
+      "{workspaceRoot}/scripts/codex-alt-home.sh",
+      "{workspaceRoot}/scripts/template-env.sh",
+      "{workspaceRoot}/scripts/decline-ruling-env.sh",
+      "{workspaceRoot}/scripts/decline-ruling.sh",
+      "{workspaceRoot}/scripts/node-scratch-dir.sh",
+      "{workspaceRoot}/orchestrator/root.py",
+      "{workspaceRoot}/tests/judge_bar/**/*"
+    ]
+  },
+  "//": "llmlint: ignore-block[new_projects_keep_the_graph_uniform] Its one target is test-paid rather than test on purpose: just check, just gate and just test each select the test target across every project, and every case here spends a paid judge turn, so this project stays outside all three and only just judge-bar runs it, which the pre-push hook calls through scripts/pre-push-judge-bar-needed.sh. The tier name is the uniform shape for that, as session-setup-pypi's test-pypi is for the tier that reaches PyPI.",
+  "targets": {
+    "test-paid": {
+      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/judge_bar --no-cov -n 4 --dist loadgroup -rP",
+      "options": {
+        "cwd": "."
+      },
+      "inputs": [
+        "judgeBarWorkspace",
+        {
+          "input": "testSupport",
+          "dependencies": true
+        }
+      ]
+    }
+  },
+  "// end": "llmlint: ignore-end[new_projects_keep_the_graph_uniform]"
+}

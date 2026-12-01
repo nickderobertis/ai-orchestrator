@@ -71,10 +71,35 @@ variables:
     required: true
   acceptance_criteria:
     description: >-
-      One criterion per entry, each a string.
+      The plan's one criteria list, in the task's entry shape: a string, or an object
+      `{criterion, verifier}` whose `verifier` is `judge`, is judge-verified; an object whose
+      `verifier` is `merge-path` is merge-path-verified and also carries the `check` and
+      `merge_path` of the task criteria it summarizes. Each entry takes the verifier of the
+      task criteria it summarizes. A plain list of strings, the shape earlier documents
+      hold, is all judge-verified.
     type: list
-    items: string
+    items: any
     required: true
+    schema:
+      type: array
+      items:
+        oneOf:
+          - type: string
+            minLength: 1
+          - type: object
+            additionalProperties: false
+            required: [criterion, verifier]
+            properties:
+              criterion: {type: string, minLength: 1}
+              verifier: {const: judge}
+          - type: object
+            additionalProperties: false
+            required: [criterion, verifier, check, merge_path]
+            properties:
+              criterion: {type: string, minLength: 1}
+              verifier: {const: merge-path}
+              check: {type: string, minLength: 1, pattern: "^[^`]+$"}
+              merge_path: {type: string, minLength: 1, pattern: "^[^`]+$"}
   graph:
     description: >-
       The plan's tasks and their dependencies exactly as `onetaskgraph project graph
@@ -759,15 +784,30 @@ The export may carry files these patterns match although their contents cannot b
 {% endblock %}
 {% block acceptance_criteria_guidance %}
 {#
-  ACCEPTANCE CRITERIA. A plain list of what must be observably true when the plan is done,
-  no longer than the plan warrants.
+  ACCEPTANCE CRITERIA. What must be observably true when the plan is done, no longer than
+  the plan warrants, in two groups so a reader sees which criteria a dispatch's judge checks
+  and which the merge path proves: `### Judge-verified`, then `### Merge-path-verified`, each
+  always present, its criteria directly beneath it in list order and nothing else, so an
+  empty group is its heading alone.
 #}
 {% endblock %}
 {% block acceptance_criteria %}
 ## Acceptance criteria
 
-{% for criterion in acceptance_criteria %}
-- {{ criterion | replace("\n", "\n  ") }}
+### Judge-verified
+{% for criterion in acceptance_criteria if not (criterion is mapping and criterion.verifier == "merge-path") %}
+{% if loop.first %}
+
+{% endif %}
+- {{ (criterion.criterion if criterion is mapping else criterion) | replace("\n", "\n  ") }}
+{% endfor %}
+
+### Merge-path-verified
+{% for criterion in acceptance_criteria if criterion is mapping and criterion.verifier == "merge-path" %}
+{% if loop.first %}
+
+{% endif %}
+- {{ criterion.criterion | replace("\n", "\n  ") }}
 {% endfor %}
 
 {% endblock %}

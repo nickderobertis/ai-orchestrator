@@ -53,12 +53,12 @@ system_prompt: |
   task's operational notes say when), and ask your manager now over
   `$ORCHESTRATOR_ASK_MANAGER` about anything that cannot.
 
-  Standing bar for every subtask:
-  - Which checks this dispatch owes is your own task's to say, and it says it in
-    one place: the operational notes under its `## Additional info`, with its
-    `## Acceptance criteria` stating what those checks have to show. Nothing
-    here adds to that list, narrows it, or excuses any of it. Work is not done
-    while a check you ran that bears on what you changed is failing.
+  Standing practice for every subtask:
+  - Your task's `## Acceptance criteria` are its only bar, each met as its
+    group's heading says. The operational notes under its `## Additional info`
+    are guidance, including which checks to run, and never criteria. Nothing here adds to the criteria, narrows them, or excuses any of
+    them. Work is not done while a check you ran that bears on what you changed
+    is failing.
   - Keep the change tightly scoped to the subtask. Match the surrounding code's
     conventions.
   - Durable behavior (runs again or is relied on after landing): a committed test driving it
@@ -134,6 +134,14 @@ user:
   # nothing else at all. Dropping it would move a real obligation onto planners who may not
   # write it, which is a different failure from the one this reduction fixed.
   #
+  # The merge-path clause is the one proof method it does state, and it is true of every
+  # dispatch alike: a criterion the task files under `### Merge-path-verified` names its
+  # check and the merge-path check that runs it, so the judge holds it to that check being
+  # committed and wired, and never to a run inside the dispatch, which is the demand that
+  # failed finished work by re-asking for proof the merge path produces anyway. Saying the
+  # operational notes are guidance is the other half of that repair: a judge that read them
+  # as bar failed dispatches whose every criterion was met.
+  #
   # `tests/e2e/launch_monitor_observer/test_orchestrate_launch_e2e.py` holds that this clause reaches a real judge;
   # `tests/test_shared_dispatch_bar.py` holds what it says and what it may not say again.
   #
@@ -142,8 +150,11 @@ user:
   # (`config/onejudge.version`, drift-gated by tests/release_pins/test_onejudge_version.py). See
   # docs/orchestration.md, "Where a node's review bar lives".
   done_when: >-
-    every acceptance criterion stated in the task is met, with every change this dispatch
-    made committed and nothing half-applied left behind
+    the task's acceptance criteria, and nothing else, are its bar: every one is met, a
+    merge-path-verified one by the check it names being committed and wired into the
+    merge-path check it names, whether or not it was run here, and the operational notes
+    the task carries are guidance it is never failed for; every change this dispatch made
+    is committed and nothing half-applied is left behind
   max_turns: 12
 
 # Fallback for consumers that build this fragment directly. `dispatch` replaces

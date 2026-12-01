@@ -117,7 +117,7 @@ STAYS_IN_THE_BAR = {
         "your printed verdict is the only route: it names the ruling, quotes it and gives the "
         "concrete reason"
     ),
-    "the notes are part of every task's bar": (
+    "the notes are guidance, never restated": (
         "a task is never refused for not restating one of their demands"
     ),
     "the flow owns its later stages": (
@@ -392,7 +392,7 @@ def test_the_bar_names_each_later_stage_the_planning_flow_owns(stage: str) -> No
 def test_the_planners_prompt_no_longer_asks_for_the_notes_restated(asked: str) -> None:
     assert asked not in _flat(_persona()["system_prompt"]), (
         f"{PERSONA}'s `system_prompt` asks a planner to restate the operational notes' "
-        f"demands again ({asked!r}); they are part of every task's bar as written"
+        f"demands again ({asked!r}); they are guidance every task carries, never criteria"
     )
 
 

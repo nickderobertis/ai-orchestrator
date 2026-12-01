@@ -110,7 +110,9 @@ variables:
   DERIVED BUDGET CRITERIA. A dispatch's judge is bound only by the acceptance criteria, so a
   budget stated in `## Budgets` alone binds nobody. Each budget this task adds or changes is
   therefore rendered here as one criterion derived from its record, after the authored ones,
-  and no authored criterion restates it. A budget in a project's own budgets file is held to
+  and no authored criterion restates it. Each is judge-verified, asking for a figure the
+  dispatch's report states, so the engine's base renders this block inside `### Judge-verified`
+  whenever the task also has a merge-path-verified entry. A budget in a project's own budgets file is held to
   onebudgetspec's own verdict, exactly the rule the gate applies. A budget in the
   repository's root `budgets.yaml` is repo-wide and the merge path enforces its threshold, so
   its criterion states its registration and the figure the dispatch's report gives for it,
