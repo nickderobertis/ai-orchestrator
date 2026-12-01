@@ -121,8 +121,8 @@ believing the event stream. Session close refuses to reap a worktree holding com
 branch does not carry, which catches only a worker that committed, so the brief rule
 stands regardless.
 
-A version bump is adopted **between** runs — a live driver keeps the binary it launched
-with, so no retry inside a run picks one up. A plan is one live graph accepting edits at
+A version bump is adopted **between** runs: a live driver, retries included, keeps the
+binary it launched with. A plan is one live graph accepting edits at
 any moment; preserved stacked branches record their base, so recovery targets the stack
 rather than the root.
 
@@ -365,6 +365,7 @@ them reach you; `manager` names the session role and is never a command.
    regenerates it in place; then `just finish-plan` and the launch.
    <!-- llmlint: ignore-end[agents_md_durable_and_terse, determinism_vs_judgment] -->
 
+   <!-- llmlint: ignore[no_redundant_instruction_pointers] Its task requires this line point at the full statement. -->
    **A finished plan's drafts are updated through that plan, never a new one**: edit its
    tasks, withdrawing a node on its board copy, then `just finish-plan` and relaunch it ([in
    full](docs/repo-lifecycle.md#updating-a-finished-plans-drafts)); a live run takes `rework`.
@@ -954,8 +955,8 @@ configs. The engine, the lifecycle, and the browser view are not built here.
 proof-of-concept, and `just gate` at pre-push is the enforcement point — add
 `.github/workflows/` mirroring it when this graduates. The committed Bun and uv lockfiles
 make the workspace reproducible without asdf or direnv. `.github/CODEOWNERS` is not
-deferred: it only declares ownership, which GitHub enforces as required review under the
-deferred branch protection, so it becomes enforceable the day that deferral ends. The
+deferred: it only declares ownership, enforced as required review once branch protection
+lands. The
 `llmlint` judged tier runs beside the deterministic gate at pre-push, there being no CI.
 
 ## Invariants (non-negotiable)

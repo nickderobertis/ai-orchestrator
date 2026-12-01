@@ -1971,9 +1971,9 @@ nodes left as unlanded drafts, those drafts are updated **through the plan they 
 never through a new plan**, so each piece of work keeps one plan, one branch and one change
 request for its whole life:
 
-1. **Change a node** by regenerating its task in the plan's `authoring` copy, as AGENTS.md
-   says a task is changed. **Add a node** by creating its task in the same `authoring`
-   project.
+1. **Change a node** by regenerating its task in the plan's `authoring` copy from its
+   template (`onetaskgraph task render`), never by editing its body. **Add a node** by
+   creating its task in the same `authoring` project.
 2. **Withdraw a node on the plan's board copy**, by setting its task's status to
    `cancelled` there (`just plans task status set <board task id> cancelled`, or closing
    its issue as not planned), never only in the `authoring` copy. `just finish-plan` starts
