@@ -15,7 +15,7 @@
 #
 # A caller's own flag beats the key it names, a blank one included, which is how a launch
 # says it has none — the engine orders it so.
-schema_version: 14
+schema_version: 17
 # Every agent node a launch dispatches is the rendering its provenance records.
 require_rendered: true
 # This host's template registrations; `scripts/template-env.sh` exports the same root for
@@ -35,6 +35,18 @@ failure_hook: scripts/run-ended.sh
 hook_timeout: 600
 # The graph a lifecycle change request's body is drafted by.
 pr_author_graph: graphs/pr-author.yaml
+# A relaunch reworks a changed draft in place, its worker continuing the conversation of the
+# dispatch that settled it: one whose context is known to exceed 250,000 tokens is compacted
+# before the task change is delivered, and any other is continued as it is. The workflow
+# launches rework no drafts, so `config/onepipeline.workflows.yaml` leaves it unset.
+# llmlint: ignore[changed_behavior_has_e2e] A value, not a code path: reading a redone
+# draft's context size, compacting above it and continuing the conversation are the
+# engine's, onevcs's, oneagentgraph's, onejudge's and oneharness's, proven by their own
+# journeys (onepipeline's `tests/e2e/redo.rs`); an honest journey here would spend a real
+# worker turn on each side of a relaunch. What this repository owns is held by
+# `tests/test_launch_config.py`, and the adopted engine accepting the key, and refusing 0,
+# was run once against a scratch plan when it was adopted.
+resume_compact_above_tokens: 250000
 # The launch gate: `scripts/plan-attestation-check.sh` refuses a plan unless every task the
 # launch loads (one `done` or withdrawn by its own status is not checked) and the project carry a
 # `plan-review` attestation valid under the planner's current bar and

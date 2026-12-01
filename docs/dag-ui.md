@@ -310,7 +310,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.94.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.95.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, each launching session above the runs it launched
 with their child runs nested under them, question cards answered by choice or in a
@@ -382,7 +382,7 @@ answer *with*, and that is a third pin: a run's turn transcripts are written by 
 the version in force is whatever that release's own build resolved — and the
 installed engine says which that is, without a network or a clone: the npm platform
 package `onepipeline-cli` installs ships a CycloneDX SBOM under its `sboms/`, declaring
-one version per linked crate; on the adopted release that is **oneagentgraph 0.13.3**.
+one version per linked crate; on the adopted release that is **oneagentgraph 0.14.0**.
 
 The session-conversation producer landed in oneagentgraph 0.3.3, so what put it in
 force here was moving **`config/onepipeline.version`**, and installing a new

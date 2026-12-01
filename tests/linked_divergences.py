@@ -40,7 +40,7 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         pinned="0.17.5",
         because=(
             "the host renders plan and follow-up tasks with the onetaskgraph CLI, and only "
-            "0.17.5 reads the `items: any` criteria list the adopted engine 0.123.1's built-in "
+            "0.17.5 reads the `items: any` criteria list the adopted engine 0.124.0's built-in "
             "plan-task declares; that engine links 0.17.4, which carries everything a dispatch "
             "reads; an onepipeline release linking onetaskgraph 0.17.5 or later, adopted between "
             "runs, retires it"

@@ -13,8 +13,8 @@ onejudge dispatch mechanics are in [onejudge-integration.md](./onejudge-integrat
 Everything below about engine behaviour was read out of the engines' own source
 rather than remembered, and the load-bearing part of it — [the outcome
 vocabulary](#the-outcome-vocabulary-is-closed-and-it-is-this) — is reconciled against
-that source on every `just check` rather than restated: **`onepipeline` v0.123.1**
-(`config/onepipeline.version`) and **`onevcs` 0.69.2**, read from the SBOM the installed engine's npm platform package ships. That is the copy a dispatched lifecycle node publishes through
+that source on every `just check` rather than restated: **`onepipeline` v0.124.0**
+(`config/onepipeline.version`) and **`onevcs` 0.70.0**, read from the SBOM the installed engine's npm platform package ships. That is the copy a dispatched lifecycle node publishes through
 and the copy `just publish-branch`, `just repo-recover` and `just integrate` land
 through, since all three run the engine's own landing verbs, each supervised as its
 manager's work. The other manager verbs — `just recoverable`, `just work-status` — run
@@ -314,6 +314,12 @@ The adoption after that moves the engine to 0.123.1 and the read API to 0.94.0, 
 it, with oneharness 0.33.0, onejudge 0.24.1 and oneagentgraph 0.13.3: the engine refuses a
 brief, plan, reply or human-item answer whose user quote is not among the acting session's
 user turns in oneharness's history, and lets a label value hold any run id the engine mints.
+The adoption after that moves the engine to 0.124.0 and the read API to 0.95.0, which links
+it, with onevcs to 0.70.0 and oneagentgraph to 0.14.0, the releases the engine links; the
+pinned oneharness 0.33.0's `session context` reports whether a session's conversation can be
+resumed and how large its context is: a relaunch now reworks a finished plan's changed drafts
+in place, its worker continuing its earlier conversation, as [Updating a finished plan's
+drafts](#updating-a-finished-plans-drafts) says.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
@@ -1062,7 +1068,7 @@ the merge left in progress**, and reports it as the session's `conflict` (`paths
 the refusal at open that used to be the only answer, and nothing on this host asks for
 it. A publication over a merge nobody concluded is refused as a
 sync conflict before anything is committed or pushed, and a session's teardown aborts
-the merge and keeps every commit. onepipeline 0.123.1 dispatches the worker into that
+the merge and keeps every commit. onepipeline 0.124.0 dispatches the worker into that
 session — a node's first step, a pinned continuation, or the re-dispatch after a
 `sync-conflict` — with the conflict under `## Planner context` and one engine-written
 criterion under `### Merge resolution` at the end of `## Acceptance criteria`, so the
@@ -1125,7 +1131,7 @@ gate-skipping switch to inherit. The `Node` schema is `deny_unknown_fields`, so
 `recorded_gate`, `verify_cmd`, `skip_verify`, and `no_identity_gate` are not
 "accepted and ignored" — a plan carrying any of them is **refused while it loads**. `verify_via_ci` was the one
 survivor and is no longer even that: it is not a field of `Node` on onepipeline
-v0.123.1 and is refused **by its own name**, at every schema version and on a live
+v0.124.0 and is refused **by its own name**, at every schema version and on a live
 edit's `add` alike, because a plan's author has to act on the field rather than on
 a version number. The refusal says where what it asked for went, which is the whole
 of the change: nothing ever read the flag, and the host's own required checks are
@@ -1962,6 +1968,62 @@ then publishes with drafting. A restack its publication refused follows the
 retry-on-the-same-branch rules, and a driver adopting a run whose restack died restacks
 it afresh. `node-restack-started` and `node-restacked` journal each.
 
+### Updating a finished plan's drafts
+
+While a run is live, `rework` is how a draft is reworked. Once a plan's run has ended with
+nodes left as unlanded drafts, those drafts are updated **through the plan they came from,
+never through a new plan**, so each piece of work keeps one plan, one branch and one change
+request for its whole life:
+
+1. **Change a node** by regenerating its task in the plan's `authoring` copy from its
+   template (`onetaskgraph task render`), never by editing its body. **Add a node** by
+   creating its task in the same `authoring` project.
+2. **Withdraw a node on the plan's board copy**, by setting its task's status to
+   `cancelled` there (`just plans task status set <board task id> cancelled`, or closing
+   its issue as not planned), never only in the `authoring` copy. `just finish-plan` starts
+   with `just refresh-plan`, which gives every `authoring` task its board task's status, so
+   a withdrawal made only in `authoring` is reverted before anything copies it; one made on
+   the board is carried into `authoring` by that refresh and kept by the copy after it. An
+   added task needs nothing more: the copy creates it on the board copy.
+3. **Rerun the plan's tail** with `just finish-plan <source>:<project>`, which reviews what
+   changed, rewrites the design document and copies the plan onto its existing board copy.
+4. **Launch the same plan again** with `just orchestrate` on its board copy.
+
+<!-- llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] The task adopting engine 0.124.0 requires this section to state the relaunch's behaviour in plain words and to cite the engine's own contract paragraph for its exact names rather than reconcile them here; that paragraph is the one source, every behaviour below is proven by onepipeline's own `tests/e2e/redo.rs`, and no field name or stderr line is restated for a gate to hold. -->
+The relaunch is a new run of the same project. The engine's own statement of it, and the
+exact names its launch record and journal use, are the paragraph *"A launch redoes changed
+work, and a redone node's done dependents with it"* in `onepipeline`'s `docs/contract.md`
+and the two paragraphs after it, at the release `config/onepipeline.version` pins. In plain
+words:
+
+- **Only changed work is dispatched**: the nodes whose task changed, and the dependents the
+  engine's rules redo with them. Everything else is continued as it settled.
+- **A changed draft is reworked in place.** It continues its branch and its open draft
+  change request, whose title is checked against the net diff. Its worker works in the
+  directory its earlier dispatch used and continues its earlier conversation there, told
+  the task change. On this host that conversation is compacted first when its context is
+  known to exceed 250,000 tokens (`resume_compact_above_tokens` in
+  `config/onepipeline.launch.yaml`). The draft may wait for its repository's warm worktree
+  while another session holds it. Where the earlier conversation cannot be continued — the
+  run that settled the draft is not on this host, say — the worker gets a fresh
+  conversation carrying the task change and the branch's net diff, and the run's record
+  says so.
+- **An unchanged draft stacked above a reworked one is restacked**, not redone, and keeps
+  its change request.
+- **An edited node whose change already landed is carried on as a follow-on change**, on a
+  fresh branch with a new change request.
+- **A withdrawn node's open draft is closed**: the relaunch closes its change request and
+  deletes its branch, and leaves a withdrawn node whose change landed alone. The closed
+  change request on the host still holds the work, and putting the task back makes a new
+  draft rather than reopening it. Withdrawing a node that a retained unlanded draft is
+  stacked on is refused until that draft is withdrawn too, or the parent is kept.
+- **An added node runs as new work**, with its own change request, stacked on a draft it
+  depends on.
+
+`just orchestrate <board copy> --keep-changed` opts out: every changed `done` node is
+continued as it settled rather than redone.
+<!-- llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate] -->
+
 ### Replies to a reviewer
 
 Review comments reach a run only when a manager runs `just review-comments <run-id>`,
@@ -2190,7 +2252,7 @@ warn on the node — `onepipeline: node '<id>': … so it publishes with no body
 publish with no body at all. There is no deterministic body it falls back to and no
 retry of the graph run.
 
-**It is not silent either, on the adopted onepipeline 0.123.1.** Where a drafting
+**It is not silent either, on the adopted onepipeline 0.124.0.** Where a drafting
 dispatch was *configured and attempted* and produced no body, the run records a
 `body-not-drafted` event against the node carrying `ending` and `detail`, and the
 same `detail` lands on the node's own settlement — after the publication's reason
@@ -2266,8 +2328,8 @@ goes when the session does.
 
 **A pause pushes nothing and opens nothing.** The conclusion is unchanged and the
 reason it used to rest on is gone: both engines now have a draft change request —
-`onevcs` 0.69.2 answers `PublishOutcome::ChangeDraft`, *"change request open as a draft
-… which cannot land while it is one"*, and `onepipeline` v0.123.1 settles the node that
+`onevcs` 0.70.0 answers `PublishOutcome::ChangeDraft`, *"change request open as a draft
+… which cannot land while it is one"*, and `onepipeline` v0.124.0 settles the node that
 made one `complete-but-draft` where a release is awaited — so "no notion of one" is no
 longer why. A draft is a **publication** outcome, reached once the last step has settled and
 the publication starts, because a release the node adopted early has not happened yet,
@@ -3022,7 +3084,7 @@ exist.
 **The cost analysis that used to follow this section has been removed rather than
 corrected.** It measured a Python lifecycle implementation that no longer exists —
 `run_repo_task`, `MAX_AUTOMATIC_STEP_RESUMES`, `terminate_process_group`, and every
-journey it named are absent from `onepipeline` v0.123.1 — so every number in it was a
+journey it named are absent from `onepipeline` v0.124.0 — so every number in it was a
 measurement of something else. The one part of it that still holds is the shape:
 **read a journey's price as its number of dispatches times the price of one**, since
 the clone, the worktree, the commit and the push are not the cost and never were.

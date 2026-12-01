@@ -95,7 +95,18 @@ def test_only_orchestrates_config_gates_a_launch_and_judges_live_edits() -> None
         assert key not in workflows, f"{WORKFLOWS_CONFIG.name} states {key}"
 
 
-@pytest.mark.parametrize("config", CONFIGS, ids=lambda one: one.name)
-def test_each_document_declares_the_schema_the_pinned_engine_writes(config: Path) -> None:
-    """`schema_version: 14` is the first that carries `checks` and `plan_edit_hook`."""
-    assert _stated(config)["schema_version"] == 14
+@pytest.mark.parametrize(
+    ("config", "schema"),
+    [(LAUNCH_CONFIG, 17), (WORKFLOWS_CONFIG, 14)],
+    ids=[LAUNCH_CONFIG.name, WORKFLOWS_CONFIG.name],
+)
+def test_each_document_declares_the_schema_its_keys_need(config: Path, schema: int) -> None:
+    """14 is the first schema carrying `checks` and `plan_edit_hook`; 17 the first carrying
+    `resume_compact_above_tokens`, which only `just orchestrate`'s launches rework drafts with."""
+    assert _stated(config)["schema_version"] == schema
+
+
+def test_only_orchestrates_config_compacts_a_continued_conversation() -> None:
+    """A redone draft's earlier conversation above 250,000 tokens is compacted first."""
+    assert _stated(LAUNCH_CONFIG)["resume_compact_above_tokens"] == 250_000
+    assert "resume_compact_above_tokens" not in _stated(WORKFLOWS_CONFIG)

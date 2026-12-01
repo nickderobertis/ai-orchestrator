@@ -121,8 +121,8 @@ believing the event stream. Session close refuses to reap a worktree holding com
 branch does not carry, which catches only a worker that committed, so the brief rule
 stands regardless.
 
-A version bump is adopted **between** runs — a live driver keeps the binary it launched
-with, so no retry inside a run picks one up. A plan is one live graph accepting edits at
+A version bump is adopted **between** runs: a live driver, retries included, keeps the
+binary it launched with. A plan is one live graph accepting edits at
 any moment; preserved stacked branches record their base, so recovery targets the stack
 rather than the root.
 
@@ -364,6 +364,10 @@ them reach you; `manager` names the session role and is never a command.
    id> --template-loader - --var NAME=VALUE --no-interactive` (or `--answers FILE`)
    regenerates it in place; then `just finish-plan` and the launch.
    <!-- llmlint: ignore-end[agents_md_durable_and_terse, determinism_vs_judgment] -->
+
+   <!-- llmlint: ignore[no_redundant_instruction_pointers] Its task requires this line point at the full statement. -->
+   **A finished plan's drafts are updated by editing and relaunching that plan, never a new one** ([in full](docs/repo-lifecycle.md#updating-a-finished-plans-drafts));
+   a live run takes `rework`.
 5. **Pick or create personas.** Prefer precise task prose over encoding subtask detail
    in a new persona; there is no test-only persona, so a node closing a coverage gap
    uses `engineer`. A node's bare `persona` is a name resolved against the roles built
@@ -598,9 +602,8 @@ draft never stands in for a surface or for a question the user needed answered.
 
 **When a run you launched ends with every node done**, its success hook runs `just
 follow-ups <run-id>`, which launches the run's follow-up plan through onefollowup, detached,
-and names it; for a batch onefollowup reports empty it launches none and prints one line
-saying so. Tell the user the main work is complete and only follow-ups are being
-verified; that run is yours and owed a watch like any other. When it settles, give the user
+and names it, or says an empty batch launched none. Tell the user the main work is
+complete and only follow-ups are being verified; that run is yours and owed a watch like any other. When it settles, give the user
 the link to every follow-up issue it created or updated, the drafts it disposed of without a
 ticket and why, and anything it found that should have been surfaced during the run. Each
 landed change's delivery-budget overrun is one more input the verifying agent disposes; a
@@ -872,15 +875,15 @@ the gitignored root `.env`; a dispatch is handed none of them.
 `just runs`, `just status`, `just host`, `just results`, `just transcript`, and `just
 agents` are how a run is read. Read the **side** a failed node died on before its identity, because the chains
 prefer different identities, and a `journal:` line as the one that makes the rest
-unprovable. Both `just status` and `just host` print the engine's own `free space:`
-line for every filesystem a run writes to, with or without `--providers` — read it, and
-leave acting on a filling disk to whoever owns what is filling it. A run that settled with every node done has had its dispatch scratch removed; one
+unprovable. `just status` and `just host` print the engine's `free space:` line for every
+filesystem a run writes to, `--providers` or not — read it, and leave a filling disk to
+whoever fills it. A run settled with every node done has its dispatch scratch removed; one
 that ended otherwise or paused keeps it, and `just status` and `just results` print a
 `scratch kept:` line naming its size, which `node_modules/.bin/onepipeline scratch discard
-<run-id>` removes once the run has ended. A run's journal records each dispatch's tool
+<run-id>` removes once it ends. A run's journal records each dispatch's tool
 calls and outputs as references into the oneharness history store, which outlives the
-worktree; `just transcript` renders them when a settled node's evidence seems missing from
-its report. These views change no run record.
+worktree; `just transcript` renders them when a node's report seems to lack its evidence.
+These views change no run record.
 
 **Only a person deletes oneharness history files**, by running `oneharness history clear
 --yes`; no recipe, script or hook here does, and
@@ -914,11 +917,9 @@ installs, so a command typed by hand spells `uv run --no-sync`.
 
 Use the orchestrator harness for **all tasks of sufficient complexity**, in any
 repository. A qualified onetaskgraph project launched by `just orchestrate` is the only
-way to dispatch: one subtask is a project holding one task, a larger task the same
-project with more, and nothing about plan schema, personas, or node semantics changes
-with the count, so a one-node run still gets a journal, an ownership row, planner
-surfaces, and a place in the DAG UI. Dispatch smaller project work with a single-node
-plan rather than doing it directly; only the direct-tweak exception above applies.
+way to dispatch, one task or many, with the same schema, personas and node semantics, so
+a one-node run still gets a journal, an ownership row, planner surfaces, and a place in
+the DAG UI; small project work is a single-node plan, bar the direct-tweak exception above.
 
 **Self-dispatch rule (this repo).** Never author working-tree changes in the shared
 canonical checkout: concurrent orchestrators use it and direct edits race them. Every
@@ -952,8 +953,8 @@ configs. The engine, the lifecycle, and the browser view are not built here.
 proof-of-concept, and `just gate` at pre-push is the enforcement point — add
 `.github/workflows/` mirroring it when this graduates. The committed Bun and uv lockfiles
 make the workspace reproducible without asdf or direnv. `.github/CODEOWNERS` is not
-deferred: it only declares ownership, which GitHub enforces as required review under the
-deferred branch protection, so it becomes enforceable the day that deferral ends. The
+deferred: it only declares ownership, enforced as required review once branch protection
+lands. The
 `llmlint` judged tier runs beside the deterministic gate at pre-push, there being no CI.
 
 ## Invariants (non-negotiable)

@@ -878,9 +878,9 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 #: third dependent appears — and it is the shape that survived the split collapsing,
 #: because it never counted the cores in the first place.
 LINKED_HARNESS_CORES = (
-    LinkedCore(dependent="oneagentgraph", dependent_version="0.13.3", core="0.36.0"),
+    LinkedCore(dependent="oneagentgraph", dependent_version="0.14.0", core="0.36.0"),
     LinkedCore(dependent="onejudge", dependent_version="0.24.1", core="0.36.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.123.1", core="0.36.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.124.0", core="0.36.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1375,11 +1375,7 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     adoption recorded here but one — so a reader who measured the sibling's own wheel
     would be measuring an artifact no dispatch loads. On this adoption both pairs
     coincide: `onejudge-cli` and `oneagentgraph-cli` each resolved 0.36.0, the core the
-    engine links for them, where on the adoption before `onejudge-cli` resolved 0.29.0
-    against the engine's 0.29.1. They coincided before too, at 0.24.0, on an
-    earlier adoption, and parted when the engine moved to 0.24.1 — a coincidence and not
-    a contract: it is the reason the pairing below is written out rather than asserted
-    as an inequality.
+    engine links for them — a coincidence and not a contract.
 
     Written as the pairing rather than as an inequality. An inequality would go green on
     a build where both moved together, which is the reading it exists to deny, and would

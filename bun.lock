@@ -5,9 +5,9 @@
     "": {
       "name": "ai-orchestrator",
       "dependencies": {
-        "onepipeline-api-cli": "0.94.0",
-        "onepipeline-cli": "0.123.1",
-        "onepipeline-ui": "0.94.0",
+        "onepipeline-api-cli": "0.95.0",
+        "onepipeline-cli": "0.124.0",
+        "onepipeline-ui": "0.95.0",
       },
       "devDependencies": {
         "@expo-google-fonts/noto-sans": "0.4.2",
@@ -569,27 +569,27 @@
 
     "once": ["once@1.4.0", "", { "dependencies": { "wrappy": "1" } }, "sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w=="],
 
-    "onepipeline-api-cli": ["onepipeline-api-cli@0.94.0", "", { "optionalDependencies": { "onepipeline-api-cli-darwin-arm64": "0.94.0", "onepipeline-api-cli-linux-arm64": "0.94.0", "onepipeline-api-cli-linux-x64": "0.94.0", "onepipeline-api-cli-win32-x64": "0.94.0" }, "bin": { "onepipeline-api": "bin/onepipeline-api.js" } }, "sha512-/xVMlboh8y4sKtVAGbSWx2KeCPJyPXSIRlAa/oMe602UZY96FXydBgZ7v+guDyRzEw8KEUWibFX44hk0i5tH/A=="],
+    "onepipeline-api-cli": ["onepipeline-api-cli@0.95.0", "", { "optionalDependencies": { "onepipeline-api-cli-darwin-arm64": "0.95.0", "onepipeline-api-cli-linux-arm64": "0.95.0", "onepipeline-api-cli-linux-x64": "0.95.0", "onepipeline-api-cli-win32-x64": "0.95.0" }, "bin": { "onepipeline-api": "bin/onepipeline-api.js" } }, "sha512-qlHils9R2ArvUXeF2OSmKJqjUDQCXgK6GmIusNH+zTKz/k86DygJbwfdclyUQNkRmyZPncIsakowRnqK84k5oQ=="],
 
-    "onepipeline-api-cli-darwin-arm64": ["onepipeline-api-cli-darwin-arm64@0.94.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-1FZo4d3AxquuZPKgfI7pAr5ltKuIlaJbQ/KxhaZjkWsICJum30Lx4KdDvZBSJXRO4GuVZwM+Qc82BFZcBWCwew=="],
+    "onepipeline-api-cli-darwin-arm64": ["onepipeline-api-cli-darwin-arm64@0.95.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-7HIrvFWX+xUif7wxQV+Tkj4dvi7R1sbYUk2Uiqo+TqMGWNbpoS4otZR88Z2UR5xEPgWBj9wb8JbXzHUAY18UUw=="],
 
-    "onepipeline-api-cli-linux-arm64": ["onepipeline-api-cli-linux-arm64@0.94.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-T6ru1cq+GWHOpA3bu0yFASgtEVQRdaMI1kL7TS3FVN5HLOjFXe7hQCcEw6/VfFJQaQbb3QQfXLOvYazbN40XbQ=="],
+    "onepipeline-api-cli-linux-arm64": ["onepipeline-api-cli-linux-arm64@0.95.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-6871PNK4JkYw+w5aaFACL8PGBaZ6X6SPqmg+p0zE3ggpTmcBfD+ENnB8+cD1iILDBOxXCOtY3n8HjVp4RBBkqw=="],
 
-    "onepipeline-api-cli-linux-x64": ["onepipeline-api-cli-linux-x64@0.94.0", "", { "os": "linux", "cpu": "x64" }, "sha512-NpmbkUbpSZpQFWDQKRwDptqaKtwI+l8hnyKWzdTTd13/c6Lo7iVMTiqRLzKSKo5QXWYzOJCFK0IhCqMRDmzV2Q=="],
+    "onepipeline-api-cli-linux-x64": ["onepipeline-api-cli-linux-x64@0.95.0", "", { "os": "linux", "cpu": "x64" }, "sha512-SXXz5iBAXVDUmwYwskMBdTkWFU9mGqlO8Z8DUneWyYWDPwzMTE3Fp2sP0izdDK1CCmK6OtBZ/wNhuvbIKNZYrQ=="],
 
-    "onepipeline-api-cli-win32-x64": ["onepipeline-api-cli-win32-x64@0.94.0", "", { "os": "win32", "cpu": "x64" }, "sha512-EZNw5dblCP3cvg5XG+lIwSzbwTeJsIKkR+xmshhA1w0/LGXp5f5Ru1/rlsk/8d1zoHuPrLmJVdxzttZYcL/X5Q=="],
+    "onepipeline-api-cli-win32-x64": ["onepipeline-api-cli-win32-x64@0.95.0", "", { "os": "win32", "cpu": "x64" }, "sha512-//v46TYmVQKt6CnLJryAAc34EZXsP3VW3CxFJljzNQcaZz+RHVFajhV1Pvlxjl9jHAFWlI0AgAhG/i0Ry4tH1A=="],
 
-    "onepipeline-cli": ["onepipeline-cli@0.123.1", "", { "optionalDependencies": { "onepipeline-cli-darwin-arm64": "0.123.1", "onepipeline-cli-linux-arm64": "0.123.1", "onepipeline-cli-linux-x64": "0.123.1", "onepipeline-cli-win32-x64": "0.123.1" }, "bin": { "onepipeline": "bin/onepipeline.js" } }, "sha512-sHec21a0jeoOJpsPdAB3s61T8x3IvH6gDkPBeYVvTC3K02ox43e3MScquh9mFiTs2R7ZK5OU5nsoQhCcu9yIbA=="],
+    "onepipeline-cli": ["onepipeline-cli@0.124.0", "", { "optionalDependencies": { "onepipeline-cli-darwin-arm64": "0.124.0", "onepipeline-cli-linux-arm64": "0.124.0", "onepipeline-cli-linux-x64": "0.124.0", "onepipeline-cli-win32-x64": "0.124.0" }, "bin": { "onepipeline": "bin/onepipeline.js" } }, "sha512-ilUUDNeD4cEjY7JthxKeIGFGXaqjWwEQ/JOOnTZTFJ/vlYJpROGfEWThHLChLR3ONi33/oB6BweHT/datFPrfg=="],
 
-    "onepipeline-cli-darwin-arm64": ["onepipeline-cli-darwin-arm64@0.123.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-m5/L4L/ouO/RbdLbVeJOHMSdUdn9pHo/Q+tRKPVLEHN2cQxkcVbnddk/LkQVDXCmlgjUwliMBWUm615tKzV9uw=="],
+    "onepipeline-cli-darwin-arm64": ["onepipeline-cli-darwin-arm64@0.124.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-7eRSbRzuJdoTdh/5gEi3bj76LoSv1O5as2DqgT0stxpKUOwbZ8FxggmUg3zzcbOfO4NXHFyLyScSUA1pIf29rQ=="],
 
-    "onepipeline-cli-linux-arm64": ["onepipeline-cli-linux-arm64@0.123.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-+Fd7lwKod/xd47WHzRRZZqqDg4by22eAhHEQEZsmXvML7tYzrJ1H17uCg88HJmVn1aoxkD4Qbxcz83pkA5E1jQ=="],
+    "onepipeline-cli-linux-arm64": ["onepipeline-cli-linux-arm64@0.124.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-RFoPZeif0b8Hmode1vAu786NJ1vfCMHTxbFKWupVkVPJ+1LvlID/4yuiDD31YIc+iaNjQAq2ZVhWG3beNB4N1g=="],
 
-    "onepipeline-cli-linux-x64": ["onepipeline-cli-linux-x64@0.123.1", "", { "os": "linux", "cpu": "x64" }, "sha512-3imgPxOGrcBqIGwEM1gsIImwHvQbl6tMc7GZ6uobWnh7yfiEhF0+BGy586hLBtajUsq3y5uaNuIdWFGvT9SyrA=="],
+    "onepipeline-cli-linux-x64": ["onepipeline-cli-linux-x64@0.124.0", "", { "os": "linux", "cpu": "x64" }, "sha512-v1lnc8R6E3v4wxQOv+mubfxT9wPhmL8UQ5G6kcviKYBq5q/R0mUGQzl35fbUSzfnjSgmLE82n0pu6NIShuXmow=="],
 
-    "onepipeline-cli-win32-x64": ["onepipeline-cli-win32-x64@0.123.1", "", { "os": "win32", "cpu": "x64" }, "sha512-KDYEqYMjggtdnjn+CrLbE20Des3nhSR68KzAHm1t/BMu9BlxcjijxSRy7tz+6OoT4/u0NhTzEDCzacarcGnPmw=="],
+    "onepipeline-cli-win32-x64": ["onepipeline-cli-win32-x64@0.124.0", "", { "os": "win32", "cpu": "x64" }, "sha512-Knp5D56qkpZc5jYHCvlHdrjf6wIFSU85boR9lvjX1CGroNSMVOJScR42auvMpOM8PDKSZvLqEqFYKYqMqsUitw=="],
 
-    "onepipeline-ui": ["onepipeline-ui@0.94.0", "", {}, "sha512-OYEZ57w/ce8VIsLAFJduruQJ7sDbZrUQTInpsBA/xu1ifZDPeReMw/mrLx4VTG/jlJPV5qE1pjCfDCiJLZFbnA=="],
+    "onepipeline-ui": ["onepipeline-ui@0.95.0", "", {}, "sha512-yf8xP65URX1fRAnXZe9/PkkePBH2eNgy2+1lxmPcCAO1oW6xngh3F9zkrtGeViGf0ek0An4fnjdSQbpzWOVi3A=="],
 
     "onetime": ["onetime@5.1.2", "", { "dependencies": { "mimic-fn": "^2.1.0" } }, "sha512-kbpaSSGJTWdAY5KPVeMOKXSrPtr8C8C7wodJbcsd51jRnmD+GZu8Y0VoU6Dm5Z4vWr0Ig/1NKuWRKf7j5aaYSg=="],
 
