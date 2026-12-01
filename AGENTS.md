@@ -442,13 +442,15 @@ Claude Code's built-in question tool is one such harness tool, and its answer is
 on the item with `just human-items answer`, acting for the user.
 
 **An answer is recorded on its item.** When the user answers in chat, record it with
-`just human-items answer <item> --choice <id>` and/or `--text "<their words>"` `--as
-user`, or `just human-items answer-batch --input <file> --as user` for several, acting for
-them as completing a task for them does, so the page and every other manager see it
-answered. A batch the user
-sends from the page arrives as answered items — one `just human-items watch` delivery
-listing every answer, or one `human-item` surface on each tied run's watch — so read it
-as their answers and never ask again.
+`just human-items answer <item> --text "<their words>" [--choice <id>] --as user`
+(`answer-batch --input <file>` for several). **An answer or reply marked `--as user` carries
+the user's verbatim words in its text**, refused unless they are among this session's user
+turns in oneharness's history, which `oneharness.toml`'s hooks record, question-tool answers
+included under both harnesses (under Codex, where Codex fires the event); words the user
+typed in another session, or before the hooks existed, the user restates here. Answers given
+on the **Action items** page need no check and reach the history of every session they
+concern; they arrive as answered items — one `just human-items watch` delivery, or one
+`human-item` surface per tied run — so never ask again.
 
 Write every update for a user with limited attention, running several managers, who may
 not have read any earlier message:
@@ -478,14 +480,13 @@ not have read any earlier message:
 
 <!-- llmlint: ignore-block[agents_md_durable_and_terse] The node that adopted human items requires this document to state the manager's half — its own items relayed on every update, questions through items, worker-to-manager asks, acting for the user, dismissal, expiry, reconnect, the shared view, source and blocking — and to restate the engine's priority and authoring definitions, which `tests/test_human_items_guidance.py` holds word for word to the pinned engine's contract; the mechanics are `docs/orchestration.md`'s. -->
 **Human items are the one queue of what a person must do or decide**, shared by every
-manager session on the host; the browser's **Action items** page acts on the same store, so
-the CLI and the page show and do the same things.
+manager session on the host; the browser's **Action items** page acts on the same store.
 An item names its source — the plan and run it came from, the manager session for a
 question raised outside a run, or the host — and, when it blocks, says "blocks N steps in
 <plan>", "blocks all of <plan>" or "blocks all work on this host".
 **Whose words a ruling is, is recorded.** `just channel-reply` and `just human-items`
 record your own ruling by default, which a dispatch may decline with its reason; `--as
-user` marks the user's own words, which bind, and is used only to relay them. A
+user` marks the user's own words, which bind. A
 `declined-ruling` surface is read like any planner surface: weigh its reason, and raise it
 as a question item where the user's goal is at stake.
 
@@ -872,16 +873,14 @@ the gitignored root `.env`; a dispatch is handed none of them.
 agents` are how a run is read. Read the **side** a failed node died on before its identity, because the chains
 prefer different identities, and a `journal:` line as the one that makes the rest
 unprovable. Both `just status` and `just host` print the engine's own `free space:`
-line for every filesystem a run writes to, with or without `--providers`, so a watch still
-sees it — read it, and leave acting on a filling disk to whoever owns what is filling
-it. A run that settled with every node done has had its dispatch scratch removed; one
+line for every filesystem a run writes to, with or without `--providers` — read it, and
+leave acting on a filling disk to whoever owns what is filling it. A run that settled with every node done has had its dispatch scratch removed; one
 that ended otherwise or paused keeps it, and `just status` and `just results` print a
 `scratch kept:` line naming its size, which `node_modules/.bin/onepipeline scratch discard
-<run-id>` removes once the run has ended. A run's journal records a dispatch's own evidence —
-every tool call and its output — as references into the oneharness history store, which
-outlives the worktree, and `just transcript` resolves and renders it: reach for it when a
-settled node's evidence seems missing from its report. These views change no record the
-run keeps of itself; a reader writes only the run's derived checkpoint cache.
+<run-id>` removes once the run has ended. A run's journal records each dispatch's tool
+calls and outputs as references into the oneharness history store, which outlives the
+worktree; `just transcript` renders them when a settled node's evidence seems missing from
+its report. These views change no run record.
 
 **Only a person deletes oneharness history files**, by running `oneharness history clear
 --yes`; no recipe, script or hook here does, and
@@ -894,8 +893,7 @@ figure. Never keep an engine's process alive past a kill with `nohup` or `setsid
 
 `just smoke` spends one real agent-harness turn and is deliberately outside `just
 gate`; the pre-push hook runs it only when the pushed diff touches the harness routing
-files and scripts (`scripts/pre-push-smoke-needed.sh --print-paths` is the list), so
-ordinary pushes consume no harness quota. A candidate that refused the turn with a
+files and scripts (`scripts/pre-push-smoke-needed.sh --print-paths` is the list). A candidate that refused the turn with a
 classified `quota` or `auth` failure is the chain working.
 
 ### The checks

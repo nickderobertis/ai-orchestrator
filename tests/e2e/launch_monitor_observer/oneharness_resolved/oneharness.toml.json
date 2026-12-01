@@ -442,6 +442,9 @@
   "reasoning": {
     "value": null
   },
+  "replace_system": {
+    "value": null
+  },
   "require_available": {
     "value": false
   },
@@ -454,7 +457,7 @@
   "schema_max_retries": {
     "value": null
   },
-  "schema_version": "0.15",
+  "schema_version": "0.16",
   "server_overloaded_max_retries": {
     "value": 2
   },
@@ -470,7 +473,52 @@
     },
     "harness": {},
     "hooks": {
-      "value": null
+      "value": [
+        {
+          "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}",
+          "event": "user-prompt",
+          "harnesses": [
+            "claude-code",
+            "codex"
+          ],
+          "matcher": null,
+          "plugin_name": null,
+          "timeout": null
+        },
+        {
+          "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}",
+          "event": "user-answer",
+          "harnesses": [
+            "claude-code",
+            "codex"
+          ],
+          "matcher": null,
+          "plugin_name": null,
+          "timeout": null
+        },
+        {
+          "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}",
+          "event": "post-tool",
+          "harnesses": [
+            "claude-code",
+            "codex"
+          ],
+          "matcher": null,
+          "plugin_name": null,
+          "timeout": null
+        },
+        {
+          "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}",
+          "event": "turn-end",
+          "harnesses": [
+            "claude-code",
+            "codex"
+          ],
+          "matcher": null,
+          "plugin_name": null,
+          "timeout": null
+        }
+      ]
     }
   },
   "system": {

@@ -1,0 +1,43 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record codex",
+            "type": "command"
+          }
+        ],
+        "matcher": "request_user_input"
+      },
+      {
+        "hooks": [
+          {
+            "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record codex",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record codex",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record codex",
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

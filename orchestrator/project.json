@@ -252,9 +252,9 @@
             "support-plan-sources",
             "support-plan-store-cache",
             "support-plan-store-user-layer",
+            "support-pooled-server-state",
             "support-pytest-temp-root",
             "support-registered-checkouts",
-            "support-pooled-server-state",
             "support-short-state",
             "support-waits"
           ]

@@ -37,6 +37,7 @@ from typing import Any, NamedTuple, cast
 
 import pytest
 import short_state
+import user_turns
 from planner_channel import BUS_CONFIG, just, next_surface_record
 from project_fixtures import helper, project_from_plan
 from waits import timeout as e2e_timeout
@@ -152,6 +153,16 @@ def _noted(held: Held, text: str, *party: str) -> str:
     `party` is the recipe's own `--as` flag where the note is the user's words relayed;
     absent, the note is the manager's own ruling, which is the default.
     """
+    if party == ("--as", "user"):
+        # The user said it in the acting session first: the engine refuses user words its
+        # history never recorded.
+        # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this is the hook.
+        user_turns.say(
+            LAUNCHING_SESSION,
+            Path(held.environment[user_turns.HISTORY_DIR]),
+            text,
+            base=held.environment,
+        )
     envelope = {
         "version": 4,
         "commands": [{"op": "note", "id": WORK_NODE, "addressee": "worker", "text": text}],
@@ -347,3 +358,131 @@ def test_a_process_given_no_run_is_refused_before_anything_is_declined(
     assert refused.returncode == 2, refused.stderr + refused.stdout
     assert "ONEPIPELINE_RUN_ID is not set" in refused.stderr, refused.stderr
     assert _records(held) == before
+
+
+#: What the user typed in the acting session, and what only another session's user typed.
+SAID_HERE = "Ship the docs page first, then the reference table operators asked for."
+SAID_ELSEWHERE = "Only another session's user typed this sentence about the table."
+#: Words of the user's, each refused: reworded, and an excerpt of another session's turn.
+NOT_VERBATIM = "Ship the docs page first and the reference table after it."
+ANOTHER_SESSIONS = "another session's user typed this sentence"
+#: A verbatim excerpt of what the user typed here, which binds.
+VERBATIM = "the docs page first, then the reference table"
+
+
+def _spoken(held: Held) -> None:
+    """The user's words in the acting session, and other words in another session alone."""
+    history = Path(held.environment[user_turns.HISTORY_DIR])
+    # llmlint: ignore-block[tests_mirror_real_usage] A paid model alone types; this is the hook.
+    user_turns.say(LAUNCHING_SESSION, history, SAID_HERE, base=held.environment)
+    user_turns.say("e2e-decline-ruling-elsewhere", history, SAID_ELSEWHERE, base=held.environment)
+    # llmlint: ignore-end[tests_mirror_real_usage]
+
+
+def _relayed(held: Held, text: str) -> subprocess.CompletedProcess[str]:
+    """`just channel-reply --as user` with one note carrying ``text``."""
+    envelope = {
+        "version": 4,
+        "commands": [{"op": "note", "id": WORK_NODE, "addressee": "worker", "text": text}],
+    }
+    return subprocess.run(
+        ["just", "channel-reply", held.run, "--as", "user"],
+        cwd=REPO_ROOT,
+        env=held.environment,
+        input=json.dumps(envelope),
+        text=True,
+        capture_output=True,
+        timeout=e2e_timeout(120),
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("text", [NOT_VERBATIM, ANOTHER_SESSIONS], ids=["reworded", "elsewhere"])
+def test_a_reply_as_user_whose_words_the_session_never_said_is_refused(
+    held: Held, text: str
+) -> None:
+    _spoken(held)
+    before = _records(held)
+
+    refused = _relayed(held, text)
+
+    assert refused.returncode == 2, refused.stdout + refused.stderr
+    assert text in refused.stderr, refused.stderr
+    assert _records(held) == before, "a refused user reply still appended to the channel"
+
+
+def test_a_reply_as_user_quoting_the_session_verbatim_is_applied(held: Held) -> None:
+    _spoken(held)
+
+    applied = _relayed(held, VERBATIM)
+
+    assert applied.returncode == 0, applied.stdout + applied.stderr
+    receipt = cast(dict[str, Any], json.loads(applied.stdout))
+    assert receipt.get("state") == "applied", receipt
+
+
+def _items_environment(held: Held, tmp_path: Path) -> dict[str, str]:
+    """``held``'s environment with human items on, filed in a local source of the test's."""
+    humans = tmp_path / "humans"
+    humans.mkdir(exist_ok=True)
+    host = tmp_path / "onepipeline-host.yaml"
+    host.write_text("human_items:\n  enabled: true\n  task_source: humans\n", encoding="utf-8")
+    return {
+        **held.environment,
+        "ONEPIPELINE_CONFIG": str(host),
+        "ONETASKGRAPH_SOURCES__HUMANS__PLUGIN": "local-md",
+        "ONETASKGRAPH_SOURCES__HUMANS__CONFIG__ROOT": str(humans),
+        "ONETASKGRAPH_SOURCES__HUMANS__VISIBILITY": "private",
+    }
+
+
+def _question(environment: dict[str, str], tmp_path: Path) -> str:
+    """Raise one question owned by the acting session through `just human-items raise`."""
+    raised = tmp_path / "question.json"
+    raised.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "dedup_key": f"docs-or-table:{tmp_path.name}",
+                "kind": "question",
+                "title": "Docs page or reference table first?",
+                "body": "Which ships first.",
+                "priority": "medium",
+                "owner": {"session": LAUNCHING_SESSION, "run": None, "plan": None},
+                "block": {"scope": "nothing"},
+                "approval": None,
+                "expiry": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    done = just("human-items", "raise", "--input", str(raised), environment=environment)
+    assert done.returncode == 0, done.stdout + done.stderr
+    item = json.loads(done.stdout)["item"]
+    return str(item.get("id") or item["item"]["id"])
+
+
+def _answered(
+    environment: dict[str, str], item: str, text: str
+) -> subprocess.CompletedProcess[str]:
+    return just(
+        "human-items", "answer", item, "--text", text, "--as", "user", environment=environment
+    )
+
+
+def test_an_answer_as_user_is_held_to_the_acting_sessions_words(held: Held, tmp_path: Path) -> None:
+    """Refused reworded and from another session, with the item left open; accepted verbatim."""
+    _spoken(held)
+    environment = _items_environment(held, tmp_path)
+    item = _question(environment, tmp_path)
+
+    for text in (NOT_VERBATIM, ANOTHER_SESSIONS):
+        refused = _answered(environment, item, text)
+        assert refused.returncode == 2, refused.stdout + refused.stderr
+        assert text in refused.stderr, refused.stderr
+        shown = just("human-items", "show", item, environment=environment)
+        assert shown.returncode == 0, shown.stderr
+        assert "  Open  " in shown.stdout, shown.stdout
+
+    accepted = _answered(environment, item, VERBATIM)
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr

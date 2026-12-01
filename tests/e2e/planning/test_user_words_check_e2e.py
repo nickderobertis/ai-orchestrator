@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
+import user_turns
 import yaml
 from drafting import (
     BRIEF_GUIDANCE,
@@ -58,6 +59,8 @@ from drafting import (
     RESOLVE,
     STORE,
     brief_answers,
+    claim,
+    claim_record,
     plan_commands,
     plan_title,
 )
@@ -76,6 +79,8 @@ ENTRY_POINTS = ("check-plan", "planning-check", "finishing-check", "launch")
 EARLIER, LATER = "20261129000001", "20261129000002"
 #: The answers of a second brief for the same plan, differing from `BRIEF_WORDS`.
 OTHER_WORDS = [{"quote": "Give the service a readiness route instead."}]
+#: The manager session every brief of this journey was written in, which said its words.
+SESSION = "e2e-user-words-check"
 #: The legacy fixture plan, rendered under the templates before `user_words`.
 LEGACY = REPO_ROOT / "tests/fixtures/legacy-user-words-plan"
 #: A shipped example plan, whose description names a digest older than the legacy fixture's.
@@ -121,6 +126,7 @@ def _record_brief(
         f"{STORE} project create authoring --id {project} "
         f"--title {shlex.quote(plan_title(native) + ' planning')} "
         "--template templates/planning/planning.md.j2 --metadata onepipeline.schema_version=3 "
+        f"--metadata {shlex.quote('onepipeline.user_words=' + json.dumps(claim(SESSION, words)))} "
         f"--answers {shlex.quote(str(recorded))} --var plan=authoring:{native} "
         f"--var native={native} --var {shlex.quote('plan_title=' + plan_title(native))} "
         f"--var brief={shlex.quote(str(answers))} --var destination={BOARD} "
@@ -143,6 +149,8 @@ def _draft(
     block.write_text(
         json.dumps({"user_words": words, "manager_guidance": guidance}), encoding="utf-8"
     )
+    # The planning project's claim, which the draft copies onto the description unchanged.
+    claim_record(block).write_text(json.dumps(claim(SESSION, words)), encoding="utf-8")
     _sh(
         bench_,
         f"jq -e '{{user_words}}' {shlex.quote(str(block))} > "
@@ -460,7 +468,16 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
     if shutil.which("just") is None:
         pytest.skip("just is not installed")
     tmp = tmp_path_factory.mktemp("user-words-check")
-    bench_ = bench(tmp, oneharness_bin, "e2e-user-words-check", rendered_only_as_configured=True)
+    bench_ = bench(tmp, oneharness_bin, SESSION, rendered_only_as_configured=True)
+    # The manager's user said every brief's words in the manager's session.
+    # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this runs the real hook.
+    user_turns.say(
+        SESSION,
+        Path(bench_.environment[user_turns.HISTORY_DIR]),
+        *(entry["quote"] for entry in [*BRIEF_WORDS, *OTHER_WORDS]),
+        checkout=bench_.checkout,
+        base=bench_.environment,
+    )
     (tmp / RELAY).mkdir()
     bench_.environment.update(local_source(RELAY, tmp / RELAY))
 
@@ -524,7 +541,9 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         f"{RESOLVE} plan-description --json | {STORE} project render {legacy} "
         "--template-loader - "
         f"--var {shlex.quote('user_words=' + json.dumps(BRIEF_WORDS))} "
-        f"--var {shlex.quote('manager_guidance=' + BRIEF_GUIDANCE)} --no-interactive >/dev/null",
+        f"--var {shlex.quote('manager_guidance=' + BRIEF_GUIDANCE)} --no-interactive >/dev/null; "
+        f"{STORE} project metadata set {legacy} onepipeline.user_words "
+        f"{shlex.quote(json.dumps(claim(SESSION, BRIEF_WORDS)))} --no-interactive >/dev/null",
     )
     rows = [
         {

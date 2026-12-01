@@ -9,7 +9,8 @@
   ],
   "implicitDependencies": [
     "support-conftest",
-    "support-manager-invocations"
+    "support-manager-invocations",
+    "support-user-turns"
   ],
   "namedInputs": {
     "managerAllowlistWorkspace": [
@@ -20,6 +21,7 @@
       "{workspaceRoot}/config/oneharness.version",
       "{workspaceRoot}/.claude/settings.json",
       "{workspaceRoot}/.codex/rules/oneharness.rules",
+      "{workspaceRoot}/.codex/hooks.json",
       "{workspaceRoot}/oneharness*.toml",
       "{workspaceRoot}/scripts/allowlist-probe.py",
       "{workspaceRoot}/scripts/allowlist-probe.sh",
@@ -33,7 +35,8 @@
       "{workspaceRoot}/scripts/require-provisioned.sh",
       "{workspaceRoot}/tests/manager_allowlist/project.json",
       "{workspaceRoot}/tests/manager_allowlist/test_manager_allowlist_recipes_e2e.py",
-      "{workspaceRoot}/tests/manager_allowlist/test_manager_allowlist_sync.py"
+      "{workspaceRoot}/tests/manager_allowlist/test_manager_allowlist_sync.py",
+      "{workspaceRoot}/tests/manager_allowlist/test_recording_hooks.py"
     ]
   },
   "targets": {

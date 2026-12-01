@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import plan_words
+import user_turns
 import yaml
 from planning_bench import Bench, mark
 
@@ -54,6 +55,12 @@ def _task_words(words: Path) -> Path:
     return words.with_name(f"{words.stem}.task.json")
 
 
+def claim_record(words: Path) -> Path:
+    """Where the doubled planner saves the planning project's `onepipeline.user_words` claim
+    it copies onto the description, beside ``words``; absent for a plan drafted without one."""
+    return words.with_name(f"{words.stem}.claim.json")
+
+
 def draft_words_commands(native: str, words: Path) -> list[str]:
     """The doubled planner reading the user's words from its own draft task, as that task
     says: its one JSON block saved at ``words``, its `user_words` at the task answers file."""
@@ -63,17 +70,37 @@ def draft_words_commands(native: str, words: Path) -> list[str]:
         "| jq -r '.items[0].item.content' | sed -n '/^```json$/,/^```$/p' | sed '1d;$d' "
         f"> {shlex.quote(str(words))}",
         f"jq -e '{{user_words}}' {shlex.quote(str(words))} > {task}",
+        # The planning project's claim of whose words they are, which the task says to copy.
+        f'{STORE} project show "authoring:$({STORE} task show {draft_member(native)} --json '
+        "--no-interactive | jq -r '.items[0].item.project')\" --json --no-interactive "
+        """| jq -ce '.items[0].item.metadata["onepipeline.user_words"]' """
+        f"> {shlex.quote(str(claim_record(words)))}",
     ]
 
 
-def fixed_words_commands(words: Path) -> list[str]:
-    """For a plan drafted outside a planning run: `plan_words`' answers saved at ``words``."""
+def fixed_words_commands(words: Path, session: str | None = None) -> list[str]:
+    """For a plan drafted outside a planning run: `plan_words`' answers saved at ``words``,
+    with a claim that ``session`` said them, where one is named."""
     block = {"user_words": plan_words.USER_WORDS, "manager_guidance": plan_words.MANAGER_GUIDANCE}
     task = shlex.quote(str(_task_words(words)))
+    claimed = (
+        []
+        if session is None
+        else [
+            f"printf %s {shlex.quote(json.dumps(claim(session, plan_words.USER_WORDS)))} "
+            f"> {shlex.quote(str(claim_record(words)))}"
+        ]
+    )
     return [
         f"printf %s {shlex.quote(json.dumps(block))} > {shlex.quote(str(words))}",
         f"jq -e '{{user_words}}' {shlex.quote(str(words))} > {task}",
+        *claimed,
     ]
+
+
+def claim(session: str, user_words: list[dict[str, str]]) -> plan_words.UserWordsClaim:
+    """The `onepipeline.user_words` claim that ``session`` said each quote of ``user_words``."""
+    return plan_words.claim_of(session, user_words)
 
 
 def spikes_answer(native: str, *spikes: str) -> str:
@@ -153,14 +180,18 @@ def plan_commands(
         if recorded is not None
         else []
     )
+    claimed = shlex.quote(str(claim_record(words)))
     return [
+        # The claim rides on the description where the draft saved one.
+        f"claim=(); if [ -s {claimed} ]; then "
+        f'claim=(--metadata "onepipeline.user_words=$(cat {claimed})"); fi; '
         f"{RESOLVE} plan-description --json | {STORE} project create authoring --id {native} "
         f"--title {shlex.quote(plan_title(native))} --template-loader - "
         f"--answers {shlex.quote(str(words))} "
         f"--var 'overview=Add a health route and document it.' "
         f"--metadata onepipeline.schema_version=3 "
         f"--metadata {shlex.quote('onepipeline.goal=' + goal)} "
-        f"--no-interactive",
+        '"${claim[@]}" --no-interactive',
         _task(
             plan, "route", "feat: add the health route", "API", words, spikes=built_on.get("route")
         ),
@@ -496,11 +527,25 @@ def brief(
     manager_guidance: str | None = None,
 ) -> str:
     """A manager's brief answers file naming the plan project, written into the bench, as
-    `just plan` takes it; answers its path."""
+    `just plan` takes it; answers its path. Each quote it carries is first typed by the user
+    of the bench's session, through the committed recording hook, as a manager's brief
+    quotes what its user said."""
+    answers = brief_answers(native, user_words, manager_guidance)
+    quotes = [
+        entry["quote"] for entry in (plan_words.USER_WORDS if user_words is None else user_words)
+    ]
+    # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this runs the real hook.
+    user_turns.say(
+        bench.environment["CLAUDE_CODE_SESSION_ID"],
+        Path(bench.environment[user_turns.HISTORY_DIR]),
+        *quotes,
+        checkout=bench.checkout,
+        base=bench.environment,
+    )
     path = bench.tmp / f"{native}.brief.yaml"
     path.write_text(
         yaml.safe_dump(
-            brief_answers(native, user_words, manager_guidance),
+            answers,
             sort_keys=False,
             allow_unicode=True,
         ),

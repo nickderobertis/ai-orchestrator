@@ -126,7 +126,12 @@ def _stop(registry: Registry, state: Path) -> str | None:
     """The `Stop` command the settings file declares, run as Claude Code runs it, for the
     manager's session: the reason it blocked with, or `None` when it let the turn end."""
     settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    [command] = [hook["command"] for entry in settings["hooks"]["Stop"] for hook in entry["hooks"]]
+    [command] = [
+        hook["command"]
+        for entry in settings["hooks"]["Stop"]
+        for hook in entry["hooks"]
+        if "stop-guard" in hook["command"]
+    ]
     payload = {"session_id": MANAGER, "hook_event_name": "Stop", "stop_hook_active": False}
     environment = _environment(registry, state)
     del environment["ONEPIPELINE_LAUNCHER_SESSION"]

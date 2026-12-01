@@ -25,7 +25,11 @@ variables:
       every entry of the brief's `user_words`, in its order, one `{quote, context}` each —
       `quote` the user's own text, and `context`, where the brief gives one, the manager's
       paraphrase of what the quote replies to. Required, with no default, and the same list
-      as every task's. Rendered as `## The user's words`, right after the overview.
+      as every task's. Rendered as `## The user's words`, right after the overview. The
+      project also carries the planning project's `onepipeline.user_words` metadata, copied
+      unchanged — the session the brief was written in and these quotes, in order — which
+      `scripts/plan-user-words-check.sh` holds to this answer and the engine to that
+      session's history.
     type: list
     items: object
     required: true

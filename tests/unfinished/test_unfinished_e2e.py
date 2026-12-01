@@ -359,7 +359,8 @@ def _registered() -> Registered:
         Registered(str(hook["command"]), int(hook["timeout"]))
         for matcher in settings["hooks"]["Stop"]
         for hook in matcher["hooks"]
-        if hook["type"] == "command"
+        # The stop guard, beside the `turn-end` recording hook the same event runs.
+        if hook["type"] == "command" and "stop-guard" in hook["command"]
     ]
     assert len(commands) == 1, f"{SETTINGS} registers {len(commands)} Stop commands: {commands}"
     return commands[0]

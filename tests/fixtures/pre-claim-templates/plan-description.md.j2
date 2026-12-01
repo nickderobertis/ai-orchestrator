@@ -1,0 +1,265 @@
+---
+onetaskgraph_template: 1
+description: >-
+  A plan's own description: its overview, then any stored plan-level budget analysis in
+  full. The planner writes it as the plan project's body, and records full analysis as the
+  project's `orchestrator.plan-budgets` metadata, which the plan review and the
+  design-document writer read.
+variables:
+  # llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] These descriptions restate in words the shapes each list's own `schema` states once, which the plan store holds every rendering to; `tests/e2e/planning/` renders an answer breaking one and reads the refusal.
+  overview:
+    description: >-
+      The plan's own prose: what it sets out to do, as a project body says it. It carries
+      two labelled parts, the one home of the plan's record of what was requested and what
+      was decided. `**Requested**`: what the brief asked for, attributed as the brief
+      records it (the user, or the manager on the user's behalf), its constraints
+      included. `**Decided**`: what the planner decided and on whose ruling, including the
+      decompositions, owners and contracts it chose, the manager's answers to its
+      questions, and its escalated exceptions. A task's Why and the design document's Why
+      state impact and leave this record here.
+    type: text
+    required: true
+  user_words:
+    description: >-
+      The user's exact words from the plan's brief, a verbatim copy and never a paraphrase:
+      every entry of the brief's `user_words`, in its order, one `{quote, context}` each —
+      `quote` the user's own text, and `context`, where the brief gives one, the manager's
+      paraphrase of what the quote replies to. Required, with no default, and the same list
+      as every task's. Rendered as `## The user's words`, right after the overview.
+    type: list
+    items: object
+    required: true
+    schema:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [quote]
+        properties:
+          quote: {type: string, pattern: '\S'}
+          context: {type: string}
+  manager_guidance:
+    description: >-
+      The brief's `manager_guidance`, a verbatim copy and never a paraphrase: everything the
+      manager added to the user's words. Required, and empty only where the brief's is.
+      Rendered as `## Manager guidance`, after the user's words.
+    type: text
+    required: true
+  sizing:
+    description: >-
+      The short "What we're sizing for" paragraph a person reads first: the realistic
+      usage the plan's budgets hold at, in a sentence or two, at most 600 characters.
+    type: text
+    required: false
+  workload:
+    description: >-
+      The full realistic workload the plan's budgets hold at, with numbers: data volume and
+      shape, concurrency, items per run.
+    type: text
+    required: false
+  ten_x_summary:
+    description: >-
+      What the product owner notices getting worse first at 10x realistic usage, on one
+      line of at most 240 characters.
+    type: text
+    required: false
+  ten_x:
+    description: >-
+      The full answer to "at 10x realistic usage, what does the product owner notice
+      getting worse first?", naming the `id` of the budget that covers it or saying why
+      none does. That budget is an outcome at the level the product owner tracks, such as
+      a whole run's quota headroom or a latency someone waits through, never one step's
+      share of it, which is telemetry its budget reports as its breakdown.
+    type: text
+    required: false
+  checklist:
+    description: >-
+      One object per feature concern with `in_scope` (boolean) and four string keys: `concern`
+      (the concern, such as latency), `budget` (the `id` of the budget, on one
+      of the plan's tasks, that covers it at the level the product owner tracks; its
+      per-step figures and second units are that budget's breakdown, not budgets),
+      `not_applicable` (a full "n/a because ...") and `summary` (that reason on one line of at most 160 characters). Exactly one of `budget`
+      and `not_applicable` is non-empty, the other `""`, and `summary` is non-empty exactly
+      when `not_applicable` is. Covered concerns have in_scope=true and reference an owned
+      budget. in_scope=false means outside these changes; true with n/a is deliberately
+      unbudgeted within these changes. Gate time and change cycle time belong only in
+      repo_wide_effects, governed by existing root budgets.
+    type: list
+    items: object
+    required: false
+    schema:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [concern, budget, not_applicable, summary]
+        properties:
+          concern: {type: string, minLength: 1}
+          budget: {type: string}
+          not_applicable: {type: string}
+          summary: {type: string, maxLength: 160}
+          in_scope: {type: boolean}
+  check_runtime_summary:
+    description: >-
+      Each budget whose check is expensive, named by its `name` rather than its `id`, and
+      why (for example, a test that exists only to feed it), or a statement that none is,
+      on one line of at most 240 characters. A check's cost is its `check_runtime_seconds`,
+      the seconds checking the budget adds to the repository's checks. Optional, so a record
+      saved before it existed still validates; a newly authored plan answers it whenever
+      any task budget is added or changed.
+    type: string
+    required: false
+  repo_wide_effects:
+    description: >-
+      Only actual expected effects on existing root budgets of changed repositories,
+      or `[]`. Exactly four string keys: `repository` (normalized origin), `budget`
+      (nonempty root-budget id), `effect` (nonempty, never `none`) and `summary`
+      (one line of at most 160 characters). Each repository/budget pair occurs once;
+      consolidate effects. Verify root-budget existence from the repository read.
+      Feature registration and unaffected repositories do not belong here. Legacy
+      records retain their historical rules.
+    type: list
+    items: object
+    required: false
+    schema:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [repository, budget, effect, summary]
+        properties:
+          repository: {type: string, minLength: 1}
+          budget: {type: string}
+          effect: {type: string}
+          summary: {type: string, maxLength: 160}
+  realistic_data:
+    description: >-
+      One object per kind of data the plan makes realistic, or `[]`, with five string keys:
+      `data` (what the data is), `choice` (`generator`, `fixture`, `hybrid` or
+      `real-sample`), `reason` (why, weighed on realism, generation cost, fixture cost and
+      upkeep), `artifact` (the repository artifact spikes, checks and later plans share) and
+      `summary` (the choice and why, on one line of at most 160 characters).
+    type: list
+    items: object
+    default: []
+    schema:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [data, choice, reason, artifact, summary]
+        properties:
+          data: {type: string, minLength: 1}
+          choice: {enum: [generator, fixture, hybrid, real-sample]}
+          reason: {type: string, minLength: 1}
+          artifact: {type: string}
+          summary: {type: string, maxLength: 160}
+  spike_findings:
+    description: >-
+      One object per spike finding that changed the plan, or `[]`, with four string keys:
+      `spike` (the spike's id), `finding` (what it found), `changed` (what in the plan it
+      changed) and `summary` (the finding and what it changed, on one line of at most 160
+      characters).
+    type: list
+    items: object
+    default: []
+    schema:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [spike, finding, changed, summary]
+        properties:
+          spike: {type: string, minLength: 1}
+          finding: {type: string, minLength: 1}
+          changed: {type: string, minLength: 1}
+          summary: {type: string, maxLength: 160}
+  schema_version:
+    description: >-
+      Integer literal 2 for newly authored answers. Omitted only for exact legacy records.
+    type: integer
+    required: false
+  # llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
+---
+{#-
+  THE READERS. A person opening the plan and the plan review. The project's
+  `orchestrator.plan-budgets` metadata holds these same answers; the design document restates only each answer's
+  summary under the rendering rule in `design-doc` budgets_guidance.
+
+  BUDGET NEED. First decide whether the work adds or changes a task budget. Only then
+  perform the full budget analysis and record every answer as `orchestrator.plan-budgets`.
+  With no add/change budget and no existing analysis, supply overview alone and omit that
+  metadata. Retain and validate existing full analysis records; never discard them.
+
+  THIS TEMPLATE. Guidance is always a Jinja comment, never an HTML comment, so a rendered
+  description carries none of it. `docs/budgets.md` states the principles the answers are
+  held to.
+-#}
+{{ overview }}
+
+{% include "plan-user-words.md.j2" %}
+
+## Manager guidance
+
+This is the manager's guidance, verbatim. It is a suggestion only: it yields wherever a
+better way reaches the user's words, except for any part the user's words confirm, which
+binds.
+
+{% if manager_guidance %}
+{{ manager_guidance }}
+{% else %}
+The manager added no guidance.
+{% endif %}
+
+{% if sizing %}
+## Budgets
+
+**What we're sizing for.** {{ sizing }}
+
+### Workload
+
+{{ workload }}
+
+### At 10x realistic usage
+
+**{{ ten_x_summary }}**
+
+{{ ten_x }}
+
+### Checklist
+
+{% for entry in checklist %}
+{% if entry.budget %}
+- **{{ entry.concern }}:** covered by `{{ entry.budget }}`.
+{% else %}
+- **{{ entry.concern }}:** not budgeted. {{ entry.not_applicable }}
+{% endif %}
+{% endfor %}
+{% if check_runtime_summary %}
+
+**Check runtime.** {{ check_runtime_summary }}
+{% endif %}
+
+### Repo-wide effects
+
+{% for entry in repo_wide_effects %}
+- **`{{ entry.repository }}`**{% if entry.budget %} (`{{ entry.budget }}`){% endif %}: {{ entry.effect }}
+{% endfor %}
+
+### Realistic data
+
+{% for entry in realistic_data %}
+- **{{ entry.data }}**, {{ entry.choice }}: {{ entry.reason }} Artifact: {{ entry.artifact }}
+{% else %}
+This plan makes no data realistic.
+{% endfor %}
+
+### Spike findings
+
+{% for entry in spike_findings %}
+- **{{ entry.spike }}:** {{ entry.finding }} Changed: {{ entry.changed }}
+{% else %}
+No spike finding changed this plan.
+{% endfor %}
+{% endif %}

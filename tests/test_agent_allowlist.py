@@ -455,6 +455,9 @@ def test_the_stop_hook_asks_which_runs_nothing_is_watching() -> None:
         for matcher in registered
         for command in matcher["hooks"]
         if command["type"] == "command"
+        # The `turn-end` entry `oneharness.toml` registers records the turn into
+        # oneharness's history and guards nothing; `test_recording_hooks.py` holds it.
+        and " history record " not in command["command"]
     ]
     assert [command["command"] for command in commands] == [STOP_HOOK], (
         f"the Stop hook is not the engine's stop guard wired as its page gives: {commands}"

@@ -418,7 +418,8 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     native = f"plan-rv-{os.getpid()}"
     plan = f"authoring:{native}"
     words = words_record(bench_, native)
-    for line in [*fixed_words_commands(words), plan_commands(native, words)[0]]:
+    claimed = fixed_words_commands(words, bench_.environment["CLAUDE_CODE_SESSION_ID"])
+    for line in [*claimed, plan_commands(native, words)[0]]:
         _sh(bench_, line)
     for line in _four_tasks(plan):
         _sh(bench_, line)

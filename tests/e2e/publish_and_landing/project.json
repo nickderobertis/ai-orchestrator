@@ -39,6 +39,7 @@
     "support-sibling-facts",
     "support-test-linked-libraries",
     "support-unpublished-registry",
+    "support-user-turns",
     "support-waits"
   ],
   "namedInputs": {
@@ -112,6 +113,7 @@
           "projects": [
             "support-boundary-home",
             "support-conftest",
+            "support-engine-writeback-keys",
             "support-example-records",
             "support-fake-backend",
             "support-fake-codex",
@@ -133,18 +135,18 @@
             "support-plan-store-cache",
             "support-plan-store-user-layer",
             "support-plan-words",
+            "support-pooled-server-state",
             "support-project-fixtures",
             "support-published-tools",
             "support-pytest-temp-root",
             "support-registered-checkouts",
-            "support-engine-writeback-keys",
             "support-run-snapshot",
             "support-scratch-identity",
-            "support-pooled-server-state",
             "support-short-state",
             "support-sibling-facts",
             "support-test-linked-libraries",
             "support-unpublished-registry",
+            "support-user-turns",
             "support-waits"
           ]
         }
@@ -162,6 +164,7 @@
           "projects": [
             "support-boundary-home",
             "support-conftest",
+            "support-engine-writeback-keys",
             "support-example-records",
             "support-fake-backend",
             "support-fake-codex",
@@ -183,18 +186,18 @@
             "support-plan-store-cache",
             "support-plan-store-user-layer",
             "support-plan-words",
+            "support-pooled-server-state",
             "support-project-fixtures",
             "support-published-tools",
             "support-pytest-temp-root",
             "support-registered-checkouts",
-            "support-engine-writeback-keys",
             "support-run-snapshot",
             "support-scratch-identity",
-            "support-pooled-server-state",
             "support-short-state",
             "support-sibling-facts",
             "support-test-linked-libraries",
             "support-unpublished-registry",
+            "support-user-turns",
             "support-waits"
           ]
         }

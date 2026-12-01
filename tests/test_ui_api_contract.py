@@ -325,3 +325,43 @@ def test_the_action_items_view_is_said_to_serve_the_live_store_as_the_release_sa
             f"{UI_API.crate} {UI_API.ref}'s contract no longer says {stated!r}; re-read when "
             "its action items view answers and correct docs/dag-ui.md in the same change"
         )
+
+
+#: What the page says the sidebar and its launching sessions offer, against the words the
+#: release's contract states each in: the sidebar row's `session` and `parent`, and the
+#: reserved conversation id a session's conversation is read through.
+LAUNCHING_SESSIONS = {
+    "A sidebar row carries the run's `session`": "then **`session`** and **`parent`**",
+    "and its `parent`, the run its `parent=<run id>` label names": (
+        "**`parent`** is the run id the run's effective `labels.parent` names"
+    ),
+    "under the reserved id `launching-session`": (
+        "`launching-session` as a reserved conversation id"
+    ),
+    "`404 launching_session_not_recorded`": "**`404 launching_session_not_recorded`**",
+}
+#: The route block's entry for the conversation route, which names the reserved id.
+LAUNCHING_SESSION_ROUTE = "GET /api/v2/runs/{run}/conversations/{id}  # id `launching-session`"
+
+
+def test_the_launching_sessions_the_page_names_are_the_ones_the_release_serves() -> None:
+    """Each sidebar field and the conversation the page names are the pinned release's.
+
+    The page tells an operator the sidebar puts each run's launching session over the
+    runs it launched, nests child runs by their `parent` label, and opens the session's
+    conversation; a release that drops any of it leaves the page describing a sidebar
+    entry or a conversation the view no longer has, so each phrase is held to the
+    contract's own statement of it, and the conversation to the route block.
+    """
+    page = _page()
+    contract = " ".join(_source(UI_API, CONTRACT).split())
+    for said, stated in LAUNCHING_SESSIONS.items():
+        assert said in page, f"docs/dag-ui.md no longer says {said!r}"
+        assert stated in contract, (
+            f"{UI_API.crate} {UI_API.ref}'s contract no longer says {stated!r}, and "
+            f"docs/dag-ui.md says {said!r}; correct the page in the same change"
+        )
+    assert LAUNCHING_SESSION_ROUTE in _routes(), (
+        f"{UI_API.crate} {UI_API.ref} declares no `launching-session` conversation on its "
+        "conversation route, and docs/dag-ui.md tells an operator a session opens there"
+    )

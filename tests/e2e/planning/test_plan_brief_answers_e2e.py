@@ -96,6 +96,8 @@ def bench(tmp_path: Path) -> Bench:
         plan_root_variable.plugin_name(): "local-md",
         # No user layer of this host's reaches the store: only the authoring root above.
         "XDG_CONFIG_HOME": str(config_home),
+        # The manager session `just plan` names as whose words the brief quotes.
+        "CLAUDE_CODE_SESSION_ID": "e2e-plan-brief-answers",
     }
     return Bench(checkout, trace, environment)
 
@@ -185,5 +187,33 @@ def test_plan_accepts_whole_answers_and_starts_planning(bench: Bench) -> None:
     (project,) = _projects(bench)
     assert isinstance(project, dict), project
     assert str(project["id"]).startswith(f"{PLAN}-planning-"), project
+    # The claim the engine checks before a planner is dispatched: this session said each quote.
+    item = project["item"]
+    assert isinstance(item, dict), project
+    metadata = item["metadata"]
+    assert isinstance(metadata, dict), project
+    assert metadata["onepipeline.user_words"] == {
+        "session": "e2e-plan-brief-answers",
+        "quotes": ["Keep my words apart from yours."],
+    }, metadata
     flows = [call for call in _calls(bench) if call[:2] == ["flow", "run"]]
     assert len(flows) == 1, _calls(bench)
+
+
+def test_plan_with_no_launcher_session_is_refused_naming_it_and_creates_nothing(
+    bench: Bench,
+) -> None:
+    """Nothing identifies whose words the brief quotes, so nothing is created or launched."""
+    unidentified = Bench(
+        bench.checkout,
+        bench.trace,
+        {key: value for key, value in bench.environment.items() if key != "CLAUDE_CODE_SESSION_ID"},
+    )
+
+    refused = _planned(unidentified, json.dumps(ANSWERS))
+
+    assert refused.returncode == 2, refused.stdout + refused.stderr
+    assert "no launcher session identifies this process" in refused.stderr, refused.stderr
+    assert "ONEPIPELINE_LAUNCHER_SESSION is unset" in refused.stderr, refused.stderr
+    assert _projects(bench) == []
+    assert _calls(bench) == [], refused.stderr

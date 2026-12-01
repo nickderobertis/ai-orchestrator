@@ -144,8 +144,10 @@ def test_the_codex_rendering_holds_allow_decisions_only() -> None:
         text=True,
         check=True,
     ).stdout.split()
-    assert tracked in ([], [str(CODEX_RULES)]), (
-        f"the tree carries {tracked} under .codex/; the rules file is the only one it may"
+    # Beside it, `.codex/hooks.json`: the recording hooks `oneharness.toml`'s `[[sync.hooks]]`
+    # render, which `test_recording_hooks.py` holds to that table.
+    assert set(tracked) <= {str(CODEX_RULES), ".codex/hooks.json"}, (
+        f"the tree carries {tracked} under .codex/; the rules and recording hooks are all it may"
     )
 
 
@@ -195,9 +197,10 @@ RUN_LEVEL_GRANT = "oneharness.judge.toml"
 def test_nothing_discovers_the_source_and_no_role_config_but_the_judge_carries_a_grant() -> None:
     """Loaded only by `--config`: a dispatched side never runs under the manager's policy.
 
-    No role config carries a sync policy — no `[sync]` table and no `denied_tools` — and
-    only the dispatch judge's carries a run-level `allowed_tools`, which oneharness applies
-    to one run alone and never syncs."""
+    No role config carries a sync policy — no `[sync]` table and no `denied_tools`; the
+    `[[sync.hooks]]` recording entries `oneharness.toml` holds render the user's own session
+    hooks and grant nothing — and only the dispatch judge's carries a run-level
+    `allowed_tools`, which oneharness applies to one run alone and never syncs."""
     environment = {
         name: value for name, value in os.environ.items() if not name.startswith("ONEHARNESS_")
     }
@@ -216,7 +219,8 @@ def test_nothing_discovers_the_source_and_no_role_config_but_the_judge_carries_a
     for role in sorted(REPO_ROOT.glob("oneharness*.toml")):
         text = role.read_text(encoding="utf-8")
         assert SOURCE.name not in text, f"{role.name} names the manager's allowlist"
-        assert not re.search(r"^\s*denied_tools\s*=|^\s*\[+\s*sync\b", text, re.MULTILINE), (
+        policy = r"^\s*denied_tools\s*=|^\s*\[\s*sync\s*\]|^\s*\[\[\s*sync\.(?!hooks\s*\]\])"
+        assert not re.search(policy, text, re.MULTILINE), (
             f"{role.name} carries a sync policy; the role configs carry no manager policy"
         )
         granted = re.search(r"^\s*allowed_tools\s*=", text, re.MULTILINE) is not None

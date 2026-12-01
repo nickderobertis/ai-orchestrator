@@ -120,7 +120,12 @@ def _hosted(root: Path) -> Registry:
 def _hook(registry: Registry) -> str:
     """The declared `Stop` command, run as Claude Code runs it; the reason it blocked with."""
     settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    [command] = [hook["command"] for entry in settings["hooks"]["Stop"] for hook in entry["hooks"]]
+    [command] = [
+        hook["command"]
+        for entry in settings["hooks"]["Stop"]
+        for hook in entry["hooks"]
+        if "stop-guard" in hook["command"]
+    ]
     payload = {"session_id": MANAGER, "hook_event_name": "Stop", "stop_hook_active": False}
     answered = subprocess.run(
         ["/bin/sh", "-c", command],

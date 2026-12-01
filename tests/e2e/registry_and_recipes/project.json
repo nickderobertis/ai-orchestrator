@@ -32,6 +32,7 @@
     "support-registered-checkouts",
     "support-short-state",
     "support-sibling-facts",
+    "support-user-turns",
     "support-waits"
   ],
   "namedInputs": {
@@ -112,6 +113,7 @@
             "support-boundary-home",
             "support-conftest",
             "support-delegation-checkout",
+            "support-engine-writeback-keys",
             "support-fake-backend",
             "support-fake-codex",
             "support-follow-up-variables",
@@ -126,16 +128,16 @@
             "support-plan-sources",
             "support-plan-store-cache",
             "support-plan-store-user-layer",
-            "support-probe-run-root",
             "support-plan-words",
+            "support-pooled-server-state",
+            "support-probe-run-root",
             "support-project-fixtures",
             "support-published-tools",
             "support-pytest-temp-root",
             "support-registered-checkouts",
-            "support-engine-writeback-keys",
-            "support-pooled-server-state",
             "support-short-state",
             "support-sibling-facts",
+            "support-user-turns",
             "support-waits"
           ]
         }
@@ -161,6 +163,7 @@
             "support-boundary-home",
             "support-conftest",
             "support-delegation-checkout",
+            "support-engine-writeback-keys",
             "support-fake-backend",
             "support-fake-codex",
             "support-follow-up-variables",
@@ -175,16 +178,16 @@
             "support-plan-sources",
             "support-plan-store-cache",
             "support-plan-store-user-layer",
-            "support-probe-run-root",
             "support-plan-words",
+            "support-pooled-server-state",
+            "support-probe-run-root",
             "support-project-fixtures",
             "support-published-tools",
             "support-pytest-temp-root",
             "support-registered-checkouts",
-            "support-engine-writeback-keys",
-            "support-pooled-server-state",
             "support-short-state",
             "support-sibling-facts",
+            "support-user-turns",
             "support-waits"
           ]
         }

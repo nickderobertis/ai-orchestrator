@@ -37,7 +37,9 @@ from typing import NamedTuple
 
 import follow_up_variables
 import plan_root_variable
+import plan_words
 import short_state
+import user_turns
 from fake_backend import PANEL_JUDGE_AT_PROVIDER_ENV, PROMPT_LOG_ENV, RUN_ON_MARKER_ENV
 from harness_indirections import established_indirections
 from judging_codex import JudgeInput
@@ -136,6 +138,7 @@ def bench(
     session: str,
     *,
     rendered_only_as_configured: bool = False,
+    manager_said_plan_words: bool = True,
     **extra: str,
 ) -> Bench:
     """A bench in ``tmp``: a checkout copy and an environment launching into it.
@@ -144,7 +147,9 @@ def bench(
     opt-out from the bench, so every plan check and launch on it reads the rendered-only
     answer this host configures — `scripts/onepipeline.sh`'s per-project one for a `plan
     check`, the launch config's for a `start` — as a journey creating or checking a spikes
-    project must.
+    project must. ``manager_said_plan_words`` has the bench's own manager, a Claude Code
+    session, say `plan_words`' words too; a journey whose manager is another harness's says
+    its own.
     """
     checkout = checkout_copy(tmp / "checkout")
     environment = dict(os.environ)
@@ -156,6 +161,22 @@ def bench(
     board.mkdir()
     environment["CLAUDE_CODE_SESSION_ID"] = session
     environment["ONEPIPELINE_RUNS_DIR"] = str(runs)
+    # The bench's own history store: where its manager's words are recorded (`brief`
+    # records each quote it writes through the committed hook) and what the engine checks
+    # a brief's and a plan's quotes against, in the manager's process and every dispatch.
+    environment[user_turns.HISTORY_DIR] = str(tmp / "history")
+    # And the words every hand-written plan of `plan_words` claims its user said, said too by
+    # the bench's own manager, whose brief a journey may write from them.
+    # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this runs the real hook.
+    plan_words.record(tmp / "history", base=environment)
+    if manager_said_plan_words:
+        # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this is the hook.
+        user_turns.say(
+            session,
+            tmp / "history",
+            *(entry["quote"] for entry in plan_words.USER_WORDS),
+            base=environment,
+        )
     environment["XDG_STATE_HOME"] = str(short_state.state_home(tmp))
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment["ONEAGENTGRAPH_ONEHARNESS_BIN"] = str(FAKE_BACKEND)
@@ -249,6 +270,20 @@ def store_json(bench: Bench, *arguments: str) -> dict[str, object]:
     found = json.loads(answered.stdout)
     assert isinstance(found, dict), found
     return found
+
+
+def shown_metadata(shown: dict[str, object]) -> dict[str, object]:
+    """The metadata of the one record a store `show` answered with, refused by name when the
+    answer is not that shape."""
+    items = shown.get("items")
+    assert isinstance(items, list) and items, shown
+    entry = items[0]
+    assert isinstance(entry, dict), shown
+    item = entry.get("item")
+    assert isinstance(item, dict), shown
+    metadata = item.get("metadata")
+    assert isinstance(metadata, dict), shown
+    return metadata
 
 
 def mark(bench: Bench, marker: str, *commands: str) -> None:

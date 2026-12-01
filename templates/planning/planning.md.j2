@@ -46,6 +46,12 @@ variables:
     description: The plan checklist's rules, as `llmlint rules -c config/plan-checklist.llmlint.yml --files <hypothetical plan paths> --format markdown` prints them.
     type: text
     required: true
+  planning:
+    description: >-
+      This planning project's own qualified id, which the draft names as where the brief's
+      `onepipeline.user_words` claim is recorded. Empty for a project created before it.
+    type: text
+    default: ""
   destination:
     description: The configured source the reviewed plan and its design document are copied into.
     type: text
@@ -71,6 +77,7 @@ members:
       user_words: "{{ user_words | tojson }}"
       manager_guidance: "{{ manager_guidance }}"
       checklist: "{{ checklist }}"
+      planning: "{{ planning }}"
       destination: "{{ destination }}"
     depends_on: ["{{ native }}-planning-refresh"]
     metadata:

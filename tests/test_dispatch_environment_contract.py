@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from conftest import COMPARISON_ENV_PREFIXES, DISPATCH_HISTORY_ENV_PREFIX
@@ -167,10 +168,22 @@ def test_every_history_setting_the_pinned_cli_honours_is_one_the_suite_drops(
 
 
 def test_this_process_carries_no_inherited_history_setting() -> None:
-    """The fixture's product: no history setting reaches a turn this suite spends."""
-    inherited = sorted(key for key in os.environ if key.startswith(DISPATCH_HISTORY_ENV_PREFIX))
+    """The fixture's product: no inherited history setting reaches a turn this suite spends.
 
-    assert inherited == [], f"the suite is running with inherited history settings: {inherited}"
+    The one history setting left is the suite's own store, which `tests/conftest.py` exports
+    after dropping the inherited ones, for the words `plan_words`' plans claim.
+    """
+    settings = {
+        key: value
+        for key, value in os.environ.items()
+        if key.startswith(DISPATCH_HISTORY_ENV_PREFIX)
+    }
+    own = settings.pop("ONEHARNESS_HISTORY_DIR", None)
+
+    assert settings == {}, f"the suite is running with inherited history settings: {settings}"
+    assert own is not None and Path(own).name.startswith("user-words-history"), (
+        f"the suite's history store is not its own: {own}"
+    )
 
 
 def test_the_fixture_drops_the_history_a_dispatch_really_exports() -> None:

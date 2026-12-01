@@ -95,6 +95,20 @@ that plan and the view's kind filter, built from the kinds the runs carry, tells
 apart. A run with no group sits under **Other runs**. Opening a project selects its
 newest run; there is no separate project page.
 
+**Each run's launching session sits at the top of the sidebar, over the runs it
+launched.** A sidebar row carries the run's `session`, the manager session that launched
+it where oneharness's history holds that session (recorded by the `[[sync.hooks]]` in
+`oneharness.toml`), and its `parent`, the run its `parent=<run id>` label names. Sessions
+come first, by newest activity, and the projects of runs with no recorded session after
+them; a child run nests under the run it was launched for, so a planning run's spikes run
+(`parent=<the planning run>`) and every follow-ups run (`parent=<the run it verifies>`)
+are drawn beneath it, while `just orchestrate` and `just plan` launches carry no parent.
+Choosing a session opens its conversation in the standard conversation view — what the
+person typed, each question-tool answer and action-item answer, and the tool calls
+between — read from the conversation route `GET /api/v2/runs/{run}/conversations/{id}`
+under the reserved id `launching-session`, which answers `404
+launching_session_not_recorded` for a run whose session recorded no history.
+
 **The post-launch verbs a person acts through are routes, and the view offers them.**
 A run has two tabs — **Graph** and **Overall** — under a header carrying
 its status and liveness, its **Run details**, and a per-run **Stop**, which is `stop`
@@ -296,9 +310,10 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.93.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.94.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
-effective group with its kind filter, question cards answered by choice or in a
+effective group with its kind filter, each launching session above the runs it launched
+with their child runs nested under them, question cards answered by choice or in a
 person's own words, the per-run **Stop** with the owner-naming refusal, and the
 **Host** page with the one host-wide shutdown. It reads every turn whole from the
 oneharness history file its record points at, through the engine's transcript
@@ -367,7 +382,7 @@ answer *with*, and that is a third pin: a run's turn transcripts are written by 
 the version in force is whatever that release's own build resolved — and the
 installed engine says which that is, without a network or a clone: the npm platform
 package `onepipeline-cli` installs ships a CycloneDX SBOM under its `sboms/`, declaring
-one version per linked crate; on the adopted release that is **oneagentgraph 0.13.2**.
+one version per linked crate; on the adopted release that is **oneagentgraph 0.13.3**.
 
 The session-conversation producer landed in oneagentgraph 0.3.3, so what put it in
 force here was moving **`config/onepipeline.version`**, and installing a new

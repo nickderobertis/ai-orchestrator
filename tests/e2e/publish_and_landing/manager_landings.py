@@ -774,7 +774,12 @@ def woken_until_ended(
 def stop_hook(estate: Estate, session: Session, identity: Identity) -> str | None:
     """Run the declared `Stop` entry for ``session``; the reason it blocks with, or None."""
     settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
-    [command] = [hook["command"] for entry in settings["hooks"]["Stop"] for hook in entry["hooks"]]
+    [command] = [
+        hook["command"]
+        for entry in settings["hooks"]["Stop"]
+        for hook in entry["hooks"]
+        if "stop-guard" in hook["command"]
+    ]
     payload = {"session_id": session, "hook_event_name": "Stop", "stop_hook_active": False}
     answered = subprocess.run(
         ["/bin/sh", "-c", command],

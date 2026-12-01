@@ -731,6 +731,10 @@ def test_every_side_resolves_its_intended_effective_deadline(
         intended = worker_routing[field]
         if field == "harness":
             intended = _unmasked(intended, [BOARD_TOKEN])
+        if field == "sync":
+            # `oneharness.toml`'s `[[sync.hooks]]` render the user's own session hooks into
+            # the checkout's synced files; no dispatch routes through them.
+            intended = {**intended, "hooks": {"value": None}}
         assert board_live_routing[field] == intended, (
             f"oneharness.board-live.toml's `{field}` resolves {board_live_routing[field]}, not "
             f"oneharness.toml's {intended}: it must be the worker's routing verbatim with only "

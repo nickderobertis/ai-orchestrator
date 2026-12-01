@@ -33,8 +33,10 @@ from typing import Any, Literal, NamedTuple, NewType, Required, TypedDict, cast
 import follow_up_variables
 import plan_root_variable
 import plan_store_client
+import plan_words
 import pytest
 import short_state
+import user_turns
 from example_records import SOURCE, ExampleCopy, isolated_examples, tracked_root
 from fake_backend import (
     AGENT_DELAY_ENV,
@@ -408,6 +410,13 @@ def _environment(
         environment.pop(name, None)
     # llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge]
     # llmlint: ignore-end[shell_test_tiers_stay_split]
+    # In their place, a history store of the journey's own, where the words every fixture
+    # plan's description claims (`plan_words`) were said: the engine checks that claim
+    # against the store a launch reads, and with none named it would read this host's own.
+    history = tmp_path / "history"
+    # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this runs the real hook.
+    plan_words.record(history, base=environment)
+    environment[user_turns.HISTORY_DIR] = str(history)
     # Every launch through the recipe names the run-end hooks, and the success hook creates
     # and launches the run's follow-up plan over its drafts. So the drafts root and the
     # authoring root are this journey's own, never the real stores of the tree the suite
@@ -2880,6 +2889,9 @@ def _observed_launch(tmp_path: Path, oneharness_bin: str) -> Generator[ObservedL
     operator_history = str(tmp_path / "operator-history")
     environment["ONEHARNESS_HISTORY_DIR"] = operator_history
     # llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge]
+    # Holding the words the fixture plan's description claims, which the launch verifies.
+    # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this runs the real hook.
+    plan_words.record(Path(operator_history), base=environment)
     graph = tmp_path / "observer.yaml"
     graph.write_text(
         "version: 4\n"

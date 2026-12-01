@@ -109,6 +109,8 @@ def bench(tmp_path: Path) -> Bench:
         plan_root_variable.plugin_name(): "local-md",
         # No user layer of this host's reaches the store: only the authoring root above.
         "XDG_CONFIG_HOME": str(config_home),
+        # The manager session `just plan` names as whose words the brief quotes.
+        "CLAUDE_CODE_SESSION_ID": "e2e-plan-names",
     }
     return Bench(checkout, trace, environment)
 

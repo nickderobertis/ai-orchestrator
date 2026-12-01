@@ -156,6 +156,7 @@ def _project(bench_: Bench, native: str, *, budgets: dict[str, object] | None = 
     metadata: dict[str, object] = {
         "meta__onepipeline.schema_version": 3,
         "meta__onepipeline.goal": {"text": "Give the service a health route operators can poll"},
+        "meta__onepipeline.user_words": plan_words.claim(),
     }
     if budgets is not None:
         answers |= budgets

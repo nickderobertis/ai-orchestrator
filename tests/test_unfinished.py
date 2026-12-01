@@ -424,7 +424,12 @@ def test_the_hook_the_recipe_and_this_module_name_one_directory_and_one_drafter(
         + '"'
     )
     settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    [hook] = [hook["command"] for entry in settings["hooks"]["Stop"] for hook in entry["hooks"]]
+    [hook] = [
+        hook["command"]
+        for entry in settings["hooks"]["Stop"]
+        for hook in entry["hooks"]
+        if "stop-guard" in hook["command"]
+    ]
     assert f"--unpublished-acknowledgements {directory}" in hook, hook
     assert '--unpublished-pr-author-graph "$CLAUDE_PROJECT_DIR/graphs/pr-author.yaml"' in hook
     justfile = (REPO_ROOT / "justfile").read_text(encoding="utf-8")

@@ -5,7 +5,9 @@
   "tags": [
     "type:test-support"
   ],
-  "implicitDependencies": [],
+  "implicitDependencies": [
+    "support-user-turns"
+  ],
   "namedInputs": {
     "testSupport": [
       "{workspaceRoot}/tests/plan_words.py",

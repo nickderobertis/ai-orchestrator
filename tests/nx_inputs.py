@@ -765,8 +765,9 @@ SESSION_OPEN_CONFLICT_ROOT = "tests/session_open_conflict"
 # tiers it describes; the manager-allowlist entry sits beside the others' rather than in a
 # domain of its own because the catalog is the domain.
 #: The project whose test target owns the journeys over `just sync-allowlist` and `just
-#: probe-allowlist`: the real recipes, the pinned `oneharness sync` and the probe's
-#: scratch project, with the paid tools doubled. A project of its own because each drives
+#: probe-allowlist`, and over the recording hooks `oneharness.toml` syncs: the real
+#: recipes, the pinned `oneharness sync` and the probe's scratch project, with the paid
+#: tools doubled. A project of its own because each drives
 #: real host tools, a cost `nx affected` can only keep off an unrelated edit where it is a
 #: separate project.
 MANAGER_ALLOWLIST_PROJECT = "manager-allowlist"

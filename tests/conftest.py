@@ -640,6 +640,25 @@ def _isolate_dispatch_history() -> Iterator[None]:
         yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _user_words_history(
+    _isolate_dispatch_history: None, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[None]:
+    """One empty history store for the suite, in place of this host's own.
+
+    The engine checks a plan description's `onepipeline.user_words` claim against the named
+    session's user turns in oneharness's history, and with no `ONEHARNESS_HISTORY_DIR` it
+    would read this host's own store. So the session exports a store of its own, which
+    starts empty: `plan_words.claim` has its words said into it the first time a plan
+    claims them, and a journey whose subject is the history names a store of its own.
+    Session scope and by mutating the environment, for the reason the plan-store roots
+    above give.
+    """
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setenv("ONEHARNESS_HISTORY_DIR", str(tmp_path_factory.mktemp("user-words-history")))
+        yield
+
+
 @pytest.fixture(scope="module", autouse=True)
 def _real_plan_store_roots(request: pytest.FixtureRequest) -> Iterator[None]:
     """Hand back the roots this checkout configures to a module whose subject they are.

@@ -16,6 +16,7 @@ recipe launches its follow-up run.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -29,6 +30,8 @@ from waits import timeout as e2e_timeout
 from orchestrator.root import REPO_ROOT
 
 PAID_PROVIDER_GUARD = helper("no-paid-provider")
+#: The length a run id named for a long plan title reaches, past the old 64-character label bound.
+LONG_RUN_ID = 99
 FAKE_BACKEND = helper("fake_backend.py")
 
 #: What an enclosing dispatch exports that would decide these invocations for them.
@@ -92,25 +95,53 @@ def test_a_batch_onefollowup_reports_empty_launches_no_follow_up_run(tmp_path: P
     assert list(store.plans.iterdir()) == []
 
 
+def _labels(environment: dict[str, str], run: str) -> dict[str, str]:
+    """The labels the installed engine reports for ``run``, read through `status --json`."""
+    shown = subprocess.run(  # noqa: S603 - this checkout's own engine wrapper
+        [str(REPO_ROOT / "scripts" / "onepipeline.sh"), "status", run, "--json"],
+        cwd=REPO_ROOT,
+        env=environment,
+        text=True,
+        capture_output=True,
+        timeout=e2e_timeout(120),
+        check=False,
+    )
+    assert shown.returncode == 0, shown.stdout + shown.stderr
+    labels = json.loads(shown.stdout).get("labels")
+    assert isinstance(labels, dict), shown.stdout[:4000]
+    return {str(key): str(value) for key, value in labels.items()}
+
+
 def test_a_batch_holding_a_budget_overrun_launches_its_follow_up_run(tmp_path: Path) -> None:
+    """Each follow-up run is labelled with the whole id of the run whose follow-ups it verifies.
+
+    The id is past 99 characters, as a run named for a long plan title is, and the second
+    call over the same run starts the `-2` attempt, labelled with the same parent.
+    """
     environment, store = _host(tmp_path)
     runs = tmp_path / "runs"
-    run = f"overran-{os.getpid()}"
+    run = f"overran-{os.getpid()}-" + "a-plan-title-long-enough-to-pass-the-old-label-bound-" * 2
+    assert len(run) >= LONG_RUN_ID, run
     recorded_run(runs, run, {"slow-change": Landed(OVER, 20)})
-    follow_up = f"{run}-follow-ups"
+    follow_ups = (f"{run}-follow-ups", f"{run}-follow-ups-2")
 
     try:
-        answered = _just(environment, "follow-ups", run)
+        for follow_up in follow_ups:
+            answered = _just(environment, "follow-ups", run)
 
-        assert answered.returncode == 0, answered.stdout + answered.stderr
-        assert answered.stdout == (
-            f"follow-up run: {follow_up}; watch it with: just watch {follow_up}\n"
-        ), answered.stdout + answered.stderr
-        assert (runs / follow_up / "launch.json").is_file(), answered.stderr
+            assert answered.returncode == 0, answered.stdout + answered.stderr
+            assert answered.stdout == (
+                f"follow-up run: {follow_up}; watch it with: just watch {follow_up}\n"
+            ), answered.stdout + answered.stderr
+            assert (runs / follow_up / "launch.json").is_file(), answered.stderr
+            labels = _labels(environment, follow_up)
+            assert labels.get("parent") == run, labels
+            assert labels.get("kind") == "follow-ups", labels
         assert list(store.plans.iterdir()) != []
     finally:
-        if (runs / follow_up).exists():
-            _just(environment, "stop", follow_up)
+        for follow_up in follow_ups:
+            if (runs / follow_up).exists():
+                _just(environment, "stop", follow_up)
 
 
 def test_a_snapshot_that_fails_creates_and_launches_nothing(tmp_path: Path) -> None:

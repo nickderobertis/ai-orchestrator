@@ -3861,6 +3861,7 @@ def _described_project(environment: Mapping[str, str], native: str) -> str:
             "--var",
             "overview=Add a health route.",
             *plan_words.description_arguments(),
+            *plan_words.claim_arguments(),
             "--metadata",
             "onepipeline.schema_version=3",
             "--metadata",

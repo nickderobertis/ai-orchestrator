@@ -399,6 +399,20 @@ dispatch on an approval nobody could give. The plan that removed it measured cla
 ignored only `permissions.allow`, with the warning "this workspace has not been
 trusted". The marking bought a dispatch nothing, and it is gone.
 
+### Your own sessions record themselves, and Codex needs its hooks feature
+
+The four `[[sync.hooks]]` entries in `oneharness.toml`, committed by `oneharness sync` into
+`.claude/settings.json` and `.codex/hooks.json`, record each prompt you type, each
+question-tool answer and each tool call of your own Claude Code or Codex session in this
+checkout into oneharness's history, which is what the engine checks a brief's, plan's,
+reply's or answer's quotes of your words against. Claude Code loads them with no setting.
+<!-- llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] Codex's feature flag is Codex's own contract, which no gate here can read on a host that may not install Codex; the task adopting the recording hooks requires this page to say how to enable it, and `codex features list` below is where a reader checks it against the installed Codex. -->
+**Codex loads `.codex/hooks.json` only while its `hooks` feature is enabled** in your Codex
+config: `codex features list` shows the `hooks` row's effective state, and `codex features
+enable hooks` writes `[features]` `hooks = true` into `~/.codex/config.toml` where it is
+off. A session that loaded no hooks records nothing, so every brief quoting it is refused.
+<!-- llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate] -->
+
 ## 6. Install allowlister (nothing automates this)
 
 Session setup wires the hook but never installs the tool; a host without it gets
@@ -761,6 +775,8 @@ just gate
 - [ ] canonical checkout **and** isolated safety clone; `just bootstrap` in the canonical one
 - [ ] all seven harness identities logged in
 - [ ] allowlister installed and its codex hook wired
+- [ ] Codex's `hooks` feature enabled (`codex features list`), so your Codex sessions record
+      themselves
 - [ ] host checkout list written, naming this repository's checkouts and every other
       checkout this host works in; host rules overlay for every repository that declares
       nothing

@@ -240,7 +240,11 @@ orchestrate *args:
 # planning run and the spikes run it starts are one flow. The project is titled `<plan
 # title> planning`, the words the navigation shows, and the flow named for it in the only
 # characters a flow name takes, every other one a `-`; the project id keeps the slug and
-# timestamp. A refused brief creates nothing.
+# timestamp. The project's `onepipeline.user_words` is `{session, quotes}`: the acting
+# launcher session `scripts/launcher-session.sh` resolves and each `user_words` quote in
+# order, which the engine's `start` verifies against that session's user turns in
+# oneharness's history before a planner is dispatched. A refused brief, or a process no
+# launcher session identifies, creates nothing.
 [group("planning")]
 [doc("Draft, spike, check, review, document and copy a plan from a brief's answers, in one flow.")]
 plan brief destination="plans":
@@ -259,6 +263,11 @@ plan brief destination="plans":
     }
     plan=$(jq -er '.answers.plan_project | select(test("^[^:\\s]+:\\S+$"))' <<<"$rendered") || { echo "plan: {{ brief }}'s plan_project answer is not a qualified project id; answer it as '<source>:<project>', such as 'authoring:<name>', then retry" >&2; exit 2; }
     title=$(jq -er '.answers.title | select(test("\\S"))' <<<"$rendered") || { echo "plan: {{ brief }}'s title answer is blank; answer it with the plan's title, whose first words name what the work changes, then retry" >&2; exit 2; }
+    # The session whose user turns the brief's quotes are claimed from: the one acting here.
+    . scripts/launcher-session.sh || { echo "plan: scripts/launcher-session.sh could not establish which session is acting (its diagnostic is above); restore that helper from this checkout's base, then retry" >&2; exit 2; }
+    [ -n "${ONEPIPELINE_LAUNCHER_SESSION:-}" ] || { echo "plan: no launcher session identifies this process (ONEPIPELINE_LAUNCHER_SESSION is unset, and no Claude Code or Codex session id resolves it), so nothing can say whose words {{ brief }}'s user_words quote; run just plan from the harness session the user typed them in, then retry" >&2; exit 2; }
+    claim=$(jq -c --arg session "$ONEPIPELINE_LAUNCHER_SESSION" '{session: $session, quotes: [.answers.user_words[].quote]}' <<<"$rendered") ||
+        { echo "plan: {{ brief }}'s user_words quotes could not be read into the planning project's onepipeline.user_words; answer user_words as a list of {quote, context}, then retry" >&2; exit 2; }
     jq '{brief_text: .body, user_words: .answers.user_words, manager_guidance: .answers.manager_guidance}' <<<"$rendered" >"$scratch/answers.json" ||
         { echo "plan: the planning project's answers could not be written to $scratch/answers.json; free space under ${TMPDIR:-/tmp} or point TMPDIR at a writable directory, then retry" >&2; exit 2; }
     native=${plan#*:}
@@ -267,9 +276,10 @@ plan brief destination="plans":
         { echo "plan: llmlint could not print the plan checklist's rules (its diagnostic is above); repair config/plan-checklist.llmlint.yml or run 'just setup-llmlint', then retry" >&2; exit 2; }
     .venv/bin/onetaskgraph project create "${plan%%:*}" --id "$id" --title "$title planning" \
         --template templates/planning/planning.md.j2 --metadata onepipeline.schema_version=3 \
+        --metadata "onepipeline.user_words=$claim" \
         --answers "$scratch/answers.json" \
         --var "plan=$plan" --var "native=$native" --var "plan_title=$title" --var brief={{ quote(brief) }} \
-        --var destination={{ quote(destination) }} \
+        --var destination={{ quote(destination) }} --var "planning=${plan%%:*}:$id" \
         --var "checklist=$checklist" \
         --no-interactive >&2
     rm -rf -- "$scratch" || echo "plan: could not remove its scratch directory $scratch; remove it by hand with rm -rf" >&2
@@ -358,8 +368,12 @@ spikes plan:
         [ "$(jq -r '.failure.kind // empty' <<<"$shown" 2>/dev/null)" = no-such-item ] ||
             { echo "spikes: the plan store could not show $plan-spikes: ${shown:-nothing on stdout} $(cat "$said"); repair what it names, then retry" >&2; exit 2; }
         echo "no spikes project: $plan-spikes does not exist, so nothing runs"; exit 0; }
+    # A command step's environment names the planning or finishing run it is a step of, so the
+    # spikes run is labelled as launched for that run, the label the browser nests it under.
+    parent=()
+    [ -z "${ONEPIPELINE_RUN_ID:-}" ] || parent=(--label "parent=$ONEPIPELINE_RUN_ID")
     run=$(scripts/onepipeline.sh start "$plan-spikes" --detach --launch-config config/onepipeline.workflows.yaml --dag-graph off \
-        --label kind=spikes --branch-template "${plan#*:}/{{{{ node.id }}" | tail -n 1 | jq -er '.run_id') ||
+        --label kind=spikes "${parent[@]}" --branch-template "${plan#*:}/{{{{ node.id }}" | tail -n 1 | jq -er '.run_id') ||
         { echo "spikes: the spikes run of $plan-spikes did not start (the engine's diagnostic is above); repair what it names, then rerun the flow's spikes step" >&2; exit 2; }
     # The watch's exit 0 is the run settled, and every node `done` in `status` says it
     # completed; status's `ending` can trail the watch's return, so that field is not read.
@@ -750,7 +764,7 @@ follow-up *args:
 # verify: for an empty one it prints one line saying so and launches nothing. Otherwise it
 # creates the `follow-ups` plan from `templates/follow-ups.md.j2` — prepare, the verifying
 # agent, check, publish, settle — and launches it detached, printing the follow-up run's id
-# and its watch command on one line.
+# and its watch command on one line, labelled `parent=<run-id>`, the run it verifies.
 # `onefollowup.yaml` is the whole of what the loop is configured by; `scripts/run-ended.sh`
 # runs this recipe when a run ends with every node done.
 [doc("Create and launch the plan verifying a finished run's follow-ups through onefollowup.")]
@@ -793,7 +807,7 @@ follow-ups run:
         --metadata 'onepipeline.schema_version=3' \
         --metadata "onepipeline.goal={\"text\": \"Verify the follow-ups of run $run\"}" >/dev/null
     ./scripts/onepipeline.sh start "follow-up-runs:$project" --dag-graph off --detach \
-        --label kind=follow-ups --launch-config config/onepipeline.workflows.yaml >&2
+        --label kind=follow-ups --label "parent=$run" --launch-config config/onepipeline.workflows.yaml >&2
     printf 'follow-up run: %s; watch it with: just watch %s\n' "$project" "$project"
 
 # Answer people's comments on follow-up tickets through onefollowup:

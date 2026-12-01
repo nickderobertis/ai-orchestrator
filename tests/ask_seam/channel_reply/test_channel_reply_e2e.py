@@ -1082,7 +1082,8 @@ def _stop_hook(replying: Replying) -> subprocess.CompletedProcess[str]:
         hook
         for matcher in settings["hooks"]["Stop"]
         for hook in matcher["hooks"]
-        if hook["type"] == "command"
+        # The stop guard, beside the `turn-end` recording hook the same event runs.
+        if hook["type"] == "command" and "stop-guard" in hook["command"]
     ]
     payload = {
         "session_id": LAUNCHING_SESSION,

@@ -28,13 +28,12 @@ STATEMENTS = (
     (
         "AGENTS.md",
         "`--as user` relays only the user's own words",
-        "`--as user` marks the user's own words, which bind, and is used only to relay them",
+        "`--as user` marks the user's own words, which bind",
     ),
     (
         "AGENTS.md",
         "an answer from chat is recorded as the user's",
-        '`just human-items answer <item> --choice <id>` and/or `--text "<their words>"` '
-        "`--as user`",
+        '`just human-items answer <item> --text "<their words>" [--choice <id>] --as user`',
     ),
     (
         "AGENTS.md",

@@ -135,7 +135,9 @@ def _single_family_chain(config: Path, destination: Path) -> SingleFamilyChain:
     in_chain = False
     for raw in copied.read_text(encoding="utf-8").splitlines():
         stripped = raw.strip()
-        if stripped.startswith("harnesses = ["):
+        # The chain is the multi-line list; a one-line `harnesses = [...]` is a
+        # `[[sync.hooks]]` entry's, naming the harnesses that hook is synced into.
+        if stripped == "harnesses = [":
             in_chain = True
             lines.append(raw)
             continue

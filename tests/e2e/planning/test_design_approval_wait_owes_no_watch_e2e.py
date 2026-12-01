@@ -74,7 +74,13 @@ def _stop_hook(bench: Bench) -> subprocess.CompletedProcess[str]:
     """The `Stop` hook `.claude/settings.json` registers, run as Claude Code runs it: its
     command through a shell, `CLAUDE_PROJECT_DIR` naming the checkout, the payload on stdin."""
     settings = json.loads((bench.checkout / ".claude" / "settings.json").read_text("utf-8"))
-    ((entry,),) = [one["hooks"] for one in settings["hooks"]["Stop"]]
+    # The stop guard, beside the `turn-end` recording hook the same event runs.
+    (entry,) = [
+        hook
+        for one in settings["hooks"]["Stop"]
+        for hook in one["hooks"]
+        if "stop-guard" in hook["command"]
+    ]
     payload = {"session_id": SESSION, "hook_event_name": "Stop", "stop_hook_active": False}
     return subprocess.run(  # noqa: S603 - the tracked hook command, as the harness runs it
         ["bash", "-c", entry["command"]],  # noqa: S607 - the shell the harness runs it in

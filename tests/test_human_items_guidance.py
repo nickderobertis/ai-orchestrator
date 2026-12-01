@@ -172,14 +172,16 @@ QUESTION_RULE = (
     "Keep supervising what still moves while it waits",
     "Claude Code's built-in question tool is one such harness tool, and its answer is recorded "
     "on the item with `just human-items answer`, acting for the user.",
-    "When the user answers in chat, record it with `just human-items answer <item> --choice "
-    '<id>` and/or `--text "<their words>"` `--as user`',
-    "or `just human-items answer-batch --input <file> --as user` for several, acting for "
-    "them as completing a task for them does, so the page and every other manager see it "
-    "answered",
-    "A batch the user sends from the page arrives as answered items — one `just human-items "
-    "watch` delivery listing every answer, or one `human-item` surface on each tied run's "
-    "watch — so read it as their answers and never ask again",
+    "When the user answers in chat, record it with `just human-items answer <item> --text "
+    '"<their words>" [--choice <id>] --as user` (`answer-batch --input <file>` for several)',
+    "**An answer or reply marked `--as user` carries the user's verbatim words in its text**, "
+    "refused unless they are among this session's user turns in oneharness's history",
+    "question-tool answers included under both harnesses (under Codex, where Codex fires the "
+    "event); words the user typed in another session, or before the hooks existed, the user "
+    "restates here",
+    "Answers given on the **Action items** page need no check and reach the history of every "
+    "session they concern; they arrive as answered items — one `just human-items watch` "
+    "delivery, or one `human-item` surface per tied run — so never ask again",
     "**It restates every open question item `just human-items report` shows**, until it "
     "leaves the store",
     "the chat holds no question that has no item",

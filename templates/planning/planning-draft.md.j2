@@ -31,6 +31,12 @@ variables:
     description: The plan checklist's rules as `llmlint rules --format markdown` prints them.
     type: text
     required: true
+  planning:
+    description: >-
+      The qualified id of the planning project this task belongs to, whose
+      `onepipeline.user_words` metadata records the session the brief's quotes were said in.
+    type: text
+    required: true
   destination:
     description: The configured source the plan is copied into, where its board copy and its run's record live.
     type: text
@@ -60,6 +66,14 @@ refuses a plan whose words differ from the brief's.
 ```json
 {{ {"user_words": user_words, "manager_guidance": manager_guidance} | tojson(indent=2) }}
 ```
+
+**Whose words they are.** The planning project `{{ planning }}` records them as its
+`onepipeline.user_words` metadata: the session the user said them in and each quote, in
+order. Copy that object, unchanged, as the description's `onepipeline.user_words` metadata,
+beside its `user_words` answer: read it with `onetaskgraph project show {{ planning }} --json
+| jq -c '.items[0].item.metadata["onepipeline.user_words"]'` and give it to the
+description's `project create` as `--metadata "onepipeline.user_words=<that object>"`. The
+check and the launch refuse a description without it, or one whose quotes or session differ.
 
 **Spikes.** When a decision needs a measurement before it can be planned, create the spikes
 project `{{ plan }}-spikes` from this host's `templates/planning/spikes.md.j2` (answer `plan`
@@ -110,6 +124,7 @@ rules, so write them to these rules on the first draft:
 - `{{ plan }}` is titled `{{ plan_title }}` and holds the plan the brief asks for: its description rendered from `plan-description` and every task rendered from `plan-task`, each with its `orchestrator.unit` and its budget record.
 - Every task and the description are written to the plan checklist's rules above.
 - The description and every task answer `user_words` with exactly the list above, and the description answers `manager_guidance` with exactly the text above.
+- The description's `onepipeline.user_words` metadata is `{{ planning }}`'s, unchanged.
 - Where the plan needs a measurement, `{{ plan }}-spikes`, titled `{{ plan_title }} spikes`, holds a spike task for it from the spikes template, and that project's `finalize` depends on every spike, and every task that builds on a spike names it in its `spikes` answer; otherwise no spikes project exists.
 
 ## Additional info

@@ -1,0 +1,33 @@
+{
+  "name": "support-user-turns",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "tags": [
+    "type:test-support"
+  ],
+  "implicitDependencies": [],
+  "namedInputs": {
+    "testSupport": [
+      "{workspaceRoot}/tests/user_turns.py",
+      "{projectRoot}/hook_payloads/claude-code-post-tool-use-ask-user-question.json",
+      "{projectRoot}/hook_payloads/claude-code-post-tool-use-bash.json",
+      "{projectRoot}/hook_payloads/claude-code-stop.json",
+      "{projectRoot}/hook_payloads/claude-code-user-prompt-submit.json",
+      "{projectRoot}/hook_payloads/codex-post-tool-use-bash.json",
+      "{projectRoot}/hook_payloads/codex-post-tool-use-request-user-input.json",
+      "{projectRoot}/hook_payloads/codex-stop.json",
+      "{projectRoot}/hook_payloads/codex-user-prompt-submit.json",
+      "{workspaceRoot}/.claude/settings.json",
+      "{workspaceRoot}/oneharness.toml",
+      "{projectRoot}/project.json"
+    ]
+  },
+  "targets": {
+    "test-support": {
+      "executor": "nx:noop",
+      "inputs": [
+        "testSupport"
+      ]
+    }
+  }
+}

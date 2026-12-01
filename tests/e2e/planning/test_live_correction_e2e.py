@@ -143,7 +143,8 @@ def _plan(bench: Bench, native: str) -> str:
     """A three-task plan, `flaky` <- `route` <- `docs`; its design document comes later."""
     plan = f"authoring:{native}"
     words = bench.tmp / f"words-{native}.json"
-    for line in [*fixed_words_commands(words), *plan_commands(native, words)[:-1]]:
+    claimed = fixed_words_commands(words, bench.environment["CLAUDE_CODE_SESSION_ID"])
+    for line in [*claimed, *plan_commands(native, words)[:-1]]:
         _sh(bench, line)
     _sh(
         bench,

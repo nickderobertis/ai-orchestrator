@@ -396,6 +396,7 @@ def budgeted(
             [str(ONETASKGRAPH_BIN), "project", "create", source, "--id", native]
             + ["--title", title, "--template-loader", "-", "--answers", written.name]
             + (["--metadata", f"{PLAN_RECORD}={json.dumps(answers)}"] if analysis else [])
+            + ["--metadata", f"onepipeline.user_words={json.dumps(plan_words.claim())}"]
             + ["--no-interactive"],
             cwd=REPO_ROOT,
             env=None if environment is None else dict(environment),
@@ -478,6 +479,7 @@ def described(answers: Mapping[str, object]) -> dict[str, object]:
         "metadata": {
             PLAN_RECORD: dict(answers),
             "onetaskgraph.template": {"template": DESCRIPTION_REFERENCE},
+            "onepipeline.user_words": plan_words.stated_claim(),
         },
     }
 

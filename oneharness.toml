@@ -77,3 +77,35 @@ args = ["-c", "background_terminal_max_timeout=3600000"]
 # misconfigured lane from a deliberate one.
 [harness.codex.variant.primary]
 unset_env = ["GH_PROJECTS_TOKEN", "HELLOPATIENT_LINEAR_API_KEY"]
+
+# **The user's own sessions record themselves into oneharness's history.** These four
+# entries are not read by any dispatch — `oneharness sync` renders them into the
+# committed `.claude/settings.json` and `.codex/hooks.json`, so a person's own Claude
+# Code or Codex session in this checkout (a manager's, among them) records each prompt
+# they type, each question-tool answer, each tool call and each turn's end as a regular
+# history session. That record is what the engine checks a brief's, a plan's, a reply's
+# and an answer's "user" quotes against. A dispatch records nothing: every agent turn
+# runs inside `oneharness run`, where the recording verb deliberately writes nothing.
+# The binary is the one this checkout installs, found from the session's own working
+# directory because Codex exports no project-root variable to its hooks the way Claude
+# Code exports `CLAUDE_PROJECT_DIR`. `tests/manager_allowlist/test_recording_hooks.py`
+# holds the synced files to this table and drives the commands they hold.
+[[sync.hooks]]
+command = "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}"
+event = "user-prompt"
+harnesses = ["claude-code", "codex"]
+
+[[sync.hooks]]
+command = "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}"
+event = "user-answer"
+harnesses = ["claude-code", "codex"]
+
+[[sync.hooks]]
+command = "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}"
+event = "post-tool"
+harnesses = ["claude-code", "codex"]
+
+[[sync.hooks]]
+command = "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}"
+event = "turn-end"
+harnesses = ["claude-code", "codex"]
