@@ -16,13 +16,15 @@ PROGRAM='
 import json, math, sys
 from datetime import datetime
 
+# The run is named by its id or by its recorded public id, which the engine resolves to the
+# run id its document carries, so any run id it answers with is the run that was named.
 run, node, result = sys.argv[1:4]
 try:
     document = json.load(sys.stdin)
 except ValueError as broken:
     sys.exit(f"the per-change telemetry the engine reported for run {run} is not JSON ({broken})")
 changes = document.get("changes") if isinstance(document, dict) else None
-if not isinstance(changes, list) or type(document.get("schema_version")) is not int or document.get("schema_version") != 1 or document.get("run_id") != run:
+if not isinstance(changes, list) or type(document.get("schema_version")) is not int or document.get("schema_version") != 1 or not isinstance(document.get("run_id"), str) or not document["run_id"]:
     sys.exit(f"the per-change telemetry the engine reported for run {run} holds no changes")
 matched = [change for change in changes if isinstance(change, dict) and change.get("node") == node]
 if not matched:

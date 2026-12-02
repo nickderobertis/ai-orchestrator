@@ -16,6 +16,7 @@ change's node, landing and budget, and one `budget-unanswered` input for the thi
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -83,10 +84,22 @@ def _budget(threshold: int) -> str:
 # hook's per-change wiring is held over changes no launch could land on four repositories with
 # chosen cycles. The run root is written in the shapes the engine writes and read only through
 # the engine's own verb; the same hook over a real run's landings is
-# `tests/e2e/follow_ups/test_follow_ups_e2e.py`, which launches one.
-def recorded_run(runs: Path, run: str, changes: dict[str, Landed]) -> None:
-    """A run root the engine reads, each node landing one change after its cycle."""
+# `tests/e2e/follow_ups/test_follow_ups_e2e.py`, which launches one. A hashed public id is
+# recorded the same way, because a launch decides one only where a private identity is
+# registered on the host, which no scratch host here can give it.
+def recorded_run(
+    runs: Path, run: str, changes: dict[str, Landed], *, public_id: str | None = None
+) -> None:
+    """A run root the engine reads, each node landing one change after its cycle.
+
+    `public_id` is the public id the launch recorded, `launch.json`'s `public_id`, where the
+    run's id could not reach a public destination; given none, the record holds none.
+    """
     root = run_root(runs, run)
+    if public_id is not None:
+        launch = root / "launch.json"
+        recorded = json.loads(launch.read_text(encoding="utf-8"))
+        launch.write_text(json.dumps(recorded | {"public_id": public_id}), encoding="utf-8")
     plan = {
         "schema_version": 3,
         "name": run,
@@ -209,6 +222,40 @@ def test_the_hook_names_the_one_change_over_its_budget_and_the_one_it_could_not_
     assert json.loads(unanswered[0]["detail"])["repository"] == UNBUDGETED
     assert len(inputs) == 2, inputs
     assert not any("quick-change" in entry["detail"] for entry in inputs), inputs
+
+
+def test_a_run_named_by_its_recorded_hashed_public_id_has_its_landed_changes_as_subjects(
+    tmp_path: Path,
+) -> None:
+    """onefollowup names the batch by the public id the launch recorded, not the run id.
+
+    Where the run id may not reach a public destination, the launch records `run-` and the
+    first 12 hex digits of its SHA-256 as the run's public id, and that is the batch id the
+    `batch_preparing` envelope carries. The engine's read verbs resolve a recorded public id
+    to its run, so the hook reads that run's landed changes as subjects rather than failing
+    on a run it does not know.
+    """
+    environment = budgeted_host(tmp_path)
+    run = f"hashed-{os.getpid()}"
+    public = f"run-{hashlib.sha256(run.encode()).hexdigest()[:12]}"
+    recorded_run(tmp_path / "runs", run, CHANGES, public_id=public)
+
+    answered = _hook(public, environment)
+
+    assert answered.returncode == 0, answered.stderr
+    inputs = json.loads(answered.stdout)["inputs"]
+    # Each landed change was a subject measured as this run's: the one over its budget is
+    # named with its landing, the one in a repository with no budgets file is unanswered,
+    # and the one within its budget is silent.
+    assert sorted(
+        (entry["source"], json.loads(entry["detail"]).get("node", entry["id"])) for entry in inputs
+    ) == [
+        ("budget-overrun", "slow-change"),
+        ("budget-unanswered", "unbudgeted-change"),
+    ], inputs
+    (overrun,) = [entry for entry in inputs if entry["source"] == "budget-overrun"]
+    detail = json.loads(overrun["detail"])
+    assert (detail["landing"], detail["budget"], detail["actual"]) == (LANDING, "cycle-time", 20)
 
 
 def test_a_measurement_that_errors_is_relayed_as_unanswered_rather_than_dropped(
