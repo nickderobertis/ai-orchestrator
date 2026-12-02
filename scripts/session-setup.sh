@@ -51,6 +51,10 @@
 #      report from it — a sibling whose job failed — is relayed and never changes this
 #      script's exit status.
 #
+# Every invocation times each step into the host-wide timing record `scripts/setup-record.sh`
+# writes, `${XDG_CACHE_HOME:-$HOME/.cache}/ai-orchestrator/session-setup/timing.log`;
+# docs/host-setup.md, "The timing record", is how to read a slow start from it.
+#
 # `set -e` is omitted so optional tool failures do not prevent the remaining
 # setup steps. Missing or unusable onejudge, oneharness, published-tool, or bun
 # binaries, and a workspace install that failed, are different: the script finishes the
@@ -58,6 +62,9 @@
 # require them.
 # llmlint: ignore-file[robust_shell, tool_output_is_signal, boundary_inputs_validated] deliberate for a session-startup installer: `set -e` is omitted so optional tool failures don't abort later setup; progress is logged to stderr; the required onejudge, oneharness, and bun dependencies are verified explicitly and control the final exit status. CLAUDE_ENV_FILE is a path Claude Code itself provides for the session (a trusted platform input, not external/untrusted data); persist_session_env reads and appends to it exactly as the harness intends, so there is no untrusted boundary to validate.
 set -uo pipefail
+# When this invocation began, in microseconds, for the record's `end` line: taken first,
+# so the total covers everything the hook waits on.
+SETUP_STARTED_US=${EPOCHREALTIME//[!0-9]/}
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
@@ -543,62 +550,157 @@ case "${1:-}" in
     exit 2
     ;;
 esac
-toolchain_failed=0
-ensure_just
-install_project_dependencies || toolchain_failed=1
-create_plan_root || toolchain_failed=1
+# The timing record (see the header): opened once the arguments are known, its `begin` line
+# written before any step runs, so an invocation the hook's timeout kills still shows it
+# started.
+# shellcheck source=scripts/setup-record.sh
+. "$SCRIPT_DIR/setup-record.sh"
+# Which entry point ran this, and the hook's session and source, from the JSON Claude
+# Code's SessionStart hook writes on stdin. Read only outside `--provision-only`, whose
+# caller's stdin is the pre-push hook's own, and only off a non-terminal, through one read
+# bounded at a second, so a caller that leaves stdin open never stalls setup. Parsed with
+# bash's own patterns, since no JSON tool is certain to be installed yet; each value is
+# taken only in the shape it is recorded in.
+entry=manual hook_session="-" hook_source="-" hook_input=""
 if [ "$provision_only" -eq 1 ]; then
-  if install_bun; then
-    install_workspace_dependencies || toolchain_failed=1
+  entry=provision-only
+elif [ ! -t 0 ]; then
+  IFS= read -r -d '' -t 1 hook_input || true
+  hook_pattern='"hook_event_name"[[:space:]]*:[[:space:]]*"SessionStart"'
+  [[ ! $hook_input =~ $hook_pattern ]] || entry="session-start"
+  hook_pattern='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._:-]{1,128})"'
+  [[ ! $hook_input =~ $hook_pattern ]] || hook_session=${BASH_REMATCH[1]}
+  hook_pattern='"source"[[:space:]]*:[[:space:]]*"([a-z_]{1,32})"'
+  [[ ! $hook_input =~ $hook_pattern ]] || hook_source=${BASH_REMATCH[1]}
+fi
+setup_record_open session-setup "$entry" "$hook_session" "$REPO_ROOT"
+load="-"
+# llmlint: ignore[changed_behavior_has_e2e] `/proc/loadavg` is readable on every Linux host this runs on, and no journey can take it away short of a mount namespace; the fallback only keeps the `begin` line whole.
+if read -r load_1 load_5 load_15 _ </proc/loadavg 2>/dev/null; then
+  load="$load_1,$load_5,$load_15"
+fi
+setup_record_live
+setup_record_line "begin source=$hook_source load=$load live=$REPLY"
+# The detached jobs this starts name this invocation as their `parent`.
+export "$SETUP_RECORD_PARENT_VARIABLE=$$"
+
+# One top-level step, `$1` its name and the rest the command, timed into the record; its
+# exit status is the command's.
+timed_step() {
+  local name=$1 started status=0
+  shift
+  setup_record_now_us
+  started=$REPLY
+  "$@" || status=$?
+  setup_record_now_us
+  setup_record_step "$name" "$started" "$REPLY" "$status"
+  return "$status"
+}
+
+# A step a branch of this script did not run, recorded as `skipped`.
+skipped_step() {
+  setup_record_now_us
+  setup_record_step "$1" "$REPLY" "$REPLY" skipped
+}
+
+# One of the two detached starts, `$1` its step and the rest its command: what it prints
+# reaches this hook's stderr as it always has, and each line of it is also recorded,
+# redacted, as an `event=found` line, so the record holds what the start found running.
+# shellcheck disable=SC2329 # invoked through `timed_step`, which runs its arguments
+detached_start() {
+  local step=$1 found status=0
+  shift
+  found=$("$@" 2>&1) || status=$?
+  [ -z "$found" ] || printf '%s\n' "$found" >&2
+  setup_record_found "$step" "$found"
+  return "$status"
+}
+
+# The `end` line, the one `slow start` line an invocation at or over the threshold prints,
+# and the exit with status `$1`. The threshold is 10 s unless
+# `ORCHESTRATOR_SETUP_SLOW_SECONDS` names another, which a journey lowers rather than
+# waiting ten seconds.
+finish() {
+  local status=$1 total slow=${ORCHESTRATOR_SETUP_SLOW_SECONDS:-10} slow_us whole fraction
+  setup_record_now_us
+  total=$((REPLY - SETUP_STARTED_US))
+  setup_record_seconds "$total"
+  total_seconds=$REPLY
+  setup_record_seconds "$((SETUP_RECORD_SLOWEST_US < 0 ? 0 : SETUP_RECORD_SLOWEST_US))"
+  slowest_seconds=$REPLY
+  setup_record_line "end seconds=$total_seconds slowest=$SETUP_RECORD_SLOWEST slowest_seconds=$slowest_seconds exit=$status"
+  [[ $slow =~ ^([0-9]+)(\.([0-9]{1,6}))?$ ]] || slow=10
+  whole=${slow%%.*}
+  fraction=""
+  [[ $slow != *.* ]] || fraction=${slow#*.}
+  fraction="${fraction}000000"
+  slow_us=$((10#$whole * 1000000 + 10#${fraction:0:6}))
+  if ((total >= slow_us)); then
+    log "slow start: ${total_seconds}s, most of it in $SETUP_RECORD_SLOWEST (${slowest_seconds}s); per-step timings in ${SETUP_RECORD_PATH:-no record, which could not be written}"
+  fi
+  exit "$status"
+}
+
+toolchain_failed=0
+timed_step ensure_just ensure_just
+timed_step install_project_dependencies install_project_dependencies || toolchain_failed=1
+timed_step create_plan_root create_plan_root || toolchain_failed=1
+if [ "$provision_only" -eq 1 ]; then
+  if timed_step install_bun install_bun; then
+    timed_step install_workspace_dependencies install_workspace_dependencies || toolchain_failed=1
   else
     toolchain_failed=1
+    skipped_step install_workspace_dependencies
   fi
-  report_npm_tools || toolchain_failed=1
-  exit "$toolchain_failed"
+  timed_step report_npm_tools report_npm_tools || toolchain_failed=1
+  finish "$toolchain_failed"
 fi
 # The host sweep, detached (step 10 above): never waited on, and a report from it — the
 # last sweep having failed — never touches `toolchain_failed`.
 if [ -f "$REPO_ROOT/justfile" ] && command -v just >/dev/null 2>&1; then
-  bash "$SCRIPT_DIR/host-sweep.sh" --detach \
+  timed_step host_sweep detached_start host_sweep bash "$SCRIPT_DIR/host-sweep.sh" --detach \
     || log "the host sweep reported a failure or could not start (its line above names it); continuing session setup"
 else
   log "host sweep unavailable; continuing session setup"
+  skipped_step host_sweep
 fi
-if install_bun; then
-  install_workspace_dependencies || toolchain_failed=1
+if timed_step install_bun install_bun; then
+  timed_step install_workspace_dependencies install_workspace_dependencies || toolchain_failed=1
 else
   toolchain_failed=1
+  skipped_step install_workspace_dependencies
 fi
-ensure_codex
-ensure_codex_gate
-persist_session_env
+timed_step ensure_codex ensure_codex
+timed_step ensure_codex_gate ensure_codex_gate
+timed_step persist_session_env persist_session_env
 
 # Install the llmlint LLM-judge tier (llmlint + its bundled oneharness).
-bash "$SCRIPT_DIR/setup-llmlint.sh" || log "setup-llmlint failed (continuing)"
+timed_step setup_llmlint bash "$SCRIPT_DIR/setup-llmlint.sh" || log "setup-llmlint failed (continuing)"
 
-if verify_onejudge; then
+if timed_step verify_onejudge verify_onejudge; then
   onejudge_binary="$(command -v onejudge)"
   log "ready (onejudge: $("$onejudge_binary" --version) at $onejudge_binary)"
 else
   log "onejudge $ADOPTED_ONEJUDGE_VERSION is required — 'just check' will fail until setup succeeds"
   toolchain_failed=1
 fi
-if ! verify_oneharness; then
+if ! timed_step verify_oneharness verify_oneharness; then
   log "oneharness $ADOPTED_ONEHARNESS_VERSION is required — 'just check' will fail until setup succeeds"
   toolchain_failed=1
 fi
-if verify_published_tools; then
+if timed_step verify_published_tools verify_published_tools; then
   for published_tool_spec in "${PUBLISHED_TOOL_SPECS[@]}"; do
     IFS='|' read -r published_tool_binary _ _ <<<"$published_tool_spec"
     log "ready ($published_tool_binary: ${PUBLISHED_TOOL_VERSIONS[$published_tool_binary]} at $PROJECT_VENV_BIN/$published_tool_binary)"
   done
-  warm_schema_cache
+  timed_step warm_schema_cache warm_schema_cache
 else
   log "the adopted oneagentgraph, onevcs, onemessagebus, onetaskgraph, onebudgetspec, and onefollowup releases are required — 'just check' will fail until setup succeeds"
   toolchain_failed=1
+  skipped_step warm_schema_cache
 fi
-report_npm_tools || toolchain_failed=1
-if ! verify_bun; then
+timed_step report_npm_tools report_npm_tools || toolchain_failed=1
+if ! timed_step verify_bun verify_bun; then
   log "bun is required — the oneharness sdk-check gate will fail until setup succeeds"
   toolchain_failed=1
 fi
@@ -606,9 +708,11 @@ fi
 # never a reason for this session to be without a toolchain: it never touches
 # `toolchain_failed`.
 if [ -f "$REPO_ROOT/justfile" ] && command -v just >/dev/null 2>&1; then
-  just --justfile "$REPO_ROOT/justfile" --working-directory "$REPO_ROOT" repos-bootstrap --detach >&2 \
+  timed_step repos_bootstrap detached_start repos_bootstrap \
+    just --justfile "$REPO_ROOT/justfile" --working-directory "$REPO_ROOT" repos-bootstrap --detach \
     || log "a registered sibling checkout's bootstrap failed or was refused (its line above names it); continuing session setup"
 else
   log "sibling checkout bootstrap unavailable; continuing session setup"
+  skipped_step repos_bootstrap
 fi
-exit "$toolchain_failed"
+finish "$toolchain_failed"

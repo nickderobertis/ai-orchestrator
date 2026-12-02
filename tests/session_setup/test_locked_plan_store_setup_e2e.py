@@ -7,10 +7,13 @@ import re
 import shutil
 import signal
 import subprocess
+import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, TypeIs, get_args
 
+import budget_telemetry
 import pytest
 from nx_workspace import copy_working_tree, pinned_nx_installation_problems
 from offline_installs import NO_NETWORK
@@ -45,6 +48,7 @@ class JobState:
 
     status: JobStatus | None = None
     pid: int | None = None
+    exit: int | None = None
 
     @classmethod
     def read(cls, memo_dir: Path) -> JobState:
@@ -59,6 +63,7 @@ class JobState:
         return cls(
             status=status,
             pid=int(fields["pid"]) if "pid" in fields else None,
+            exit=int(fields["exit"]) if "exit" in fields else None,
         )
 
     @property
@@ -216,12 +221,110 @@ def _marks(marks: Path) -> list[str]:
     return sorted(marks.read_text(encoding="utf-8").split()) if marks.exists() else []
 
 
+#: One line of the timing record `scripts/setup-record.sh` writes: the fields every writer
+#: opens with, then the event's own `key=value` words.
+RECORD_LINE = re.compile(
+    r"^(?P<time>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) pid=(?P<pid>\d+)"
+    r" entry=(?P<entry>\S+) session=(?P<session>\S+) checkout=(?P<checkout>.+?)"
+    r" event=(?P<event>\S+)(?: (?P<rest>.*))?$"
+)
+#: Every step a full session start records, in the order it runs them.
+SESSION_STEPS = (
+    "ensure_just",
+    "install_project_dependencies",
+    "create_plan_root",
+    "host_sweep",
+    "install_bun",
+    "install_workspace_dependencies",
+    "ensure_codex",
+    "ensure_codex_gate",
+    "persist_session_env",
+    "setup_llmlint",
+    "verify_onejudge",
+    "verify_oneharness",
+    "verify_published_tools",
+    "warm_schema_cache",
+    "report_npm_tools",
+    "verify_bun",
+    "repos_bootstrap",
+)
+#: The session the stdin the journeys hand setup names, as Claude Code's hook writes it.
+HOOK_SESSION = "8d2e-journey-session"
+
+
+def _hook_input(source: str) -> str:
+    return (
+        f'{{"session_id":"{HOOK_SESSION}","transcript_path":"/x.jsonl","cwd":"/x",'
+        f'"hook_event_name":"SessionStart","source":"{source}"}}'
+    )
+
+
+def _stamp(text: str) -> datetime:
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=UTC)
+
+
+@dataclass(frozen=True)
+class RecordLine:
+    """One parsed line of the timing record."""
+
+    time: datetime
+    pid: int
+    entry: str
+    session: str
+    checkout: str
+    event: str
+    values: dict[str, str]
+
+    @classmethod
+    def parse(cls, text: str) -> RecordLine:
+        match = RECORD_LINE.match(text)
+        assert match is not None, f"not a whole record line: {text!r}"
+        words = (match.group("rest") or "").split(" ")
+        values = {}
+        for index, word in enumerate(words):
+            key, _, value = word.partition("=")
+            if key == "line":
+                values[key] = " ".join([value, *words[index + 1 :]])
+                break
+            values[key] = value
+        return cls(
+            time=_stamp(match.group("time")),
+            pid=int(match.group("pid")),
+            entry=match.group("entry"),
+            session=match.group("session"),
+            checkout=match.group("checkout"),
+            event=match.group("event"),
+            values=values,
+        )
+
+
+def _record(cache: Path) -> list[RecordLine]:
+    """The timing record under the cache home ``cache``, line by line."""
+    path = cache / "ai-orchestrator" / "session-setup" / "timing.log"
+    if not path.exists():
+        return []
+    return [RecordLine.parse(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _job_lines(cache: Path, entry: str, checkout: Path) -> list[RecordLine]:
+    """The lines the detached `entry` job working on ``checkout`` wrote."""
+    return [
+        line
+        for line in _record(cache)
+        if line.entry == entry and Path(line.checkout).resolve() == checkout.resolve()
+    ]
+
+
 @dataclass(frozen=True)
 class FirstSetup:
     """The copy of this checkout session setup provisioned, and what that first run said."""
 
     root: Path
     started: subprocess.CompletedProcess[str]
+    cache: Path
+    environment: dict[str, str]
+    sibling: Path
+    sibling_memo: Path
 
 
 #: Every way a caller points uv at an environment, dropped so the setup syncs the copy's own.
@@ -246,8 +349,11 @@ def first_setup(tmp_path_factory: pytest.TempPathFactory) -> FirstSetup:
     copy_working_tree(root)
     subprocess.run(["git", "init", "-q"], cwd=root, check=True, capture_output=True)
     assert not (root / ".venv").exists() and not (root / "node_modules").exists()
+    # One quick stand-in sibling, so the first start's sibling bootstrap job is a real one
+    # whose lines the timing record holds.
+    sibling = _stand_in(base / "quick-sibling", marks=base / "marks")
     listing = base / "checkouts"
-    listing.write_text("", encoding="utf-8")
+    listing.write_text(f"{sibling}\n", encoding="utf-8")
     for directory in ("oneagentgraph-state", "tmp"):
         (base / directory).mkdir()
     environment = {
@@ -262,9 +368,11 @@ def first_setup(tmp_path_factory: pytest.TempPathFactory) -> FirstSetup:
     }
     sweeps: list[int] = []
     try:
+        # Driven as Claude Code's SessionStart hook drives it: the hook's JSON on stdin.
         started = subprocess.run(
             ["bash", str(root / "scripts" / "session-setup.sh")],
             cwd=root,
+            input=_hook_input("startup"),
             text=True,
             capture_output=True,
             check=False,
@@ -273,7 +381,16 @@ def first_setup(tmp_path_factory: pytest.TempPathFactory) -> FirstSetup:
         sweeps.extend(_host_sweep_jobs(started.stderr))
     finally:
         _await_host_sweeps(sweeps)
-    return FirstSetup(root=root, started=started)
+    memo = ReportLine.of(started.stderr, sibling).memo_dir
+    _await_ending(memo)
+    return FirstSetup(
+        root=root,
+        started=started,
+        cache=base / "cache",
+        environment=environment,
+        sibling=sibling,
+        sibling_memo=memo,
+    )
 
 
 @pytest.fixture(scope="module")
@@ -298,6 +415,82 @@ def test_session_setup_provisions_a_checkout_that_arrives_with_no_toolchain(
     assert (root / ".venv" / "bin" / "python").is_file()
     problems = pinned_nx_installation_problems(root)
     assert not problems, problems
+
+
+#: The lines each detached start prints: the sweep's one line, and the sibling recipe's
+#: memo line, one report row per listed checkout, and its summary.
+DETACHED_START_LINE = {
+    "host_sweep": re.compile(r"^host-sweep: "),
+    "repos_bootstrap": re.compile(
+        r"^(repos-bootstrap: |  (started|running|stale|unchanged|skip|refused|failed) )"
+    ),
+}
+
+
+def _found_lines(stderr: str, step: str) -> list[str]:
+    """The lines of ``stderr`` the detached start ``step`` printed."""
+    return [line for line in stderr.splitlines() if DETACHED_START_LINE[step].match(line)]
+
+
+def test_the_first_start_leaves_its_whole_timing_record_and_its_jobs(
+    first_setup: FirstSetup,
+) -> None:
+    """The hook-driven start's own lines are, in order, its begin, every step, what its two
+    detached starts printed, and its end; and the jobs it started each leave a `job-start`
+    naming it as their parent and a `job-end` with the exit their own state records."""
+    started = first_setup.started
+    assert started.returncode == 0, started.stderr
+    lines = _record(first_setup.cache)
+    setup_pid = lines[0].pid
+    own = [line for line in lines if line.pid == setup_pid]
+
+    begin, end = own[0], own[-1]
+    assert begin.event == "begin" and end.event == "end", own
+    assert (begin.entry, begin.session, begin.values["source"]) == (
+        "session-start",
+        HOOK_SESSION,
+        "startup",
+    )
+    assert {(line.entry, line.session) for line in own} == {("session-start", HOOK_SESSION)}
+    assert Path(begin.checkout) == first_setup.root
+    assert re.fullmatch(r"\d+\.\d+,\d+\.\d+,\d+\.\d+", begin.values["load"]), begin
+    steps = [line for line in own if line.event == "step"]
+    assert [line.values["step"] for line in steps] == list(SESSION_STEPS)
+    for line in steps:
+        assert begin.time <= _stamp(line.values["started"]) <= end.time, line
+        assert float(line.values["seconds"]) >= 0, line
+        assert re.fullmatch(r"\d+|skipped", line.values["status"]), line
+    for step in ("host_sweep", "repos_bootstrap"):
+        recorded = [
+            line.values["line"]
+            for line in own
+            if line.event == "found" and line.values["step"] == step
+        ]
+        assert recorded, (step, own)
+        assert recorded == _found_lines(started.stderr, step), (step, started.stderr)
+    assert own.index(end) == len(own) - 1
+    assert end.values["exit"] == str(started.returncode)
+    assert end.values["slowest"] in SESSION_STEPS
+
+    # The host sweep it started, and its stand-in sibling's bootstrap, each in the record.
+    sweep_job = _host_sweep_jobs(started.stderr)[0]
+    sweep = [line for line in lines if line.pid == sweep_job]
+    assert [line.event for line in sweep] == ["job-start", "job-end"], sweep
+    assert sweep[0].entry == "host-sweep" and sweep[0].values["parent"] == str(setup_pid)
+    completed = dict(
+        row.split(" ", 1)
+        for row in (first_setup.cache / "ai-orchestrator" / "sweep" / "completed")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    assert sweep[1].values["exit"] == completed["exit"]
+    sibling = _job_lines(first_setup.cache, "repos-bootstrap", first_setup.sibling)
+    assert [line.event for line in sibling] == ["job-start", "job-end"], sibling
+    assert sibling[0].values["parent"] == str(setup_pid)
+    state = JobState.read(first_setup.sibling_memo)
+    assert state.status == "done"
+    assert sibling[0].pid == state.pid
+    assert sibling[1].values["exit"] == str(state.exit)
 
 
 def _private_tool_directories(root: Path) -> dict[str, str]:
@@ -418,6 +611,8 @@ def test_session_setup_keeps_the_locked_plan_store_and_plan_root_in_force(
             assert state.status == "running", state
             assert state.alive, state
             assert not (memo[stand_in] / "stamp").exists()
+        # From here the held job is inside its bootstrap, until the journey releases it.
+        inside = datetime.now(UTC)
         assert _await_ending(memo[failing]).status == "failed"
 
         (moving / "README").write_text("moved under a running job\n", encoding="utf-8")
@@ -427,6 +622,14 @@ def test_session_setup_keeps_the_locked_plan_store_and_plan_root_in_force(
 
         assert second.returncode == 0, second.stdout + second.stderr
         assert ReportLine.of(second.stderr, held).outcome == "running"
+        # The start made while the held job ran names it live, by the pid its state records.
+        held_pid = JobState.read(memo[held]).pid
+        begins = [line for line in _record(cache) if line.event == "begin"]
+        assert len(begins) == 2, begins
+        live = begins[1].values["live"].split(",")
+        assert f"repos-bootstrap:{held.resolve()}:{held_pid}" in live, begins[1]
+        held_start = _job_lines(cache, "repos-bootstrap", held)
+        assert [(line.pid, line.event) for line in held_start] == [(held_pid, "job-start")]
         stale = ReportLine.of(second.stderr, moving)
         assert stale.outcome == "stale" and "still running" in stale.text, stale
         failed = ReportLine.of(second.stderr, failing)
@@ -442,6 +645,7 @@ def test_session_setup_keeps_the_locked_plan_store_and_plan_root_in_force(
         assert _await_ending(memo[failing]).status == "failed"
         assert _marks(marks) == sorted([held.name, moving.name, failing.name, failing.name])
 
+        released = datetime.now(UTC)
         release.write_text("", encoding="utf-8")
         assert _await_ending(memo[held]).status == "done"
         assert (memo[held] / "stamp").exists()
@@ -456,6 +660,20 @@ def test_session_setup_keeps_the_locked_plan_store_and_plan_root_in_force(
         assert complete.outcome == "unchanged" and "completed" in complete.text, complete
         assert ReportLine.of(third.stderr, moving).outcome == "stale"
         assert _marks(marks).count(held.name) == 1
+        # Every later start appended to the record: the held job's `job-start` is still
+        # there beside its `job-end`, and the two bracket the time it was held.
+        held_lines = _job_lines(cache, "repos-bootstrap", held)
+        assert [(line.pid, line.event) for line in held_lines] == [
+            (held_pid, "job-start"),
+            (held_pid, "job-end"),
+        ], held_lines
+        assert held_lines[0] == held_start[0]
+        assert held_lines[0].time <= inside
+        assert held_lines[1].time >= released.replace(
+            microsecond=released.microsecond // 1000 * 1000
+        )
+        assert float(held_lines[1].values["seconds"]) >= (released - inside).total_seconds()
+        assert held_lines[1].values["exit"] == str(JobState.read(memo[held]).exit) == "0"
 
         # The host sweep the first start launched ran inside this journey's sandbox: its
         # second verb judged the journey's own state root and never this host's.
@@ -659,3 +877,124 @@ def test_session_setup_names_uv_when_it_cannot_install_just(
         assert session.resolve_just().returncode != 0
     finally:
         _await_host_sweeps(sweeps)
+
+
+def test_an_unwritable_record_changes_nothing_a_sibling_job_does(
+    tmp_path: Path, setup_root: Path
+) -> None:
+    """A sibling bootstrap job whose record cannot be written runs its bootstrap and leaves
+    the same state and exit as the same job beside a writable record, the one line saying
+    so in its own log."""
+    marks = tmp_path / "marks"
+    sibling = _stand_in(
+        tmp_path / "failing-sibling",
+        marks=marks,
+        body='    @echo "no cargo-deny here" >&2\n    @exit 3\n',
+    )
+    listing = tmp_path / "checkouts"
+    listing.write_text(f"{sibling}\n", encoding="utf-8")
+    states = {}
+    logs = {}
+    for name in ("writable", "unwritable"):
+        cache = tmp_path / name
+        blocker = cache / "ai-orchestrator" / "session-setup"
+        if name == "unwritable":
+            blocker.parent.mkdir(parents=True)
+            blocker.write_text("a file where the record's directory goes\n", encoding="utf-8")
+        # The start session setup makes, run on its own: the job is the subject.
+        started = subprocess.run(
+            ["just", "--justfile", str(setup_root / "justfile"), "repos-bootstrap", "--detach"],
+            cwd=setup_root,
+            text=True,
+            capture_output=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            env={
+                **os.environ,
+                REGISTERED_CHECKOUTS_OVERRIDE: str(listing),
+                "XDG_CACHE_HOME": str(cache),
+            },
+        )
+        line = ReportLine.of(started.stdout + started.stderr, sibling)
+        assert line.outcome == "started", started.stdout + started.stderr
+        states[name] = _await_ending(line.memo_dir)
+        logs[name] = (line.memo_dir / "bootstrap.log").read_text(encoding="utf-8")
+
+    assert (states["writable"].status, states["writable"].exit) == ("failed", 3)
+    assert (states["unwritable"].status, states["unwritable"].exit) == (
+        states["writable"].status,
+        states["writable"].exit,
+    )
+    assert _marks(marks) == [sibling.name, sibling.name]
+    blocker = tmp_path / "unwritable" / "ai-orchestrator" / "session-setup"
+    assert (
+        f"repos-bootstrap: timing record not written: cannot create {blocker};"
+        in (logs["unwritable"])
+    ), logs["unwritable"]
+    assert "timing record" not in logs["writable"], logs["writable"]
+    assert [
+        line.event for line in _job_lines(tmp_path / "writable", "repos-bootstrap", sibling)
+    ] == ["job-start", "job-end"]
+    assert blocker.is_file()
+
+
+#: The budget the warm start below records, `tests/session_setup/budgets.yaml`'s one entry.
+WARM_START_BUDGET = "session-setup-warm-start"
+
+
+# llmlint: ignore-block[test_tiers_split_by_project_not_by_marker] The warm start is a
+# start of the copy this module's `first_setup` fixture provisions, so its tier is a
+# `test-host` target of this project, deselected from `test`, as `tests/unfinished` splits
+# its host-scale journey: a project of its own would have to move that fixture into a
+# module both tiers' cache keys read.
+def test_a_warm_session_start_is_timed_for_its_budget(first_setup: FirstSetup) -> None:
+    """One warm start of the copy the first start provisioned, driven as the hook drives
+    it: its wall clock is what the user waits on, recorded with each step's seconds from
+    its own record lines as the breakdown. It asserts no bound; onebudgetspec judges it.
+    """
+    assert first_setup.started.returncode == 0, first_setup.started.stderr
+    sweeps: list[int] = []
+    try:
+        began = time.monotonic()
+        warm = subprocess.run(
+            ["bash", str(first_setup.root / "scripts" / "session-setup.sh")],
+            cwd=first_setup.root,
+            input=_hook_input("resume"),
+            text=True,
+            capture_output=True,
+            check=False,
+            env=first_setup.environment,
+        )
+        elapsed = time.monotonic() - began
+        sweeps.extend(_host_sweep_jobs(warm.stderr))
+    finally:
+        _await_host_sweeps(sweeps)
+    # Said on standard output, so a run with `-s` or a failing one states the measurement.
+    print(f"warm session start: {elapsed:.2f}s")
+    assert warm.returncode == 0, warm.stderr
+    own = [
+        line
+        for line in _record(first_setup.cache)
+        if line.entry == "session-start" and line.values.get("source") == "resume"
+    ]
+    assert len(own) == 1, own
+    steps = [
+        line
+        for line in _record(first_setup.cache)
+        if line.pid == own[0].pid and line.event == "step"
+    ]
+    assert [line.values["step"] for line in steps] == list(SESSION_STEPS)
+    budget_telemetry.record(
+        WARM_START_BUDGET, "warm SessionStart-driven session setup", elapsed, unit="seconds"
+    )
+    for line in steps:
+        budget_telemetry.record(
+            WARM_START_BUDGET,
+            f"step {line.values['step']}",
+            float(line.values["seconds"]),
+            unit="seconds",
+            counted=False,
+        )
+
+
+# llmlint: ignore-end[test_tiers_split_by_project_not_by_marker]

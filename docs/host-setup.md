@@ -56,7 +56,9 @@ idempotent. It:
   oneharness;
 - last, runs `just repos-bootstrap`, which provisions the **registered sibling
   checkouts' gates** and relays its report without letting a sibling's failure
-  change this session's exit status.
+  change this session's exit status;
+- times every step into a host-wide record, and names its slowest step on stderr when
+  the whole run took 10 s or more ([The timing record](#the-timing-record)).
 
 What automation cannot do is authenticate an account, install allowlister, or rebuild the per-machine repository registry. That is
 exactly what the rest of this document is.
@@ -206,6 +208,39 @@ repository's to fix.
 A journey of session setup names its own checkout list in
 `ORCHESTRATOR_REPOS_BOOTSTRAP_CHECKOUTS`, so the real script can be driven over
 stand-ins the journey registers rather than over this host's siblings.
+
+### The timing record
+
+Every run of `scripts/session-setup.sh` — the SessionStart hook, `--provision-only` from
+the pre-push hook, or a hand run — and every host-sweep and sibling-bootstrap job it starts
+appends to one file every checkout on the host shares,
+`${XDG_CACHE_HOME:-$HOME/.cache}/ai-orchestrator/session-setup/timing.log`, which only
+`scripts/setup-record.sh` writes. Every line opens `<UTC time, ms> pid=<writer>
+entry=<session-start|provision-only|manual|host-sweep|repos-bootstrap> session=<the hook's
+session id, or -> checkout=<path> event=<event>`, then:
+
+- `begin source=<startup|resume|-> load=<1m>,<5m>,<15m> live=<jobs, or ->`, first and
+  before any step, so a run the hook's timeout kills still shows it started; `live` lists
+  each detached job then alive, as `host-sweep:<pid>` and `repos-bootstrap:<checkout>:<pid>`;
+- `step step=<name> started=<time> seconds=<duration> status=<exit status|skipped>`, one per
+  top-level step, in the order run;
+- `found step=<host_sweep|repos_bootstrap> line=<text>`, each line those two starts
+  printed, redacted;
+- `end seconds=<total> slowest=<step> slowest_seconds=<s> exit=<the script's exit status>`;
+- for a job, `job-start parent=<pid of the setup that started it, or ->` and `job-end
+  seconds=<s> exit=<the exit its completed or state file records>`.
+
+It stays at two files: a writer's first line moves a record at or over 4 MiB to
+`timing.log.1` under a non-blocking `flock` on `timing.lock`, so overlapping writers rotate
+once, and each file holds at most the cap plus the lines of writers already running when it
+crossed. A record that cannot be written costs one stderr line, a job's in its own log, and
+changes nothing else. A run of 10 s or more prints one `session-setup: slow start:` line
+naming its slowest step and this file.
+
+To read a slow start, find the `event=end` with a large `seconds` and read its `slowest`;
+read that pid's `begin` for the `load` and the `live` jobs; line up the other pids' `begin`
+and `end` times for the runs that overlapped it; and follow the `job-start` and `job-end`
+of each pid its `live` named.
 
 ## 1. Prerequisites nothing here installs
 

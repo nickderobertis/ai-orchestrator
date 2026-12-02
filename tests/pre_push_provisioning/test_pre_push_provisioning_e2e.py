@@ -11,6 +11,7 @@ budgets read, and that none of the session's host steps ran.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -166,3 +167,41 @@ def test_the_hooks_provisioning_leaves_every_plan_root_its_budgets_read(pushed: 
     assert not missing, f"configured plan roots left missing: {missing}"
     read = read_a_plan_graph(pushed.root, pushed.env)
     assert read.returncode == 0, read.stdout + read.stderr
+
+
+#: The steps `--provision-only` runs, in order: the checkout's own toolchain and nothing
+#: about the host.
+PROVISION_ONLY_STEPS = [
+    "ensure_just",
+    "install_project_dependencies",
+    "create_plan_root",
+    "install_bun",
+    "install_workspace_dependencies",
+    "report_npm_tools",
+]
+#: The fields every line of the timing record opens with.
+RECORD_LINE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z pid=(?P<pid>\d+) entry=(?P<entry>\S+)"
+    r" session=(?P<session>\S+) checkout=(?P<checkout>.+?) event=(?P<event>\S+)"
+    r"(?: (?P<rest>.*))?$"
+)
+
+
+def test_the_hooks_provisioning_leaves_its_own_timing_record(pushed: Pushed) -> None:
+    """The hook's `--provision-only` run records itself under the journey's own cache home:
+    a provision-only entry with no session, its own steps only, and an end line."""
+    record = Path(pushed.env["XDG_CACHE_HOME"]) / "ai-orchestrator" / "session-setup" / "timing.log"
+    lines = [RECORD_LINE.match(line) for line in record.read_text(encoding="utf-8").splitlines()]
+    assert all(lines), record.read_text(encoding="utf-8")
+    parsed = [line for line in lines if line is not None]
+    assert {line["pid"] for line in parsed} == {parsed[0]["pid"]}, "one invocation wrote it"
+    assert {(line["entry"], line["session"]) for line in parsed} == {("provision-only", "-")}
+    assert Path(parsed[0]["checkout"]) == pushed.root
+    events = [line["event"] for line in parsed]
+    assert events[0] == "begin" and events[-1] == "end", events
+    steps = [
+        dict(word.split("=", 1) for word in (line["rest"] or "").split())["step"]
+        for line in parsed
+        if line["event"] == "step"
+    ]
+    assert steps == PROVISION_ONLY_STEPS

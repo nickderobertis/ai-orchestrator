@@ -22,6 +22,7 @@ import subprocess
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -174,6 +175,11 @@ def _refused(session_start: SessionStart, fault: str) -> str:
     return f"refused the completion record {record}, which no sweep wrote: {fault}; read as none"
 
 
+#: The pid a start that launched a sweep job names: `started job <pid>`, or
+#: `started again as job <pid>` after a failed one.
+_JOB = re.compile(r"^host-sweep: .*\bstarted (?:again as )?job (\d+)\b", re.MULTILINE)
+
+
 def _start_line(stderr: str) -> str:
     """The one line a start that went ahead prints, which carries whatever it also says."""
     lines = [line for line in stderr.splitlines() if line.startswith("host-sweep: ")]
@@ -185,6 +191,50 @@ def _start_line(stderr: str) -> str:
 def _pid_alive(pid: int) -> bool:
     """A read of the process table, never a signal."""
     return Path(f"/proc/{pid}").exists()
+
+
+#: One line of the timing record `scripts/setup-record.sh` writes: the fields every writer
+#: opens with, then the event's own `key=value` words.
+RECORD_LINE = re.compile(
+    r"^(?P<time>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) pid=(?P<pid>\d+)"
+    r" entry=(?P<entry>\S+) session=(?P<session>\S+) checkout=(?P<checkout>.+?)"
+    r" event=(?P<event>\S+)(?: (?P<rest>.*))?$"
+)
+
+
+@dataclass(frozen=True)
+class RecordLine:
+    """One parsed line of the timing record."""
+
+    time: datetime
+    pid: int
+    entry: str
+    checkout: str
+    event: str
+    fields: dict[str, str]
+
+    @classmethod
+    def parse(cls, text: str) -> RecordLine:
+        match = RECORD_LINE.match(text)
+        assert match is not None, f"not a whole record line: {text!r}"
+        words = (match.group("rest") or "").split(" ")
+        fields = {}
+        for index, word in enumerate(words):
+            key, _, value = word.partition("=")
+            if key == "line":
+                fields[key] = " ".join([value, *words[index + 1 :]])
+                break
+            fields[key] = value
+        return cls(
+            time=datetime.strptime(match.group("time"), "%Y-%m-%dT%H:%M:%S.%fZ").replace(
+                tzinfo=UTC
+            ),
+            pid=int(match.group("pid")),
+            entry=match.group("entry"),
+            checkout=match.group("checkout"),
+            event=match.group("event"),
+            fields=fields,
+        )
 
 
 class SessionStart:
@@ -363,6 +413,30 @@ class SessionStart:
     def holder_pid(self) -> int | None:
         pid = self.field("holder", "pid")
         return int(pid) if pid is not None else None
+
+    @property
+    def record_dir(self) -> Path:
+        """Where the timing record lives under this journey's own cache home."""
+        return self.root / "cache" / "ai-orchestrator" / "session-setup"
+
+    def record(self) -> list[RecordLine]:
+        path = self.record_dir / "timing.log"
+        if not path.exists():
+            return []
+        return [RecordLine.parse(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def job_lines(self, job: int) -> list[RecordLine]:
+        """The host sweep job `job`'s own lines, `job-start` and `job-end`."""
+        return [line for line in self.record() if line.pid == job and line.entry == "host-sweep"]
+
+    def await_job_end(self, job: int) -> list[RecordLine]:
+        until(
+            f"the sweep job {job} to record its job-end",
+            lambda: [line.event for line in self.job_lines(job)][-1:] == ["job-end"],
+            seconds=60,
+            state=lambda: f"lines {self.job_lines(job)}",
+        )
+        return self.job_lines(job)
 
     def await_calls(self, count: int) -> None:
         until(
@@ -609,6 +683,11 @@ def test_a_failed_sweep_is_named_with_its_log_by_the_next_start_and_never_fails_
     session_start.await_completion()
     assert session_start.field("completed", "status") == "failed"
     assert session_start.field("completed", "exit") == "3"
+    first_job = int(_JOB.findall(failing.stderr)[0])
+    # The failed job's ending is in the timing record, with the exit its `completed` holds.
+    failed_lines = session_start.await_job_end(first_job)
+    assert [line.event for line in failed_lines] == ["job-start", "job-end"], failed_lines
+    assert failed_lines[-1].fields["exit"] == session_start.field("completed", "exit")
     log = session_start.state / "sweep.log"
     written = log.read_text(encoding="utf-8")
     assert "onevcs sweep double: exiting 3" in written
@@ -632,6 +711,90 @@ def test_a_failed_sweep_is_named_with_its_log_by_the_next_start_and_never_fails_
     assert f"the last sweep failed: exit 3 (log: {kept}); started again as job" in again.stderr
     assert "onevcs sweep double: exiting 3" in kept.read_text(encoding="utf-8")
     assert again.returncode == 0, again.stderr
+    # The next job's lines are appended after the failed one's, which stay as they were.
+    second_job = int(_JOB.findall(again.stderr)[0])
+    session_start.await_job_end(second_job)
+    jobs = [line for line in session_start.record() if line.entry == "host-sweep"]
+    assert [(line.pid, line.event) for line in jobs] == [
+        (first_job, "job-start"),
+        (first_job, "job-end"),
+        (second_job, "job-start"),
+        (second_job, "job-end"),
+    ], jobs
+    assert jobs[1] == failed_lines[-1]
+    assert jobs[-1].fields["exit"] == session_start.field("completed", "exit") == "0"
+
+
+#: How long the timed journey holds its sweep inside the job, measured by the journey.
+HELD_SWEEP_SECONDS = 1.5
+
+
+def test_a_held_sweep_is_bracketed_by_its_job_lines_and_live_at_a_later_start(
+    session_start: SessionStart,
+) -> None:
+    """The job's `job-start` and `job-end` bracket the sweep it ran, its duration at least the
+    time the journey held it; and a start while it is held lists it in its `begin` line's
+    `live=`, by the pid the sweep's own `holder` records."""
+    session_start.hold_sweeps()
+
+    first = session_start.start()
+    session_start.await_calls(1)
+    inside = datetime.now(UTC)
+    job = session_start.holder_pid()
+    assert job is not None and _pid_alive(job), first.stderr
+
+    later = session_start.start()
+
+    begins = [line for line in session_start.record() if line.event == "begin"]
+    assert len(begins) == 2, begins
+    assert f"host-sweep:{job}" in begins[-1].fields["live"].split(","), begins[-1]
+    assert f"a sweep is running, pid {job}" in later.stderr, later.stderr
+    remaining = HELD_SWEEP_SECONDS - (datetime.now(UTC) - inside).total_seconds()
+    time.sleep(max(remaining, 0))
+    released = datetime.now(UTC)
+    session_start.release()
+    start, end = session_start.await_job_end(job)
+    assert start.event == "job-start" and end.event == "job-end", (start, end)
+    assert start.fields["parent"] == str(begins[0].pid)
+    assert start.checkout == str(session_start.repo)
+    assert start.time <= inside and end.time >= released.replace(
+        microsecond=released.microsecond // 1000 * 1000
+    )
+    assert float(end.fields["seconds"]) >= HELD_SWEEP_SECONDS
+    assert end.fields["exit"] == session_start.field("completed", "exit") == "0"
+
+
+def test_an_unwritable_record_changes_nothing_a_detached_sweep_does(tmp_path: Path) -> None:
+    """A record the job cannot write is one line in its log; it sweeps, and leaves the same
+    `completed` state and exit, as the same sweep beside a writable record."""
+    starts = {name: SessionStart(tmp_path / name) for name in ("writable", "unwritable")}
+    blocker = starts["unwritable"].record_dir
+    blocker.parent.mkdir(parents=True)
+    blocker.write_text("a file where the record's directory goes\n", encoding="utf-8")
+    try:
+        outcomes = {name: start.start(TEST_SWEEP_EXIT="4") for name, start in starts.items()}
+        for start in starts.values():
+            start.await_completion()
+
+        writable, unwritable = starts["writable"], starts["unwritable"]
+        assert outcomes["writable"].returncode == outcomes["unwritable"].returncode == 0
+        for key in ("status", "exit"):
+            assert writable.field("completed", key) == unwritable.field("completed", key)
+        assert unwritable.field("completed", "exit") == "4"
+        assert (
+            writable.verb_calls() == unwritable.verb_calls() == [ONEVCS_SWEEP, ONEAGENTGRAPH_SWEEP]
+        )
+        log = (unwritable.state / "sweep.log").read_text(encoding="utf-8")
+        assert f"host-sweep: timing record not written: cannot create {blocker};" in log, log
+        assert re.search(r"host-sweep: job \d+ failed, exit 4;", log), log
+        assert [line.event for line in writable.record() if line.entry == "host-sweep"] == [
+            "job-start",
+            "job-end",
+        ]
+        assert blocker.is_file()
+    finally:
+        for start in starts.values():
+            start.settle()
 
 
 # llmlint: ignore-block[expensive_tests_stay_behind_their_own_edge] It is not expensive:

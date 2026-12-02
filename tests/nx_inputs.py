@@ -546,8 +546,12 @@ RUN_END_HOOKS_ROOT = "tests/run_end_hooks"
 #: is: a real re-provisioning of the project environment is a cost `nx affected` can
 #: only keep off an unrelated edit where it is a separate project.
 SESSION_SETUP_PROJECT = "session-setup"
-#: That project's one test target: nothing here reads this repository's prose.
+#: That project's test target: nothing here reads this repository's prose.
 SESSION_SETUP_SCOPED = "test"
+#: Its uncached target timing one warm session start, the one journey its `test` deselects:
+#: the figure budget `session-setup-warm-start` reports, which a memo would replay from
+#: another moment.
+SESSION_SETUP_HOST_SCOPED = "test-host"
 #: The directory it owns, which every other project's tiers ignore.
 SESSION_SETUP_ROOT = "tests/session_setup"
 

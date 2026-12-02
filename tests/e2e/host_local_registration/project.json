@@ -37,6 +37,8 @@
       "{workspaceRoot}/scripts/apply-repo-registry.sh",
       "{workspaceRoot}/scripts/registered-checkouts.sh",
       "{workspaceRoot}/scripts/repos-bootstrap.sh",
+      "{workspaceRoot}/scripts/setup-record.sh",
+      "{workspaceRoot}/scripts/preserved-log.sh",
       "{workspaceRoot}/scripts/require-provisioned.sh",
       "{workspaceRoot}/uv.lock",
       "{projectRoot}/**/*"

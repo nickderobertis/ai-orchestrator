@@ -8,6 +8,7 @@
     "type:tests"
   ],
   "implicitDependencies": [
+    "support-budget-telemetry",
     "support-conftest",
     "support-nx-workspace",
     "support-offline-installs"
@@ -23,9 +24,11 @@
       "{workspaceRoot}/onetaskgraph.yaml",
       "{workspaceRoot}/config/onetaskgraph.version",
       "{workspaceRoot}/scripts/session-setup.sh",
+      "{workspaceRoot}/scripts/host-sweep.sh",
       "{workspaceRoot}/scripts/workspace-install.sh",
       "{workspaceRoot}/scripts/install-lock.sh",
       "{workspaceRoot}/scripts/preserved-log.sh",
+      "{workspaceRoot}/scripts/setup-record.sh",
       "{workspaceRoot}/scripts/nx.sh",
       "{workspaceRoot}/scripts/require-provisioned.sh",
       "{workspaceRoot}/scripts/repos-bootstrap.sh",
@@ -37,7 +40,7 @@
   },
   "targets": {
     "test": {
-      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/session_setup --no-cov",
+      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/session_setup --deselect tests/session_setup/test_locked_plan_store_setup_e2e.py::test_a_warm_session_start_is_timed_for_its_budget --no-cov",
       "options": {
         "cwd": "."
       },
@@ -48,6 +51,41 @@
           "dependencies": true
         }
       ]
+    },
+    "test-host": {
+      "command": "rm -rf .telemetry/session-setup/test-host && env -u FORCE_COLOR BUDGET_TELEMETRY_DIR=.telemetry/session-setup/test-host NO_COLOR=1 uv run pytest tests/session_setup/test_locked_plan_store_setup_e2e.py::test_a_warm_session_start_is_timed_for_its_budget --no-cov",
+      "options": {
+        "cwd": "."
+      },
+      "inputs": [
+        "sessionSetupWorkspace",
+        {
+          "input": "testSupport",
+          "dependencies": true
+        }
+      ],
+      "cache": false,
+      "outputs": [
+        "{workspaceRoot}/.telemetry/session-setup/test-host"
+      ]
+    },
+    "budgets": {
+      "inputs": [
+        "{projectRoot}/budgets.yaml",
+        "{workspaceRoot}/config/onebudgetspec.version",
+        "{workspaceRoot}/scripts/budgets.sh"
+      ]
+    },
+    "budgets-host": {
+      "dependsOn": [
+        "test-host"
+      ],
+      "options": {
+        "cwd": ".",
+        "env": {
+          "BUDGET_TELEMETRY_SOURCES": ".telemetry/session-setup/test-host"
+        }
+      }
     }
   }
 }

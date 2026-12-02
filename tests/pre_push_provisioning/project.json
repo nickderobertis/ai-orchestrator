@@ -32,6 +32,7 @@
       "{workspaceRoot}/scripts/workspace-install.sh",
       "{workspaceRoot}/scripts/install-lock.sh",
       "{workspaceRoot}/scripts/preserved-log.sh",
+      "{workspaceRoot}/scripts/setup-record.sh",
       "{workspaceRoot}/scripts/nx.sh",
       "{workspaceRoot}/scripts/require-provisioned.sh",
       "{workspaceRoot}/orchestrator/root.py",

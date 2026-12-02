@@ -21,6 +21,10 @@
 #              the lock free is a job that never ran or never finished;
 #   sweep.log  the running or last job's output, and `sweep.failed.log` a failed job's
 #              once the job after it has started.
+#
+# The detached job also writes its `job-start` and `job-end` lines into the host-wide
+# timing record `scripts/setup-record.sh` keeps beside this directory, so its start, end
+# and exit outlive the next job's `completed`; docs/host-setup.md, "The timing record".
 
 #: How long after a sweep completes a session start leaves the host unswept. The one
 #: place the interval is declared; `tests/host_sweep/test_host_sweep_e2e.py` reads it
@@ -315,6 +319,11 @@ case ${1:-} in
             host_sweep_log "--job runs only under the lock --detach hands it; run 'host-sweep.sh --detach' to start a job, or 'just sweep' to sweep in the foreground"
         fi
         [[ $job -eq 0 ]] || exit 2
+        # The timing record's `job-start`, and below its `job-end`: a record that cannot be
+        # written is one line in this job's log, and changes nothing else it does.
+        # shellcheck source=scripts/setup-record.sh
+        . "$script_dir/setup-record.sh"
+        setup_record_job_start host-sweep host-sweep "$repo_root"
         status=0
         just --justfile "$repo_root/justfile" --working-directory "$repo_root" sweep </dev/null \
             || status=$?
@@ -333,6 +342,7 @@ case ${1:-} in
         else
             echo "host-sweep: completion not recorded in $dir ($host_sweep_failure), so the next session start sweeps again; make $dir writable by this user"
         fi
+        setup_record_job_end "$status"
         exit 0
         ;;
     --detach) ;;

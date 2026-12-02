@@ -78,6 +78,8 @@
       "{workspaceRoot}/scripts/recoverable.sh",
       "{workspaceRoot}/scripts/registered-checkouts.sh",
       "{workspaceRoot}/scripts/repos-bootstrap.sh",
+      "{workspaceRoot}/scripts/setup-record.sh",
+      "{workspaceRoot}/scripts/preserved-log.sh",
       "{workspaceRoot}/scripts/repos.sh",
       "{workspaceRoot}/scripts/run-ended.sh",
       "{workspaceRoot}/scripts/smoke-probe.py",

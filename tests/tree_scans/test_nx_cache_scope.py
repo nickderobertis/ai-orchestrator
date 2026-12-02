@@ -106,6 +106,7 @@ from nx_inputs import (
     SCHEMA_CACHE_SCOPED,
     SESSION_OPEN_CONFLICT_ROOT,
     SESSION_OPEN_CONFLICT_SCOPED,
+    SESSION_SETUP_HOST_SCOPED,
     SESSION_SETUP_PYPI_ROOT,
     SESSION_SETUP_PYPI_SCOPED,
     SESSION_SETUP_ROOT,
@@ -817,6 +818,7 @@ SUITE_TIERS = (
         for target in sorted(_test_tiers(subject.root))
     ),
     (f"{SESSION_SETUP_ROOT}/project.json", SESSION_SETUP_SCOPED),
+    (f"{SESSION_SETUP_ROOT}/project.json", SESSION_SETUP_HOST_SCOPED),
     # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
     # catalog of test projects, where every project has its entry; the pre-push-provisioning
     # entry sits beside the others' because the catalog is the domain.

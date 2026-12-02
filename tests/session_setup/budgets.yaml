@@ -1,0 +1,19 @@
+# The session-setup project's budgets. Labelled `host`, so the uncached `budgets-host` target
+# checks them on every check, reading what its uncached `test-host` target measured in the
+# same run: a wall clock a cache replayed would be another moment's. Also `host-variable`,
+# because it is a wall clock on this shared, variably loaded host, so an overrun warns
+# rather than refuses. The command is the one analysis every budget runs
+# (`tests/budget_telemetry.py`).
+schema_version: 1
+budgets:
+  - id: session-setup-warm-start
+    description: >-
+      Seconds one warm session setup takes end to end, driven as Claude Code's SessionStart
+      hook drives it: the wait at the start of every session. It protects session startup
+      from a regression that gets out of control.
+    labels: [host, host-variable]
+    measure: reported
+    command: ["uv", "run", "--directory", "../..", "python", "-m", "tests.budget_telemetry"]
+    unit: seconds
+    direction: max
+    threshold: 15

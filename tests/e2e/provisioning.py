@@ -71,12 +71,14 @@ def _shared_bun_cache() -> str | None:
 
 
 #: The scripts a fixture repository needs beside session setup's own for the workspace
-#: install it runs and the provisioning check its recipes depend on.
+#: install it runs, the provisioning check its recipes depend on, and the timing record it
+#: and its detached jobs write.
 PROVISIONING_SCRIPTS = (
     "workspace-install.sh",
     "install-lock.sh",
     "preserved-log.sh",
     "require-provisioned.sh",
+    "setup-record.sh",
 )
 #: A Bun manifest with no dependencies: the locked install over it needs no registry.
 EMPTY_MANIFEST = '{\n  "name": "fixture",\n  "private": true\n}\n'

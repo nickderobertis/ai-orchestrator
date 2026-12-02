@@ -4,7 +4,10 @@
 # it last, with `--detach` (#1233); docs/host-setup.md, "The sibling gates", is the operator's account of what it
 # reads, what it reports, and how it is bounded. The list is read through
 # `scripts/registered-checkouts.sh`, the reader `just repos-apply` registers from, so
-# the two never disagree about which path a line names.
+# the two never disagree about which path a line names. Each detached job also writes its
+# `job-start` and `job-end` lines into the host-wide timing record
+# `scripts/setup-record.sh` keeps, so its start, end and exit outlive the next job's
+# state; docs/host-setup.md, "The timing record".
 #
 # llmlint: ignore-file[tool_output_is_signal] The per-checkout table is the product: an
 # operator runs this, and session setup relays it, to read which sibling gates are in
@@ -303,9 +306,16 @@ job_main() {
         echo "repos-bootstrap: --job runs only under the lock --detach hands it" >&2
         exit 2
     fi
+    # The timing record's `job-start`, and a `job-end` wherever the job records its
+    # ending: a record that cannot be written is one line in this job's log, and changes
+    # nothing else it does.
+    # shellcheck source=scripts/setup-record.sh
+    . "$script_dir/setup-record.sh"
+    setup_record_job_start repos-bootstrap repos-bootstrap "$checkout"
     # llmlint: ignore[changed_behavior_has_e2e] The list walk read this `HEAD` a moment before starting the job and refuses `unreadable HEAD` when it cannot, which a journey drives; failing here needs the checkout to break in between.
     if ! head=$(head_of "$checkout"); then
         echo "repos-bootstrap: the HEAD of $checkout names no commit git can read" >&2
+        setup_record_job_end 2
         exit 2
     fi
     # llmlint: ignore[changed_behavior_has_e2e] The list walk wrote this same state file a moment before starting the job and refuses `unwritable state` when it cannot, which a journey drives; failing here needs the memo directory to turn unwritable in between, and saying so in the log is the whole of the handling.
@@ -317,6 +327,7 @@ job_main() {
     # llmlint: ignore[changed_behavior_has_e2e] The list walk fingerprinted this checkout successfully a moment before starting this job, so this fails only when its justfile is broken in the instant between the two; recording `failed` is what hands that to the next session start, and a journey could reach it only by racing the handoff.
     if ! stamp=$(fingerprint "$checkout"); then
         record "status failed" "exit 2" "finished $(now)"
+        setup_record_job_end 2
         exit 0
     fi
     status=0
@@ -337,6 +348,7 @@ job_main() {
         echo "repos-bootstrap: bootstrap of $checkout completed; memo not written"
         record "status done" "exit 0" "memo not-written" "finished $(now)"
     fi
+    setup_record_job_end "$status"
 }
 
 if [[ -n $job_checkout ]]; then
