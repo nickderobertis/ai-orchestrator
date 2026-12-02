@@ -73,6 +73,22 @@ if ! script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) ||
     echo "review-plan-item: could not enter the checkout this script lives in; run it by its path inside a readable checkout, then retry" >&2
     exit 2
 fi
+# Every judge here runs under `oneharness.judge.toml` and its chain, whose `env_from` names the
+# identity indirections — the alternate Codex home and every Claude identity's config
+# directory — and whose run-level grant names `$ORCHESTRATOR_DECLINE_RULING`; oneharness
+# refuses a run with any of them unset. So this establishes them itself, before any judge
+# starts, through the host's one definition of a dispatch's environment, whatever shell ran
+# it: a manager's `just review-plan`, a `just channel-reply` to a run no driver holds, whose
+# replying process runs this hook, or a driver whose own environment lacks one
+# (ai-orchestrator#2547). A review is no launch, so it keeps the rest of the environment it
+# was given rather than constructing one. Outside a run the decline wrapper has no
+# `ONEPIPELINE_RUN_ID` and refuses.
+# shellcheck source=scripts/dispatch-env.sh
+if ! source "$script_dir/dispatch-env.sh"; then
+    echo "review-plan-item: could not load $script_dir/dispatch-env.sh, which establishes the identity environment the reviewer's judge config names; restore it from the repository, then retry" >&2
+    exit 2
+fi
+export_dispatch_environment review-plan-item || exit "$?"
 store="$root/.venv/bin/onetaskgraph"
 graph="$root/.venv/bin/oneagentgraph"
 judge=("$graph" run graphs/planner.yaml --judge-only --member worker)
@@ -128,15 +144,6 @@ trap 'rm -rf -- "$scratch" || echo "review-plan-item: could not remove its scrat
 # (`oneharness.dispatch.toml`'s `env_from`); outside a dispatch — a manager's `just
 # review-plan`, a planning run's command step — that is this run's own scratch.
 export ONEPIPELINE_NODE_SCRATCH_DIR="${ONEPIPELINE_NODE_SCRATCH_DIR:-$scratch}"
-# The reviewer runs `oneharness.judge.toml`, whose run-level grant names
-# `$ORCHESTRATOR_DECLINE_RULING`; oneharness refuses a run with it unset, so this sets it as
-# every launcher does. Outside a run the wrapper has no `ONEPIPELINE_RUN_ID` and refuses.
-# shellcheck source=scripts/decline-ruling-env.sh
-if ! source "$script_dir/decline-ruling-env.sh"; then
-    echo "review-plan-item: could not load $script_dir/decline-ruling-env.sh, which sets the decline variable the reviewer's judge config names; restore it from the repository, then retry" >&2
-    exit 2
-fi
-export_decline_ruling review-plan-item || exit "$?"
 
 # A node persona that is a path is written relative to the graphs directory, as every plan
 # names one (`../personas/<name>.yaml`); a bare name is a built-in role.

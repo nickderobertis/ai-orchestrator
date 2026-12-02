@@ -35,6 +35,9 @@ from orchestrator.root import REPO_ROOT
 HOOK = REPO_ROOT / "scripts" / "dispatch-env-hook.sh"
 DEFINITION = REPO_ROOT / "scripts" / "dispatch-env.sh"
 LAUNCH_WRAPPER = REPO_ROOT / "scripts" / "onepipeline.sh"
+#: The one review command, which runs its judges under the same identity configs a dispatch
+#: does and so establishes their environment through the same definition (ai-orchestrator#2547).
+REVIEW = REPO_ROOT / "scripts" / "review-plan-item.sh"
 #: The drafting command, which reads the node a drafted follow-up's author label names.
 DRAFT_COMMAND = REPO_ROOT / "scripts" / "follow-up-draft.sh"
 #: The name the engine hands its dispatch-env hook the node under.
@@ -380,9 +383,9 @@ def test_the_definition_names_the_resolvers_the_driver_start_arm_ran() -> None:
         )
 
 
-@pytest.mark.parametrize("script", [LAUNCH_WRAPPER, HOOK], ids=lambda path: path.name)
-def test_both_sourcing_scripts_run_the_resolvers_through_the_one_definition(script: Path) -> None:
-    """Neither the driver-start arm nor the hook names a resolver of its own.
+@pytest.mark.parametrize("script", [LAUNCH_WRAPPER, HOOK, REVIEW], ids=lambda path: path.name)
+def test_every_sourcing_script_runs_the_resolvers_through_the_one_definition(script: Path) -> None:
+    """Neither the driver-start arm, the hook nor the review names a resolver of its own.
 
     The failure this closes is the one the definition exists for: a resolver added to
     the wrapper and not to the hook — or the reverse — is exactly the drift that makes a

@@ -21,7 +21,10 @@
 #     `scripts/dispatch-env-hook.sh` — which the launch config every `start` names
 #     declares as the engine's dispatch-env hook — runs the same ones immediately before each node-scope
 #     dispatch, so an indirection a routing change adds while a run is live reaches
-#     its next dispatch rather than failing it (ai-orchestrator#1109).
+#     its next dispatch rather than failing it (ai-orchestrator#1109). The plan-edit
+#     hook, `scripts/review-plan-item.sh`, runs the same definition at its own entry,
+#     so a `reply` this wrapper sends to a run no driver holds — whose replying
+#     process runs that hook — needs nothing established here (ai-orchestrator#2547).
 #   * A launch also carries ONEVCS_LOCK_TIMEOUT_SECONDS, derived by
 #     `scripts/lock-timeout.sh` from how long this identity's gate last took: the
 #     `onevcs` the engine links is what a dispatch publishes through, and a

@@ -2,9 +2,11 @@
 # The ONE definition of which resolvers establish a dispatch's environment — the `.env`
 # credentials, every Claude identity's config directory, the alternate Codex home, this
 # checkout's template root, the plan store's non-interactive setting and the decline seam —
-# sourced by scripts/onepipeline.sh at driver start and by scripts/dispatch-env-hook.sh
-# before every node-scope dispatch (ai-orchestrator#1109). One table serves both so the
-# two lists cannot drift; `tests/test_dispatch_env_hook.py` holds both callers to it.
+# sourced by scripts/onepipeline.sh at driver start, by scripts/dispatch-env-hook.sh
+# before every node-scope dispatch (ai-orchestrator#1109), and by
+# scripts/review-plan-item.sh before any of its judges starts, whatever shell ran it
+# (ai-orchestrator#2547). One table serves all three so the lists cannot drift;
+# `tests/test_dispatch_env_hook.py` holds every caller to it.
 #
 # Strict mode is established here rather than inherited, as the resolvers below do: a
 # launch whose environment could only be half established must abort.
