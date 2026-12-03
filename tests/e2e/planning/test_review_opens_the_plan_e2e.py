@@ -30,6 +30,13 @@ installed engine's `onepipeline plan review`, this host's plan-edit hook, the pl
 * **The exits.** A task the judge refuses exits 1, its refusal naming the task and the
   finding, nothing attested for it and the description not judged; a judge that cannot judge
   exits 2, attesting nothing; once it can, the review exits 0.
+* **The code the plan changes.** The second plan's tasks name two repositories registered in
+  the journey's own `onevcs` registry — `route` and `docs` one, the delivered `base`, which no
+  judge reviews, the other — and `probe` none. Every judge `just review-plan` runs, of a task
+  and of the description, is named the `publication_checkout` `onevcs resolve` answers for
+  each, beside the plan's own files, and told they are the current code of the repositories
+  the plan changes, to open. A third plan, whose `route` names a repository the registry does
+  not hold, exits 2 naming it, judging and attesting nothing.
 
 Every per-task judge's `--task` tells it to open the tasks that could affect, or be affected
 by, the one it judges, to refuse that task when another provides, duplicates or contradicts
@@ -66,7 +73,9 @@ from planning_bench import (
     BOARD,
     REVIEW_FRAMING,
     Bench,
+    Code,
     bench,
+    code,
     judge_inputs,
     just,
     mark,
@@ -99,6 +108,12 @@ TASK_FRAMING = (
 
 #: Each plan's nodes, by what it depends on; `base` is settled `done`.
 DEPENDS = {"base": None, "route": "base", "docs": "route", "probe": "route"}
+#: The two repositories the second plan changes, and which of them each node names: the
+#: delivered `base` alone names `ELSEWHERE`, and `probe` and `gone` name none.
+CHANGED, ELSEWHERE = "code-changed", "code-elsewhere"
+REPOS = {"base": ELSEWHERE, "route": CHANGED, "docs": CHANGED}
+#: What the hook tells every judge of the checkouts it is named.
+CODE_FRAMING = "are the current code of the repositories this plan changes"
 OPEN = ("route", "docs", "probe")
 #: The withdrawn task the second plan also holds, which nothing judges or lays out.
 GONE = "gone"
@@ -129,10 +144,13 @@ def _what(node: str) -> str:
     return f"Build the {node} part of the route (WHAT-{node})."
 
 
-def _task_line(plan: str, node: str) -> str:
-    """A bash line creating ``node`` in ``plan`` from `plan-task`, its id echoed to a file."""
+def _task_line(plan: str, node: str, repo: str | None = None) -> str:
+    """A bash line creating ``node`` in ``plan`` from `plan-task`, its id echoed to a file,
+    naming ``repo`` as its repository when one is given."""
     after = DEPENDS.get(node, "route")
     depends = f' --depends-on "$(cat .rv-{after}.id)"' if after else ""
+    if repo is not None:
+        depends += f" --metadata {shlex.quote('onepipeline.repo=' + json.dumps(repo))}"
     return (
         f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {plan} "
         f"--title {shlex.quote('feat: ' + node)} --template-loader - {plan_words.task_flags()} "
@@ -144,12 +162,14 @@ def _task_line(plan: str, node: str) -> str:
     )
 
 
-def _four_tasks(plan: str, *, withdrawn: bool = False) -> list[str]:
+def _four_tasks(
+    plan: str, *, withdrawn: bool = False, repos: dict[str, str] | None = None
+) -> list[str]:
     """Bash lines adding the four tasks to ``plan`` and settling `base` `done`; ``withdrawn``
-    adds `gone` too, on `route`, withdrawn."""
+    adds `gone` too, on `route`, withdrawn; ``repos`` names each node's repository."""
     nodes = [*DEPENDS, *([GONE] if withdrawn else [])]
     return [
-        *(_task_line(plan, node) for node in nodes),
+        *(_task_line(plan, node, (repos or {}).get(node)) for node in nodes),
         f'{STORE} task update "$(cat .rv-base.id)" --status done --no-interactive >/dev/null',
         *(
             [f'{STORE} task update "$(cat .rv-{GONE}.id)" --status cancelled --no-interactive']
@@ -350,6 +370,11 @@ class Sequence(NamedTuple):
     down_states: dict[str, str]
     recovered: Traced
     recovered_states: dict[str, str]
+    code: Code
+    #: `just review-plan` over a third plan whose `route` names an unregistered repository.
+    unregistered: str
+    unresolved: Traced
+    unresolved_states: dict[str, str]
 
 
 def _traced_store(bench_: Bench) -> None:
@@ -536,6 +561,9 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     flow_turns = _reviewer_turns(judge_inputs(bench_)[before:])
     flow_tasks = _by_node(bench_, flow_plan)
     flow_edges = _edges(bench_, flow_plan)
+    # The repositories the second plan changes, in the registry every later step reads.
+    code_ = code(bench_, CHANGED, ELSEWHERE)
+    bench_ = code_.bench
 
     # `just review-plan` over a second plan, holding a withdrawn task and an amended one, then
     # again after one open task changes.
@@ -545,7 +573,8 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     claimed = fixed_words_commands(words, bench_.environment["CLAUDE_CODE_SESSION_ID"])
     for line in [*claimed, plan_commands(native, words)[0]]:
         _sh(bench_, line)
-    for line in _four_tasks(plan, withdrawn=True):
+    repos = {node: code_.names[name] for node, name in REPOS.items()}
+    for line in _four_tasks(plan, withdrawn=True, repos=repos):
         _sh(bench_, line)
     _amend(bench_, str(_by_node(bench_, plan)["probe"]["id"]), OWN_AMENDMENT)
     first = _review(bench_, plan, tmp / "store-first.trace")
@@ -600,6 +629,20 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     down_file.unlink()
     recovered = _review(bench_, plan, tmp / "store-recovered.trace")
     recovered_states = _states(bench_, plan)
+
+    # A third plan, its `route` naming a repository the registry does not hold.
+    unregistered = str(tmp / "unregistered")
+    third_native = f"plan-rv-unregistered-{os.getpid()}"
+    third = f"authoring:{third_native}"
+    third_words = words_record(bench_, third_native)
+    for line in [
+        *fixed_words_commands(third_words, bench_.environment["CLAUDE_CODE_SESSION_ID"]),
+        plan_commands(third_native, third_words)[0],
+        *_four_tasks(third, repos={**repos, "route": unregistered}),
+    ]:
+        _sh(bench_, line)
+    unresolved = _review(bench_, third, tmp / "store-unresolved.trace")
+    unresolved_states = _states(bench_, third)
     yield Sequence(
         bench_,
         flow_plan,
@@ -626,6 +669,10 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         down_states,
         recovered,
         recovered_states,
+        code_,
+        unregistered,
+        unresolved,
+        unresolved_states,
     )
     for one in runs_of(bench_):
         if not one.startswith("."):
@@ -651,9 +698,19 @@ def test_the_planning_flows_review_names_each_task_judge_the_rest_of_the_plan(
 
 
 def test_the_description_judge_is_named_what_it_always_was(sequence: Sequence) -> None:
-    for turns in (sequence.flow_turns, sequence.first.turns):
+    # The flow's plan names no repository, so its description judge is named no code; the
+    # second plan's is named the plan's two checkouts after what it always was.
+    code_ = sequence.code.checkouts
+    for turns, also in (
+        (sequence.flow_turns, []),
+        (sequence.first.turns, sorted([code_[CHANGED], code_[ELSEWHERE]])),
+    ):
         named = _project_turn(turns)["named"]
-        assert [Path(path).name for path in named] == ["tasks", "delivered"], named
+        assert named[:2] == [path for path in named if Path(path).name in ("tasks", "delivered")], (
+            named
+        )
+        assert [Path(path).name for path in named[:2]] == ["tasks", "delivered"], named
+        assert named[2:] == also, named
         prompt = str(_project_turn(turns)["prompt"])
         assert not [phrase for phrase in TASK_FRAMING if phrase in prompt], prompt[:600]
 
@@ -806,3 +863,43 @@ def test_once_the_judge_can_judge_the_review_exits_zero_with_everything_valid(
         GONE: "absent",
         "project": "valid",
     }
+
+
+def _assert_named_the_code(turns: list[JudgeInput], code_: Code) -> None:
+    """Every judge in ``turns`` was named both checkouts the plan changes, beside the plan's
+    own files, and told they are that code, to open."""
+    assert turns
+    expected = sorted([code_.checkouts[CHANGED], code_.checkouts[ELSEWHERE]])
+    for turn in turns:
+        named = turn["named"]
+        assert [path for path in named if path in expected] == expected, named
+        assert [path for path in named if Path(path).name in ("tasks", "delivered")], named
+        prompt = str(turn["prompt"])
+        assert CODE_FRAMING in prompt and "open them" in prompt, prompt[:2000]
+        told = prompt.split(CODE_FRAMING, 1)[1]
+        assert all(checkout in told for checkout in expected), prompt[:2000]
+
+
+def test_every_judge_is_named_the_code_of_each_repository_the_plan_changes(
+    sequence: Sequence,
+) -> None:
+    """Each task's judge and the description's, in every review that judged anything."""
+    for traced in (sequence.first, sequence.second, sequence.board, sequence.recovered):
+        _assert_named_the_code(traced.turns, sequence.code)
+    assert _project_turn(sequence.first.turns), "the description was judged"
+
+
+def test_a_plan_naming_no_repository_names_its_judges_no_code(sequence: Sequence) -> None:
+    for turn in sequence.flow_turns:
+        assert CODE_FRAMING not in str(turn["prompt"]), str(turn["prompt"])[:2000]
+        assert not [path for path in turn["named"] if Path(path).name.startswith("code-")]
+
+
+def test_an_unregistered_repository_is_judged_by_nothing(sequence: Sequence) -> None:
+    unresolved = sequence.unresolved
+    said = unresolved.ran.stdout + unresolved.ran.stderr
+    assert unresolved.ran.returncode == 2, said
+    assert f"the plan changes {sequence.unregistered}" in said, said
+    assert "just repos-apply" in said, said
+    assert unresolved.turns == [], [str(turn["prompt"])[-300:] for turn in unresolved.turns]
+    assert set(sequence.unresolved_states.values()) == {"absent"}, sequence.unresolved_states

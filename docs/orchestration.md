@@ -402,7 +402,13 @@ through its copy link with `onetaskgraph task show`, since the refresh copies st
 edit, part of the task's bar, and not a ruling the plan records, so no ruling reference is
 expected of it — and every judge is told that a task's own text is not expected to restate
 its amendment, which binds where the two differ, and that a task is judged alone, the plan's
-other files context, so a sibling's defect is refused in the sibling's own judgment. Which
+other files context, so a sibling's defect is refused in the sibling's own judgment. Every
+judge, a task's and the description's, is also named the current code of each repository the
+plan changes — the document's `node.repo` and every task's `repo`, each the
+`publication_checkout` `onevcs resolve` answers — and told to open it under the bar; a plan
+naming none names none, and one naming a repository this host has not registered, or whose
+checkout is not a readable directory, is judged by nothing, at exit 2 naming it, until it is
+registered (`just repos-apply`, [host setup](host-setup.md), section 7). Which
 copy's amendment that is turns on the review's `destination`, which `just
 review-plan-records` hands the hook as `ORCHESTRATOR_REVIEW_DESTINATION`, the key of the
 task's `onetaskgraph.copies` that `just refresh-plan` reads: a link naming one copy is read
@@ -2403,7 +2409,8 @@ whole task the edit leaves and the plan as the store holds it; the script lays t
 as the plan checklist's globs read it, the edited node's stored record left out and the
 task judged in its place, its front matter's `depends_on` the dependencies the node names,
 and judges it with `oneagentgraph run graphs/planner.yaml --judge-only --member worker`
-under the planner persona's plan-review bar — the same judged review `just review-plan`
+under the planner persona's plan-review bar, named the checkouts of the edited node's
+repository and every repository the plan's other tasks name — the same judged review `just review-plan`
 gives a plan's authoring, so a correction to a node a review already cleared is judged again
 rather than waved through — and records nothing. Exit 0 passes; 1 refuses, its first stdout
 line naming the task and the first finding of the run's `judge-verdict` envelope and its

@@ -845,7 +845,7 @@ library verbs it calls; the host-install rules are onevcs's, from `config/onevcs
 
 - `scripts/render-diagram.sh` — renders the Planned-tasks graph PNG with mmdc; its `design-doc-dag-*` budgets stay.
 - `scripts/budget-design-doc-summary.sh` — the root `design-doc-budget-summary-length` budget's measurement.
-- `scripts/review-plan-item.sh` — the plan-edit hook `onepipeline plan review` drives: `oneagentgraph run --judge-only --output`, whose `judge-verdict` envelope it reads, and `onetaskgraph task show` for a board copy's amendment.
+- `scripts/review-plan-item.sh` — the plan-edit hook `onepipeline plan review` drives: `oneagentgraph run --judge-only --output`, whose `judge-verdict` envelope it reads, `onetaskgraph task show` for a board copy's amendment, and `onevcs resolve` for each changed repository's checkout.
 - `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline template resolve`, `onetaskgraph project attestation check` (`--not-status`, `--state`), `onetaskgraph document list --metadata` and `onetaskgraph document attestation check`.
 - `scripts/plan-user-words-check.sh` — `onetaskgraph sources list`, `project show`, `project answers`, `project list --metadata`, `task list --metadata`, `task answers` and `template validate --partial`.
 - `scripts/run-ended.sh` — its spike-discard lines: `onepipeline status` and `onepipeline unpublished --project --discard`.

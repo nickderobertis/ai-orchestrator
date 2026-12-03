@@ -22,6 +22,12 @@
 #       `graph.json`; or the description, named `tasks/` and `delivered/`. A live edit's
 #       composed `task` is judged in place of the stored record whose `node` is the edited
 #       node, which is left out, and an `add`'s (`record: null`) is judged the same way.
+#       Every judge, a task's and the description's, is also named as artifacts the current
+#       code of each repository the plan changes — the document's `node.repo` and every
+#       task's `context.tasks[].repo`, each the `publication_checkout` `onevcs resolve`
+#       answers — and told to open it; a plan naming none names none, and one naming a
+#       repository this host has not registered, or whose checkout is not a readable
+#       directory, is not judged.
 #       Exit 0 passes, 1 refuses, 2 could not judge.
 #
 # Every judged record is judged under the planner persona's plan-review bar
@@ -95,6 +101,10 @@ framing="$plan_document When the material under review is one task, judge that t
 # artifacts, so a task building what another provides, or conflicting with one, or serving no
 # words of the user's, is refused before anything is dispatched to build it.
 task_framing="$plan_document The material under review is one task of this plan, and the artifacts named beside it are the rest of the plan, there to be opened: its other open tasks under tasks/, its delivered tasks under delivered/, settled done by their run, its description under projects/ and its dependency graph, graph.json, whose edges run from a dependency to its dependent. Open the tasks that could affect, or be affected by, this one: its dependencies, its dependents, and any task touching the same files, surface or goal. Refuse this task when another task already provides what it builds, duplicates it, or contradicts it, naming that task. Read the user's words and the manager's guidance from the description, and judge this task against them under the plan-review bar. A defect wholly inside another task is that task's, not this one's: its own review refuses it."
+# What every judge is told when the plan changes a repository: that the checkouts named beside
+# it, listed after this, are that code, to be opened under the bar, which asks what the code
+# already provides.
+code_framing="These directories, also named beside it as artifacts, are the current code of the repositories this plan changes, each at its publication checkout; open them under the plan-review bar, to find what that code already provides, or could provide more simply or by reuse, for anything the plan builds or adds:"
 # What the description's judge is told besides: which tasks beside it are delivered work.
 delivered_framing="The tasks under delivered/ beside this description were settled done by their run: they are delivered work, shown as context only. Never refuse the description for the content of one of them."
 destination=${ORCHESTRATOR_REVIEW_DESTINATION:-}
@@ -127,10 +137,12 @@ shape='def text: type == "string";
     (.plan | qualified) and (.op | text) and (.task.title | text) and (.task.body | text)
     and (.record == null or ((.record.kind | IN("task", "project")) and (.record.id | qualified)))
     and (.node == null or ((.node.id | text) and .node.id != ""
+        and (.node.repo == null or (.node.repo | text and . != ""))
         and (.node.deps == null or (.node.deps | type == "array" and all(text and . != "")))))
     and (.context.project | record and (.id | qualified))
     and (.context.tasks | type == "array" and all(record and (.id | qualified)
         and (.status | IN("open", "done")) and (.node == null or (.node | text))
+        and (.repo == null or (.repo | text and . != ""))
         and (.depends_on | type == "array" and all(qualified))
         and (.amendment == null or (.amendment | text))))
     and (.context.edges | type == "array" and all((.from | qualified) and (.to | qualified)))
@@ -141,6 +153,28 @@ jq -e "$shape" "$document" >/dev/null 2>&1 || {
     exit 2
 }
 read_doc() { jq -r "$1" "$document"; }
+
+# The current code of every repository the plan changes, each named once by the checkout
+# `onevcs resolve` answers for it, and resolved before anything is judged, so a plan naming a
+# repository this host cannot open is judged by no judge at all.
+code=()
+read_code=""
+repositories=$(jq -r '[.node.repo // empty, (.context.tasks[].repo // empty)] | unique | .[]' "$document") || {
+    echo "review-plan-item: could not read the repositories the plan changes from the hook document, so nothing was judged; report it to the engine" >&2
+    exit 2
+}
+while IFS= read -r repository; do
+    [ -n "$repository" ] || continue
+    if ! resolved=$("$root/.venv/bin/onevcs" resolve "$repository") ||
+        ! checkout=$(jq -er '.publication_checkout | select(type == "string" and . != "")' <<<"$resolved" 2>/dev/null) ||
+        [ ! -d "$checkout" ] || [ ! -r "$checkout" ] || [ ! -x "$checkout" ]; then
+        echo "review-plan-item: the plan changes $repository, which this host could not resolve to a readable publication checkout (onevcs's answer is above), so no judge could read its code and nothing was judged; register it on this host — add its checkout to the host checkout list and run 'just repos-apply' (docs/host-setup.md, section 7) — then retry" >&2
+        exit 2
+    fi
+    code+=(--artifact "$checkout")
+    read_code+=" $checkout"
+done <<<"$repositories"
+[ -z "$read_code" ] || read_code=" $code_framing$read_code."
 plan=$(read_doc .plan)
 op=$(read_doc .op)
 kind=$(read_doc '.record.kind // "task"')
@@ -297,8 +331,8 @@ title=$(tr -s '[:space:]' ' ' <<<"$title" | sed 's/^ //; s/ $//')
 # reached no verdict; the verdict is the one `judge-verdict` envelope among them.
 events="$scratch/judge-events.jsonl"
 status=0
-"${judge[@]}" --persona "$plan_reviewer" --task "$task" --dir "$scratch" --input "$judged" \
-    "${artifacts[@]}" --output json >"$events" 2>"$scratch/judge.err" || status=$?
+"${judge[@]}" --persona "$plan_reviewer" --task "$task$read_code" --dir "$scratch" --input "$judged" \
+    "${artifacts[@]}" ${code[@]+"${code[@]}"} --output json >"$events" 2>"$scratch/judge.err" || status=$?
 verdict=$(jq -c 'select(.kind == "judge-verdict") | .payload' "$events" 2>/dev/null) || verdict=""
 if [ "$(jq -s length <<<"$verdict" 2>/dev/null)" != 1 ]; then
     cat -- "$scratch/judge.err" >&2 || :

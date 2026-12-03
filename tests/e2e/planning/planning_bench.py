@@ -50,6 +50,7 @@ from nx_workspace import (
     share_this_checkouts_install,
 )
 from project_fixtures import helper
+from scratch_identity import registered
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -303,6 +304,42 @@ def mark(bench: Bench, marker: str, *commands: str) -> None:
     )
     held[marker] = [["bash", "-c", script]]
     bench.markers.write_text(json.dumps(held), encoding="utf-8")
+
+
+class Code(NamedTuple):
+    """Repositories a journey's plan changes, registered in a scratch `onevcs` registry."""
+
+    #: The bench, its `ONEVCS_HOME` that registry.
+    bench: Bench
+    #: Each repository as a plan names it — its checkout's path, the identity `onevcs` files
+    #: a repository with no hosted origin under — by the name it was seeded as.
+    names: dict[str, str]
+    #: The `publication_checkout` `onevcs resolve` answers for each, by the same name.
+    checkouts: dict[str, str]
+
+
+def code(bench: Bench, *names: str) -> Code:
+    """Register a repository per name in a scratch registry the bench then reads.
+
+    `scratch_identity.registered` seeds and registers them through the real `just
+    repos-apply`; each checkout is resolved with the installed `onevcs`, so a journey compares
+    what a judge was named with what the registry answers rather than with a path it chose.
+    """
+    root = bench.tmp / "code"
+    root.mkdir()
+    checkouts = registered(root, names)
+    home = str(root / "onevcs")
+    coded = bench._replace(environment={**bench.environment, "ONEVCS_HOME": home})
+    resolved = {}
+    for name, checkout in zip(names, checkouts, strict=True):
+        answered = run(
+            coded, str(bench.checkout / ".venv" / "bin" / "onevcs"), "resolve", str(checkout)
+        )
+        assert answered.returncode == 0, answered.stdout + answered.stderr
+        found = json.loads(answered.stdout)["publication_checkout"]
+        assert isinstance(found, str) and found, answered.stdout
+        resolved[name] = found
+    return Code(coded, {n: str(c) for n, c in zip(names, checkouts, strict=True)}, resolved)
 
 
 def judge_inputs(bench: Bench) -> list[JudgeInput]:
