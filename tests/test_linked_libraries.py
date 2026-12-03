@@ -880,7 +880,7 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 LINKED_HARNESS_CORES = (
     LinkedCore(dependent="oneagentgraph", dependent_version="0.15.0", core="0.36.0"),
     LinkedCore(dependent="onejudge", dependent_version="0.25.0", core="0.36.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.125.0", core="0.36.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.126.0", core="0.36.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1043,13 +1043,14 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
     linked="0.124.1",
-    pinned="0.125.0",
+    pinned="0.126.0",
     because=(
-        "no onepipeline-api-cli release links onepipeline 0.125.0 yet; between 0.124.1 and "
-        "0.125.0 the engine adds the plan-edit hook document's task repository and links "
-        "the oneagentgraph and onejudge that compact a paused member's conversation, "
-        "neither of which changes a run record the read API parses; an onepipeline-api-cli "
-        "release linking engine 0.125.0 or later, adopted through "
+        "no onepipeline-api-cli release links onepipeline 0.125.0 or later yet; between "
+        "0.124.1 and 0.126.0 the engine adds the plan-edit hook document's task repository, "
+        "links the oneagentgraph and onejudge that compact a paused member's conversation, "
+        "and carries a retained dispatch's task in a file, none of which changes a run "
+        "record the read API parses; an onepipeline-api-cli release linking engine 0.126.0 "
+        "or later, adopted through "
         "config/onepipeline-ui.version, retires it"
     ),
 )
