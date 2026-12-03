@@ -1,18 +1,17 @@
 """Where what a plan's review reads cannot be read, it judges nothing and stops at exit 2.
 
 What a run wrote reaches the review through the store: `just review-plan` refreshes the plan
-from its board copy first, and the store's filtered attestation check names the tasks to judge
-by their own status, so neither the review nor the launch gate reads a settlement, a copy
-listing or a destination of its own. What the review still reads itself, it refuses when it
+from its board copy first, and the engine's `plan review` offers the hook only the open tasks
+lacking a valid attestation, so neither the review nor the launch gate reads a settlement, a
+copy listing or a destination of its own. What the review still reads, it refuses when it
 cannot: a project the store fails to show for any reason but its absence, the project's copy
 link the refresh reads its destination's copy from, a task's
 amendment that is not text, a task's copy link that is not an object naming each destination's
 copy by a qualified id, and a task's board copy the store cannot show when the task holds no
 amendment of its own. Its refusal of an engine answering no run-written keys is
 `tests/e2e/registry_and_recipes/test_delegated_recipes_e2e.py`'s, which doubles the engine.
-The review does the same, carrying the store's structured failure, for a project the store
-cannot show, and for a pass the store cannot record, naming the task or project and the
-re-review.
+The engine's review does the same, carrying the store's structured failure, for a project
+the store cannot show, and for a pass the store cannot record, naming the task or project.
 
 One bench (`planning_bench`), one small plan per case built through this host's own templates
 and `just copy-plan`, and the malformed value planted in the store's own Markdown front
@@ -146,10 +145,15 @@ EXPECTED: dict[str, str] = {
     "task copy absent from the board": "as one record to read its amendment",
     "task copies not an object": "so no one board copy holds its amendment",
     "amendment not text": "holds an amendment that is not text",
-    "project absent": (
-        "exited 1 and did not answer one project without errors, so nothing was judged: "
-        '{"class":"refused","kind":"no-such-item"'
-    ),
+    "project absent": "names nothing in the configured sources",
+}
+#: What the engine's review says before a reason the plan-edit hook gave for judging nothing.
+UNJUDGED = "the plan-edit hook could not judge it (it exited 2 saying: "
+#: The cases whose diagnostic is the hook's, reported through the engine's review.
+HOOK_REFUSED = {
+    "task copy absent from the board",
+    "task copies not an object",
+    "amendment not text",
 }
 
 
@@ -226,30 +230,23 @@ def cases(planning: Bench) -> Iterator[dict[str, Case]]:
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_an_unreadable_record_stops_the_review_unjudged(cases: dict[str, Case], name: str) -> None:
     case, diagnostic = cases[name], EXPECTED[name]
-    assert case.review.returncode == REFUSED, case.review.stdout + case.review.stderr
-    assert diagnostic in case.review.stderr, case.review.stderr
+    said = case.review.stdout + case.review.stderr
+    assert case.review.returncode == REFUSED, said
+    assert diagnostic in said, said
+    if name in HOOK_REFUSED:
+        assert UNJUDGED in said, said
     assert case.judged == 0
 
 
-@pytest.mark.parametrize(
-    ("name", "diagnostic"),
-    [
-        ("task attestation unwritable", "passed its review, but the plan store did not record"),
-        (
-            "project attestation unwritable",
-            "description passed its review, but the plan store did not record",
-        ),
-    ],
-)
-def test_a_pass_the_store_cannot_record_stops_the_review_naming_the_retry(
-    cases: dict[str, Case], name: str, diagnostic: str
+@pytest.mark.parametrize("name", ["task attestation unwritable", "project attestation unwritable"])
+def test_a_pass_the_store_cannot_record_stops_the_review_naming_the_record(
+    cases: dict[str, Case], name: str
 ) -> None:
     case = cases[name]
-    assert case.review.returncode == REFUSED, case.review.stdout + case.review.stderr
-    assert diagnostic in case.review.stderr, case.review.stderr
-    assert "then re-run 'just review-plan authoring:unwritten-" in case.review.stderr, (
-        case.review.stderr
-    )
+    said = case.review.stdout + case.review.stderr
+    assert case.review.returncode == REFUSED, said
+    assert "the plan-edit hook passed authoring:" in said, said
+    assert "and its attestation could not be recorded, so nothing more was offered" in said, said
     assert case.judged > 0
 
 
@@ -284,7 +281,7 @@ class Review(NamedTuple):
 
 
 def _review(bench_: Bench, plan: str, tasks: dict[str, str], *argv: str) -> Review:
-    """``argv`` run in the bench over ``plan``: the recipe or the script, as the caller names."""
+    """``argv`` run in the bench over ``plan``: the recipe the caller names."""
     turns, batches = len(judge_only_turns(bench_)), len(judge_inputs(bench_))
     ran = run(bench_, *argv, seconds=900)
     records = (
@@ -312,14 +309,10 @@ def _recipe(bench_: Bench, plan: str, tasks: dict[str, str], destination: str) -
     return _review(bench_, plan, tasks, "just", "review-plan", plan, destination)
 
 
-def _script(bench_: Bench, plan: str, tasks: dict[str, str], *destination: str) -> Review:
-    """The real script, as a direct call makes it, naming ``destination`` or none."""
-    return _review(
-        bench_,
-        plan,
-        tasks,
-        *("scripts/plan-store.sh", "scripts/review-plan-item.sh", plan, *destination),
-    )
+def _records_only(bench_: Bench, plan: str, tasks: dict[str, str], destination: str = "") -> Review:
+    """The real `just review-plan-records <plan> <destination>`, the engine's review without
+    the refresh, naming ``destination`` or, given "", none."""
+    return _review(bench_, plan, tasks, "just", "review-plan-records", plan, destination)
 
 
 def _copy_of(bench_: Bench, task: str, destination: str) -> str:
@@ -405,24 +398,24 @@ def several(planning: Bench) -> Several:
     for destination in both:
         _amend(bench_, tasks["same"], destination, SAME_TEXT)
     _amend(bench_, tasks["onesided"], MIRROR, ONE_SIDED_TEXT)
-    agreed = _script(bench_, plan, tasks)
+    agreed = _records_only(bench_, plan, tasks)
 
     plan, tasks = _plan_of(bench_, f"single-{tag}", ("amended", "bare"), (BOARD,))
     _amend(bench_, tasks["amended"], BOARD, SINGLE_TEXT)
     single = _recipe(bench_, plan, tasks, MIRROR)
 
     plan, tasks = _plan_of(bench_, f"bare-named-{tag}", ("bare",), both)
-    bare_named = _script(bench_, plan, tasks, BOARD)
+    bare_named = _records_only(bench_, plan, tasks, BOARD)
 
     plan, tasks = _plan_of(bench_, f"uncopied-{tag}", ("bare",), ())
-    uncopied = _script(bench_, plan, tasks)
+    uncopied = _records_only(bench_, plan, tasks)
     plan, tasks = _plan_of(bench_, f"uncopied-named-{tag}", ("bare",), ())
-    uncopied_named = _script(bench_, plan, tasks, BOARD)
+    uncopied_named = _records_only(bench_, plan, tasks, BOARD)
 
     plan, tasks = _plan_of(bench_, f"disagree-{tag}", ("differ",), both)
     _amend(bench_, tasks["differ"], BOARD, BOARD_TEXT)
     _amend(bench_, tasks["differ"], MIRROR, MIRROR_TEXT)
-    disagree = _script(bench_, plan, tasks)
+    disagree = _records_only(bench_, plan, tasks)
 
     plan, tasks = _plan_of(bench_, f"unkeyed-{tag}", ("bare",), both)
     unkeyed = _recipe(bench_, plan, tasks, ELSEWHERE)
@@ -496,14 +489,15 @@ def test_copies_holding_different_amendments_refuse_a_review_for_no_destination(
     assert review.ran.returncode == REFUSED, review.ran.stdout + review.ran.stderr
     assert review.turns == [] and review.batches == []
     (task,) = review.tasks.values()
-    stderr = review.ran.stderr
-    assert f"{task}'s board copies " in stderr, stderr
-    assert "hold different amendments" in stderr, stderr
+    said = review.ran.stdout + review.ran.stderr
+    assert UNJUDGED in said, said
+    assert f"{task}'s board copies " in said, said
+    assert "hold different amendments" in said, said
     remedy = f"run the review for the destination whose run binds ('just review-plan {review.plan}"
-    assert remedy in stderr, stderr
+    assert remedy in said, said
     copies = review.copies[task]
     assert sorted(copies) == [BOARD, MIRROR], copies
-    assert all(copy in stderr for copy in copies.values()), (copies, stderr)
+    assert all(copy in said for copy in copies.values()), (copies, said)
 
 
 def test_a_destination_the_copy_link_lacks_refuses_the_review(several: Several) -> None:
@@ -511,12 +505,13 @@ def test_a_destination_the_copy_link_lacks_refuses_the_review(several: Several) 
     assert review.ran.returncode == REFUSED, review.ran.stdout + review.ran.stderr
     assert review.turns == [] and review.batches == []
     (task,) = review.tasks.values()
-    stderr = review.ran.stderr
-    assert f"{task} is copied to the destinations [" in stderr, stderr
-    listed = json.loads("[" + stderr.split("the destinations [", 1)[1].split("]", 1)[0] + "]")
-    assert sorted(listed) == sorted(review.copies[task]) == [BOARD, MIRROR], stderr
-    assert f"holds no copy under '{ELSEWHERE}'" in stderr, stderr
-    assert "run the review for one of those destinations" in stderr, stderr
+    said = review.ran.stdout + review.ran.stderr
+    assert UNJUDGED in said, said
+    assert f"{task} is copied to the destinations [" in said, said
+    listed = json.loads("[" + said.split("the destinations [", 1)[1].split("]", 1)[0] + "]")
+    assert sorted(listed) == sorted(review.copies[task]) == [BOARD, MIRROR], said
+    assert f"holds no copy under '{ELSEWHERE}'" in said, said
+    assert "run the review for one of those destinations" in said, said
 
 
 @pytest.mark.parametrize("template", ["planning", "finishing"])
@@ -524,5 +519,5 @@ def test_the_review_step_names_the_destination_it_was_rendered_for(
     several: Several, template: str
 ) -> None:
     command = several.rendered[template]
-    assert command[0] == "scripts/review-plan-item.sh", command
+    assert command[:2] == ["just", "review-plan-records"], command
     assert command[-1] == MIRROR, command

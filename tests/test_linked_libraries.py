@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
-from linked_divergences import DECLARED_DIVERGENCES, Divergence
+from linked_divergences import DECLARED_DIVERGENCES, ONEFOLLOWUP_PLAN_STORE, Divergence
 from llmlint_install import LLMLINT_DISTRIBUTION, host_tool_dir, installed_llmlint
 
 from orchestrator import npm_installs
@@ -1038,12 +1038,21 @@ def test_the_engine_links_the_store_that_maps_statuses_per_item_kind() -> None:
 #: siblings, which is why it is read here rather than beside the recipes.
 UI_API_DISTRIBUTION = "onepipeline-api-cli"
 
-#: The read API's engine held apart from `config/onepipeline.version`, which is nothing:
-#: the adopted read-API release links the adopted engine, so its views read the same
-#: run records the engine writes. Kept as a named `None` rather
-#: than deleted so the gate below states its own escape hatch is shut — a `Divergence`
-#: written here fails that gate rather than excusing a pair measured apart.
-DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = None
+#: The read API's engine held apart from `config/onepipeline.version`, the one pair the
+#: gate below admits, measured against both numbers so it goes stale the moment either
+#: moves. Set to `None` again once the adopted read-API release links the adopted engine.
+DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
+    linked="0.124.1",
+    pinned="0.125.0",
+    because=(
+        "no onepipeline-api-cli release links onepipeline 0.125.0 yet; between 0.124.1 and "
+        "0.125.0 the engine adds the plan-edit hook document's task repository and links "
+        "the oneagentgraph and onejudge that compact a paused member's conversation, "
+        "neither of which changes a run record the read API parses; an onepipeline-api-cli "
+        "release linking engine 0.125.0 or later, adopted through "
+        "config/onepipeline-ui.version, retires it"
+    ),
+)
 
 
 def _ui_api_linked_engine() -> str:
@@ -1082,16 +1091,20 @@ def test_the_ui_api_links_the_pinned_engine() -> None:
     gives, and `tests/dag_ui/test_dag_ui_serving_e2e.py` holds the served `/healthz` to
     the same number, so this and the surface an operator reads cannot disagree.
 
-    There is no escape hatch: a pair measured apart fails, and the remedy is to hold the
-    engine pin until a reader linking it ships.
+    The one escape hatch is `DECLARED_UI_ENGINE_DIVERGENCE`, which admits exactly the pair
+    it names: a pair measured apart that it does not name fails, and so does a declaration
+    whose pair no longer matches what is measured.
     """
-    assert DECLARED_UI_ENGINE_DIVERGENCE is None, (
-        f"DECLARED_UI_ENGINE_DIVERGENCE declares {DECLARED_UI_ENGINE_DIVERGENCE}, and no "
-        "divergence of the read API's engine is admitted: hold the engine pin until a "
-        f"{UI_API_DISTRIBUTION} release linking it exists"
-    )
     linked = _ui_api_linked_engine()
     pinned = _pinned_cli("onepipeline.version")
+    if DECLARED_UI_ENGINE_DIVERGENCE is not None:
+        declared = (DECLARED_UI_ENGINE_DIVERGENCE.linked, DECLARED_UI_ENGINE_DIVERGENCE.pinned)
+        assert declared == (linked, pinned), (
+            f"DECLARED_UI_ENGINE_DIVERGENCE names {UI_API_DISTRIBUTION} linking onepipeline "
+            f"{declared[0]} against the pinned {declared[1]}, while {linked} against {pinned} "
+            "is measured: reconcile the pins and set it back to None, or restate it"
+        )
+        return
     assert linked == pinned, (
         f"the adopted {UI_API_DISTRIBUTION} links onepipeline {linked} while "
         f"config/onepipeline.version adopts {pinned}, so the DAG Observatory would read "
@@ -1812,8 +1825,11 @@ def linked_onetaskgraph(sbom: Path) -> dict[str, str]:
     }
 
 
-def refuse_a_foreign_plan_store(sbom: Path, pinned: str) -> None:
-    """Fail unless every `onetaskgraph-*` crate ``sbom`` declares is release ``pinned``.
+def refuse_a_foreign_plan_store(
+    sbom: Path, pinned: str, declared: Divergence | None = None
+) -> None:
+    """Fail unless every `onetaskgraph-*` crate ``sbom`` declares is release ``pinned``, or
+    the pair ``declared`` names exactly.
 
     onefollowup's every store access is a call into its linked plan store, so a
     follow-up batch filed through a release other than the one `config/onetaskgraph.version`
@@ -1824,6 +1840,14 @@ def refuse_a_foreign_plan_store(sbom: Path, pinned: str) -> None:
         f"{ONEFOLLOWUP_DISTRIBUTION}'s SBOM ({sbom}) declares no onetaskgraph-* crate, so "
         "which plan store it writes through cannot be read; surface the gap to its producer"
     )
+    if declared is not None:
+        assert (set(family.values()), pinned) == ({declared.linked}, declared.pinned), (
+            f"the declared {ONEFOLLOWUP_PLAN_STORE} divergence was written against linked "
+            f"{declared.linked} / pinned {declared.pinned}, and this host measures {family} / "
+            f"{pinned}. Re-read whether it still holds — {declared.because} — and reconcile "
+            "the pin or re-declare it against the pair that is really there"
+        )
+        return
     assert set(family.values()) == {pinned}, (
         f"{ONEFOLLOWUP_DISTRIBUTION} links {family} while config/onetaskgraph.version "
         f"adopts {pinned}. Adopt the onefollowup release linking {pinned}, or move both pins "
@@ -1847,7 +1871,11 @@ def test_the_installed_onefollowup_is_the_pinned_release() -> None:
 
 def test_the_installed_onefollowup_links_the_pinned_plan_store() -> None:
     """Every onetaskgraph crate onefollowup links is the release this host pins."""
-    refuse_a_foreign_plan_store(_onefollowup_sbom(), _pinned_cli("onetaskgraph.version"))
+    refuse_a_foreign_plan_store(
+        _onefollowup_sbom(),
+        _pinned_cli("onetaskgraph.version"),
+        DECLARED_DIVERGENCES.get(ONEFOLLOWUP_PLAN_STORE),
+    )
 
 
 def test_an_onefollowup_linking_another_plan_store_is_refused(tmp_path: Path) -> None:
@@ -1866,3 +1894,25 @@ def test_an_onefollowup_linking_another_plan_store_is_refused(tmp_path: Path) ->
 
     assert moved in str(refused.value)
     assert f"adopts {pinned}" in str(refused.value)
+
+
+def test_a_declared_onefollowup_divergence_holds_only_for_the_pair_it_names(
+    tmp_path: Path,
+) -> None:
+    """A declaration written against another linked release is refused, naming both pairs,
+    so it cannot outlive the onefollowup release it was declared against."""
+    document = json.loads(_onefollowup_sbom().read_text("utf-8"))
+    moved = "0.0.1"
+    for component in document["components"]:
+        if str(component["name"]).startswith(RECONCILED_FAMILIES["onetaskgraph"]):
+            component["version"] = moved
+    copy = tmp_path / "onefollowup.cyclonedx.json"
+    copy.write_text(json.dumps(document), encoding="utf-8")
+    pinned = _pinned_cli("onetaskgraph.version")
+    stale = Divergence(linked="0.0.0", pinned=pinned, because="a release long gone")
+
+    with pytest.raises(AssertionError) as refused:
+        refuse_a_foreign_plan_store(copy, pinned, stale)
+
+    assert "linked 0.0.0" in str(refused.value) and moved in str(refused.value)
+    refuse_a_foreign_plan_store(copy, pinned, stale._replace(linked=moved))

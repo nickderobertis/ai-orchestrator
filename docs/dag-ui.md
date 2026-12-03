@@ -285,8 +285,10 @@ package ships under its `sboms/`, and fails
 when it is not the release `config/onepipeline.version` names, so a bump that moves one
 alone fails on this host rather than in what the browser then reads.
 
-There is no record that holds a pair apart: until a read-API release linking the
-engine a bump wants exists, the engine pin waits for it. What `/healthz` is for from
+One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
+admits exactly the linked and pinned engines it names with its reason and what retires
+it; otherwise, until a read-API release linking the engine a bump wants exists, the
+engine pin waits for it. What `/healthz` is for from
 here is the question that gate cannot answer — which release is answering **on this
 port right now**, since both pieces load once at start and a server left running from
 before a bump goes on serving what it loaded.

@@ -1,218 +1,224 @@
-"""The plan-edit hook's refusal reads in one line, and carries no judge run's event rendering.
+"""A live edit the plan reviewer refuses is refused in one line, its findings whole on stderr.
 
-`scripts/review-plan-item.sh`, run with no arguments on a hook document exactly as the engine
-runs it as `plan_edit_hook`, in the throwaway checkout `delegation_checkout` builds: the
-script and every wrapper it sources are real, the engine it reads the run-written keys from is
-the installed one, and the published `oneagentgraph` it judges through is doubled at its
-boundary, its
-`.venv/bin` path. The double states its verdict the way the pinned `oneagentgraph run
---judge-only` does — the event rendering on stdout, a fail's findings on stderr under its
-`<member> failed its bar (<bar>):` line — with a prompt line in that rendering, so a refusal
-leaking the rendering is visible on either stream. The plan the hook document names is a real
-project of a local source the installed plan store reads, because the hook lays that plan out
-beside the edit before it judges.
+One bench (`planning_bench`) launches a plan holding one waiting approval through the
+installed engine, under a launch config that is this host's own with its launch checks left
+out, so the engine's `plan_edit_hook` is `scripts/review-plan-item.sh` exactly as configured.
+Then, through `just channel-reply` exactly as a manager sends them, three `add`s:
 
-The engine reads a refusal's first non-empty stdout line as its one-line summary and stderr as
-its full reason; a pass exits 0, and a judge that could not judge exits 2 with its cause.
+* one whose task carries a criterion naming a procedure and a criterion that proves nothing,
+  so the plan checklist and the plan reviewer each refuse it with a finding of their own;
+* one sent while the judge cannot answer; and
+* one passing, which the engine applies.
+
+Everything is real — the recipes, the engine, the hook and the `oneagentgraph` and
+`llmlint` it judges through, which state their verdict as the `judge-verdict` envelope. Only
+the paid model is doubled: the checklist's batches by `judging_codex.py`, the reviewer's turn
+by `fake_backend.py`. The refusal reaches the manager as the engine's one-line summary naming
+the node, its title and the first finding's text, with every finding in the reason the
+engine records and prints, and nothing of the judge run's event rendering on either; an edit
+the judge cannot judge is refused as unjudged, and nothing of either is committed.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import pytest
-from delegation_checkout import ENGINE, at, delegation_checkout
-from planning_bench import local_source
+import yaml
+from fake_backend import JUDGE_REFUSAL, JUDGE_REFUSES_ENV
+from judging_codex import DOWN_ENV, REFUSES_ENV
+from planning_bench import Bench, bench, run, runs_of
 
-from orchestrator import npm_installs
-from orchestrator.root import REPO_ROOT
+pytestmark = [
+    pytest.mark.usefixtures("module_tmpdir"),
+    pytest.mark.xdist_group("plan-edit-hook-output"),
+]
 
-TITLE = "feat: probe the route"
-FIRST_FINDING = "reviewer (judge) failed: the criterion names a procedure, not a property"
-FIRST_FINDING_MORE = "    it says to run just gate rather than what must be true."
-SECOND_FINDING = "plan_criteria_state_properties: a criterion names a command"
-PROMPT_LINE = "prompt: You are a principal engineer reviewing a plan before anyone builds from it."
-EVENT_LINE = "[worker] judge turn 1 started"
-CANNOT_JUDGE = "the judge side died (provider-unavailable): the provider did not answer"
-COULD_NOT_JUDGE = f"oneagentgraph: worker could not judge the input: {CANNOT_JUDGE}"
-#: A fail stated in no shape the hook recognizes as findings.
-UNSHAPED = "the reviewer refused in words of its own"
-#: The local source the hook document's plan is a project of, and that plan.
-SOURCE = "hooked"
-PLAN = f"{SOURCE}:probe-plan"
+#: The criterion the doubled checklist refuses, and the rule it refuses it under.
+REFUSED_TEXT = "Run the exact command `just gate` before reporting."
+REFUSED_RULE = "plan_criteria_state_properties"
+#: A criterion the doubled reviewer refuses when it reads it under the plan-review bar.
+DEFECT = "DEFECT-CRITERION: the docs mention that a health route exists."
+BAR = "You are a principal engineer reviewing a plan before anyone builds from it."
+#: What a judge run's event rendering carries, which no stream of a refusal may.
+EVENT_RENDERING = ("graph-started", "member-started", "turn-started", "judge-verdict", BAR)
+#: The waiting approval every added node follows.
+APPROVAL = "approve"
+#: `just channel-reply`'s exit status for a reply refused with nothing appended.
+REFUSED = 2
 
-#: The doubled `oneagentgraph`: its event rendering on stdout whatever it decides, then the
-#: verdict `FAKE_JUDGE_VERDICT` names, stated as the pinned release states it.
-ONEAGENTGRAPH = f"""#!/usr/bin/env bash
-set -euo pipefail
-printf '%s\\n' "$*" >>"$FAKE_JUDGE_ARGV"
-printf '%s\\n' {json.dumps(EVENT_LINE)} {json.dumps(PROMPT_LINE)}
-case "${{FAKE_JUDGE_VERDICT:?}}" in
-  pass) exit 0 ;;
-  refuse)
-    printf '%s\\n' 'oneagentgraph: worker failed its bar (sha256:0123abcd):' \\
-      {json.dumps("  - " + FIRST_FINDING)} {json.dumps(FIRST_FINDING_MORE)} \\
-      {json.dumps("  - " + SECOND_FINDING)} >&2
-    exit 1 ;;
-  refuse-unshaped)
-    printf '%s\\n' {json.dumps(UNSHAPED)} >&2
-    exit 1 ;;
-  down)
-    printf '%s\\n' {json.dumps(COULD_NOT_JUDGE)} >&2
-    exit 2 ;;
-esac
-"""
+STORE = ".venv/bin/onetaskgraph"
 
 
-class Hooked(NamedTuple):
+def _task(*criteria: str) -> str:
+    listed = "".join(f"- {one}\n" for one in criteria)
+    return (
+        "## What\n\nProbe the health route.\n\n## Why\n\nOperators need it.\n\n"
+        f"## Acceptance criteria\n\n{listed}"
+    )
+
+
+class Sent(NamedTuple):
+    """One `add` sent, what the reply said, and the run's journal records it added."""
+
     done: subprocess.CompletedProcess[str]
-    #: Every argv the doubled judge was run with.
-    argv: list[str]
+    #: `Any`: journal records, read by key and never typed.
+    records: list[dict[str, Any]]
 
 
-@pytest.fixture
-def checkout(tmp_path: Path) -> Path:
-    root, _ = delegation_checkout(tmp_path)
-    # The installed engine rather than the checkout's tracing double, which reads a piped
-    # stdin as a reply envelope: the hook's `plan writeback-keys` read is the engine's own,
-    # and it leaves the hook document on stdin for the hook.
-    engine = Path(at(root, ENGINE))
-    engine.unlink()
-    engine.symlink_to(npm_installs.ENGINE)
-    # llmlint: ignore-block[e2e_not_mocked] The published oneagentgraph is the CLI this
-    # script delegates its judgment to, and AGENTS.md's realism invariant doubles exactly
-    # that, at its `.venv/bin` boundary and nothing above it: the hook script, the wrappers
-    # it sources and the engine it reads are real, and this task's criteria name this double.
-    # tests/e2e/planning/test_live_correction_e2e.py drives the real judge end to end.
-    judge = root / ".venv" / "bin" / "oneagentgraph"
-    judge.write_text(ONEAGENTGRAPH, encoding="utf-8")
-    judge.chmod(0o755)
-    # llmlint: ignore-end[e2e_not_mocked]
-    # The installed plan store, holding the plan the hook document names.
-    (root / ".venv" / "bin" / "onetaskgraph").symlink_to(REPO_ROOT / ".venv/bin/onetaskgraph")
-    plans = root / "plans"
-    plans.mkdir()
-    created = subprocess.run(
-        [
-            str(root / ".venv" / "bin" / "onetaskgraph"),
-            *("project", "create", SOURCE, "--id", PLAN.split(":", 1)[1]),
-            *("--title", "Probe the route", "--no-interactive"),
-        ],
-        cwd=root,
-        env={**os.environ, **local_source(SOURCE, plans)},
-        text=True,
-        capture_output=True,
-        check=False,
-        timeout=120,
+class Journey(NamedTuple):
+    refused: Sent
+    unjudged: Sent
+    passed: Sent
+
+
+def _journal(bench_: Bench, run_id: str) -> list[dict[str, Any]]:
+    journal = bench_.runs / run_id / "events.jsonl"
+    return [json.loads(line) for line in journal.read_text("utf-8").splitlines() if line.strip()]
+
+
+def _send(bench_: Bench, run_id: str, node: str, task: str) -> Sent:
+    before = len(_journal(bench_, run_id))
+    added = {"id": node, "persona": "engineer", "task": task, "deps": [APPROVAL]}
+    envelope = {"version": 4, "author": "planner", "commands": [{"op": "add", "node": added}]}
+    done = run(
+        bench_, "just", "channel-reply", run_id, input_text=json.dumps(envelope), seconds=600
     )
-    assert created.returncode == 0, created.stdout + created.stderr
-    return root
+    return Sent(done, _journal(bench_, run_id)[before:])
 
 
-def _hook(checkout: Path, verdict: str, title: str = TITLE, plan: str | None = PLAN) -> Hooked:
-    """Run the hook as the engine does: the document on stdin, no arguments; ``plan`` `None`
-    leaves the document's `plan` out."""
-    argv = checkout / f"judge-argv.{verdict}"
-    argv.write_text("", encoding="utf-8")
-    scratch = checkout / "scratch-root"
-    scratch.mkdir(exist_ok=True)
-    environment = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith(("ONEPIPELINE_", "ONEHARNESS_", "ORCHESTRATOR_"))
-    }
-    environment.update(
-        TRACE_FILE=str(checkout / "trace"),
-        TMPDIR=str(scratch),
-        FAKE_JUDGE_ARGV=str(argv),
-        FAKE_JUDGE_VERDICT=verdict,
-        **local_source(SOURCE, checkout / "plans"),
+def _sh(bench_: Bench, script: str) -> str:
+    done = run(bench_, "bash", "-c", f"set -euo pipefail; {script}")
+    assert done.returncode == 0, f"{script}\n{done.stdout}{done.stderr}"
+    return done.stdout
+
+
+@pytest.fixture(scope="module")
+def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[Journey]:
+    if shutil.which("just") is None:
+        pytest.skip("just is not installed")
+    tmp = tmp_path_factory.mktemp("plan-edit-hook-output")
+    down = tmp / "judge-down"
+    bench_ = bench(
+        tmp,
+        oneharness_bin,
+        "e2e-plan-edit-hook-output",
+        **{
+            REFUSES_ENV: json.dumps({REFUSED_RULE: REFUSED_TEXT}),
+            DOWN_ENV: str(down),
+            JUDGE_REFUSES_ENV: json.dumps([DEFECT, BAR]),
+        },
     )
-    document: dict[str, object] = {
-        "node": {"id": "probe-a", "deps": ["route"]},
-        "task": {"title": title, "body": "## What\n\nProbe the route.\n"},
-    }
-    if plan is not None:
-        document["plan"] = plan
-    done = subprocess.run(
-        [str(checkout / "scripts" / "review-plan-item.sh")],
-        cwd=checkout,
-        env=environment,
-        input=json.dumps(document),
-        text=True,
-        capture_output=True,
-        check=False,
-        timeout=120,
+    # This host's launch config, its plan-edit hook as configured, without the launch
+    # checks a reviewed and approved plan passes: what is judged here is the live edit.
+    launch = yaml.safe_load((bench_.checkout / "config/onepipeline.launch.yaml").read_text())
+    launch.pop("checks")
+    (bench_.checkout / "config/hooked.launch.yaml").write_text(yaml.safe_dump(launch))
+
+    native = f"hooked-{os.getpid()}"
+    project = f"authoring:{native}"
+    _sh(
+        bench_,
+        "printf 'Approve, then probe.\\n' > .step.md; "
+        f"{STORE} project create authoring --id {native} --title 'Hooked' "
+        "--body-file .step.md --metadata onepipeline.schema_version=3 --no-interactive "
+        f">/dev/null; {STORE} task create authoring --project {project} "
+        "--title 'Approve the probe' --body-file .step.md "
+        f"--metadata 'onepipeline.id=\"{APPROVAL}\"' --metadata 'onepipeline.kind=\"human\"' "
+        "--no-interactive >/dev/null; rm -f .step.md",
     )
-    return Hooked(done, argv.read_text(encoding="utf-8").splitlines())
+    before = set(runs_of(bench_))
+    launched = run(
+        bench_,
+        *("scripts/onepipeline.sh", "start", project),
+        *("--launch-config", "config/hooked.launch.yaml", "--dag-graph", "off"),
+    )
+    started = [one for one in runs_of(bench_) if one not in before and one != "human-items"]
+    assert len(started) == 1, (started, launched.stdout[-2000:], launched.stderr[-3000:])
+    (run_id,) = started
+    try:
+        refused = _send(bench_, run_id, "probe-a", _task(REFUSED_TEXT, DEFECT))
+        down.write_text("", encoding="utf-8")
+        try:
+            unjudged = _send(bench_, run_id, "probe-b", _task("The route answers its JSON."))
+        finally:
+            down.unlink()
+        passed = _send(bench_, run_id, "probe-c", _task("The route answers its JSON."))
+        yield Journey(refused, unjudged, passed)
+    finally:
+        run(bench_, "just", "stop", run_id, seconds=120)
 
 
-def test_a_refusal_is_one_summary_line_on_stdout_and_the_findings_alone_on_stderr(
-    checkout: Path,
+def _rejected(sent: Sent) -> dict[str, Any]:
+    (record,) = [one for one in sent.records if one.get("kind") == "edit-rejected"]
+    payload: dict[str, Any] = record["payload"]
+    return payload
+
+
+def _full_reason(sent: Sent) -> str:
+    (record,) = [one for one in sent.records if one.get("kind") == "edit-rejected"]
+    artifact = str(record["payload"]["full_reason"])
+    full = json.loads(Path(artifact).read_text(encoding="utf-8"))
+    assert isinstance(full, str), full
+    return full
+
+
+def _committed(sent: Sent) -> int:
+    return sum(1 for one in sent.records if one.get("kind") == "edit-committed")
+
+
+def test_a_refused_edit_is_one_line_naming_the_node_and_the_first_finding(
+    journey: Journey,
 ) -> None:
-    hooked = _hook(checkout, "refuse")
-    done = hooked.done
-    assert done.returncode == 1, done.stdout + done.stderr
-    # The judge really ran over the hook's document, rendering events as text.
-    assert len(hooked.argv) == 1 and "--judge-only" in hooked.argv[0], hooked.argv
-    assert "--output text" in hooked.argv[0], hooked.argv
-    lines = done.stdout.splitlines()
-    assert lines, done.stdout
-    # The first finding whole, its further line joined onto it, and not the second.
-    first = f"{FIRST_FINDING} {FIRST_FINDING_MORE.strip()}"
-    assert lines[0] == f"the plan reviewer refused '{TITLE}': {first}", done.stdout
-    for stream in (done.stdout, done.stderr):
-        assert PROMPT_LINE not in stream and EVENT_LINE not in stream, stream
-    assert FIRST_FINDING in done.stderr and SECOND_FINDING in done.stderr, done.stderr
-    assert FIRST_FINDING_MORE in done.stderr, done.stderr
+    sent = journey.refused
+    said = sent.done.stdout + sent.done.stderr
+    assert sent.done.returncode == REFUSED, said
+    summary = str(_rejected(sent)["summary"])
+    assert "\n" not in summary, summary
+    assert summary.startswith("add of node 'probe-a': the plan reviewer refused '"), summary
+    # The finding the summary names, as far as its bound kept it, is the first of those the
+    # full reason holds.
+    finding = summary.split("': ", 2)[2].removesuffix("…")
+    full = " ".join(_full_reason(sent).split())
+    # Every finding is a `  - ` bullet of the hook's stderr; the summary's opens them.
+    assert finding and full.removeprefix("- ").startswith(finding), (summary, full)
+    assert JUDGE_REFUSAL in finding or REFUSED_RULE in finding, summary
+    assert "refused node 'probe-a', so none of this reply's edits were applied" in said, said
 
 
-def test_a_refused_node_with_no_title_is_named_by_its_id(checkout: Path) -> None:
-    done = _hook(checkout, "refuse", title="").done
-    assert done.returncode == 1, done.stdout + done.stderr
-    assert done.stdout.startswith(f"the plan reviewer refused 'probe-a': {FIRST_FINDING}"), (
-        done.stdout
+def test_every_finding_reaches_the_reason_and_no_event_rendering_any_stream(
+    journey: Journey,
+) -> None:
+    sent = journey.refused
+    full = _full_reason(sent)
+    reason = str(_rejected(sent)["reason"])
+    for finding in (REFUSED_RULE, JUDGE_REFUSAL):
+        assert finding in full, full
+        assert finding in sent.done.stderr, sent.done.stderr
+    for rendered in EVENT_RENDERING:
+        for text in (sent.done.stdout, sent.done.stderr, reason, full):
+            assert rendered not in text, (rendered, text)
+
+
+def test_an_edit_the_judge_cannot_judge_is_refused_unjudged(journey: Journey) -> None:
+    sent = journey.unjudged
+    assert sent.done.returncode == REFUSED, sent.done.stdout + sent.done.stderr
+    summary = str(_rejected(sent)["summary"])
+    assert summary.startswith("add of node 'probe-b': the plan-edit hook could not judge it"), (
+        summary
     )
+    assert "could not judge" in sent.done.stderr, sent.done.stderr
 
 
-def test_a_title_over_several_lines_is_named_on_one(checkout: Path) -> None:
-    done = _hook(checkout, "refuse", title="  feat: probe\n  the route  ").done
-    assert done.returncode == 1, done.stdout + done.stderr
-    assert done.stdout.startswith("the plan reviewer refused 'feat: probe the route': "), (
-        done.stdout
-    )
-
-
-def test_a_refusal_in_no_recognized_shape_still_refuses_with_all_it_said(checkout: Path) -> None:
-    done = _hook(checkout, "refuse-unshaped").done
-    assert done.returncode == 1, done.stdout + done.stderr
-    assert done.stdout.splitlines()[0] == (
-        f"the plan reviewer refused '{TITLE}': its findings are on stderr"
-    ), done.stdout
-    assert UNSHAPED in done.stderr, done.stderr
-    assert PROMPT_LINE not in done.stdout + done.stderr
-
-
-def test_a_pass_exits_zero(checkout: Path) -> None:
-    done = _hook(checkout, "pass").done
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert PROMPT_LINE not in done.stdout + done.stderr
-
-
-def test_a_judge_that_cannot_judge_exits_two_with_its_cause_on_stderr(checkout: Path) -> None:
-    done = _hook(checkout, "down").done
-    assert done.returncode == 2, done.stdout + done.stderr
-    assert CANNOT_JUDGE in done.stderr, done.stderr
-    assert f"could not judge '{TITLE}'" in done.stderr and "send the edit again" in done.stderr
-    assert PROMPT_LINE not in done.stdout + done.stderr
-
-
-def test_a_document_naming_no_plan_is_judged_by_no_judge(checkout: Path) -> None:
-    hooked = _hook(checkout, "pass", plan=None)
-    assert hooked.done.returncode == 2, hooked.done.stdout + hooked.done.stderr
-    assert "names no plan as a qualified id" in hooked.done.stderr, hooked.done.stderr
-    assert hooked.argv == [], hooked.argv
+def test_nothing_refused_is_committed_and_a_passing_edit_is(journey: Journey) -> None:
+    assert _committed(journey.refused) == 0
+    assert _committed(journey.unjudged) == 0
+    passed = journey.passed
+    assert passed.done.returncode == 0, passed.done.stdout + passed.done.stderr
+    assert _committed(passed) == 1, passed.records

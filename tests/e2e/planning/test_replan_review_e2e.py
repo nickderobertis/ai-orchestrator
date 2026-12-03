@@ -32,6 +32,9 @@ without the words presenting it as the run's applied record; `judging_codex.py` 
   planned) where its run reads it: on the board copy alone when it is first reviewed, and on
   the task itself. No judge reads it, nothing attests it, the launch gate never names it, and
   the description is judged and attested beside it, as the launch omits it.
+* **An attestation from before the engine's review stands.** A task attested as this host's
+  review attested one before it adopted `onepipeline plan review` — every run-written key
+  excluded, under the planner's bar — is not judged again, and the launch gate holds it valid.
 * **A defect is still refused.** A task whose criterion does not prove its goal is refused,
   its project with it, while its sibling is attested, and a description carrying the defect
   is refused.
@@ -394,6 +397,11 @@ class Sequence(NamedTuple):
     described: Review
     described_records: dict[str, dict[str, Any]]
     described_project: str
+    #: A plan whose `adopted` task the host's review attested before the engine's review was
+    #: adopted, and the engine's review of it beside an unattested `fresh` task.
+    predating: Review
+    predating_tasks: dict[str, str]
+    predating_gate: list[str]
 
 
 class SettledPlan(NamedTuple):
@@ -573,6 +581,22 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     _set(bench_, "project", own, {"onepipeline.publishing": {"session": "a-manager"}})
     rereview = _reviewed(bench_, own)
 
+    # A task attested as this host's review attested one before the engine's `plan review`
+    # was adopted: every run-written key excluded, under the planner's bar.
+    predating_plan = _project(bench_, f"predating-{tag}")
+    predating_tasks = {node: _task(bench_, predating_plan, node) for node in ("adopted", "fresh")}
+    excluded = [
+        word for key in engine_writeback_keys.run_written_keys() for word in ("--exclude", key)
+    ]
+    attested = store(
+        bench_,
+        *("task", "attest", predating_tasks["adopted"], "--kind", "plan-review"),
+        *("--by", "review-plan", "--bar", _bar(bench_), *excluded),
+    )
+    assert attested.returncode == 0, attested.stdout + attested.stderr
+    predating = _reviewed(bench_, predating_plan)
+    predating_gate = _gate(bench_, predating_plan)
+
     boarded_settled = _settled_plan(bench_, f"settled-board-{tag}", boarded=True)
     own_settled = _settled_plan(bench_, f"settled-own-{tag}", boarded=False)
     _move_bar(bench_, "plan-checklist", "checklist")
@@ -616,6 +640,9 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         described,
         {described_tasks["sound"]: described_records[described_tasks["sound"]]},
         described_project,
+        predating,
+        predating_tasks,
+        predating_gate,
     )
 
 
@@ -811,3 +838,16 @@ def test_a_withdrawn_task_is_never_judged_or_attested_and_the_gate_never_names_i
     assert settled.project_state == "valid"
     assert settled.records[settled.tasks[WITHDRAWN]]["state"] == "absent", settled.records
     assert WITHDRAWN not in settled.gate_before + settled.gate_refused + settled.gate_after
+
+
+def test_a_task_attested_before_the_engines_review_is_not_judged_again_and_stays_valid(
+    sequence: Sequence,
+) -> None:
+    review = sequence.predating
+    assert review.ran.returncode == 0, review.ran.stdout + review.ran.stderr
+    prompts = [str(turn.get("prompt")) for turn in review.turns]
+    assert not [prompt for prompt in prompts if _what("adopted") in prompt], prompts
+    assert [prompt for prompt in prompts if _what("fresh") in prompt], prompts
+    assert _refused_tasks(sequence.predating_gate, sequence.predating_tasks) == [], (
+        sequence.predating_gate
+    )

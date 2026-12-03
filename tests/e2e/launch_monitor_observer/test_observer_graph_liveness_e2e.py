@@ -90,8 +90,13 @@ PROGRESS_REPORT_ADDRESSEE = "worker"
 PROGRESS_REPORT_RESET_ON = {"source": "pipeline", "kind": "planner-surfaced"}
 
 #: The schema the shipped document has to declare: `background` requires 8, a `schedule`
-#: on a two-party member 9 and `scheduled_notes` 11, the first that admits every field.
-SCHEMA_VERSION = 11
+#: on a two-party member 9, `scheduled_notes` 11 and `idle_compact` 12, the first that
+#: admits every field.
+SCHEMA_VERSION = 12
+
+#: The monitor's idle compaction as the shipped document declares it: its agent
+#: conversation compacted while paused once its context exceeds this many tokens.
+MONITOR_IDLE_COMPACT = {"agent_above_tokens": 200000}
 
 #: The lines a member's fields are written on, read with a reader written for this one
 #: document rather than with a YAML library — the workspace installs none, and
@@ -297,8 +302,8 @@ def test_the_shipped_observer_graph_declares_a_paced_foreground_monitor() -> Non
     version = int(declared.group("version")) if declared is not None else None
     assert version == SCHEMA_VERSION, (
         f"{DAG_SCOPE_GRAPH} declares schema {version}, and `background` needs 8, a "
-        f"two-party `schedule` 9 and `scheduled_notes` 11: {SCHEMA_VERSION} is the first "
-        "that admits all three"
+        f"two-party `schedule` 9, `scheduled_notes` 11 and `idle_compact` 12: "
+        f"{SCHEMA_VERSION} is the first that admits all four"
     )
 
     monitor = _declared(MONITOR_MEMBER)
@@ -326,6 +331,12 @@ def test_the_shipped_observer_graph_declares_a_paced_foreground_monitor() -> Non
     assert sorted(members) == [MONITOR_MEMBER], (
         f"{DAG_SCOPE_GRAPH} declares the members {sorted(members)}; the monitor is the one "
         "observer member, and it writes the progress report its scheduled note times"
+    )
+    assert members[MONITOR_MEMBER].get("idle_compact") == MONITOR_IDLE_COMPACT, (
+        f"the `{MONITOR_MEMBER}` member declares `idle_compact: "
+        f"{members[MONITOR_MEMBER].get('idle_compact')}`, not {MONITOR_IDLE_COMPACT}: its "
+        "one conversation grows a turn every five minutes for a whole run, and nothing "
+        "compacts it between turns"
     )
 
 

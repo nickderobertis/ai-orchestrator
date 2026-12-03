@@ -7,9 +7,10 @@ budgets:
   # Basis: measured. Workload: one replan of a plan shaped like this host's print-stack plan,
   # 27 tasks with 4 newer board statuses, 5 board amendments and 3 tasks edited, with the
   # plans source's cache enabled as this host runs it; importing a task a live add created is
-  # not measured until the store can copy one back from a GitHub board. Evidence: refresh 1,
-  # review 1, review again 1, copy 3, launch gate 7, for 13 points. A step reading the board
-  # once per task adds at least 27, so 35 refuses it (manager ruling a2).
+  # not measured until the store can copy one back from a GitHub board. Evidence: refresh 5,
+  # review 8 (its refresh, then a board copy's amendment read for each edited task), review
+  # again 5, copy 3, launch gate 5, user-words gate 3, for 29 points. A step reading the
+  # board once per task adds at least 27, so 35 refuses it (manager ruling a2).
   - id: replan-github-points
     description: >-
       GitHub GraphQL points one replan of a typical board-copied plan spends on the plans
@@ -19,3 +20,19 @@ budgets:
     unit: points
     direction: max
     threshold: 35
+  # Basis: design. Measurement source: telemetry; check runtime added: about 1 second, the
+  # count recorded by a journey that runs anyway and this command. Workload: the same
+  # 27-task replan with 3 edited todo tasks, then `just review-plan` again. Evidence: the
+  # engine's `plan review` offers only records lacking a valid attestation, so the review
+  # judges the 3 edited tasks and the retried review none; a review judging every open task
+  # again spends at least 9, so 4 refuses it.
+  - id: replan-review-judge-calls
+    description: >-
+      Judge-only reviewer calls one replan's `just review-plan`, and a retried one, spend
+      after 3 of its todo tasks are edited. It protects the paid model spend a review of a
+      large plan draws, which a review judging unchanged records multiplies.
+    measure: reported
+    command: ["uv", "run", "--directory", "../../..", "python", "-m", "tests.budget_telemetry"]
+    unit: calls
+    direction: max
+    threshold: 4

@@ -7,14 +7,14 @@
 #
 #   * each of the plan's tasks the store's filtered check names, for `plan-review`, under the
 #     planner member's current bar (`oneagentgraph run graphs/planner.yaml --judge-only
-#     --member worker --bar-fingerprint`, the bar `scripts/review-plan-item.sh` attests
-#     under) — `--not-status done --not-status cancelled --state void --state absent` — so a
+#     --member worker --bar-fingerprint`, the bar `just review-plan` attests under) — `--not-status done --not-status cancelled --state void --state absent` — so a
 #     task is skipped by its own status exactly as the review skips it, the withdrawn tasks
 #     the launch omits among them, and a member project's task is outside this plan's
 #     `--tasks`;
 #   * the project, for `plan-review`, under the same bar;
 #   * the plan's design document — the document of the project rendered from
-#     `onepipeline:design-doc` — for `design-approval`, under the design-doc template's digest
+#     `onepipeline:design-doc`, found with `onetaskgraph document list --metadata
+#     onetaskgraph.template/template=onepipeline:design-doc` — for `design-approval`, under the design-doc template's digest
 #     as `onepipeline template resolve design-doc --json` states it, the bar `just
 #     approve-design` attests under.
 #
@@ -83,12 +83,14 @@ record "$lines"
 
 # Used only whole: a listing reporting errors, or holding a further page, could leave out the
 # document whose approval is what this checks.
-listed=$("$store" document list --source "${plan%%:*}" --project "$plan" --json --no-interactive)
-jq -e '(.errors // []) == [] and .next == null' >/dev/null <<<"$listed" || {
-    echo "plan-attestation-check: the plan store's listing of $plan's documents reported errors or a further page: $(jq -c '{errors, next}' <<<"$listed"); repair what it names, then retry" >&2
+listed=$("$store" document list --source "${plan%%:*}" --project "$plan" \
+    --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive)
+jq -e '(.errors // []) == [] and .next == null and (.items | type) == "array"
+    and all(.items[]; .id | type == "string" and test("^[^:\\s]+:\\S+$"))' >/dev/null <<<"$listed" || {
+    echo "plan-attestation-check: the plan store's listing of $plan's documents reported errors, a further page, or a document not named by a qualified id: $(jq -c '{errors, next, ids: [.items[]?.id]}' <<<"$listed" 2>/dev/null || printf '%s' "$listed"); repair what it names, then retry" >&2
     exit 2
 }
-found=$(jq -r '.items[] | select(.item.metadata["onetaskgraph.template"].template == "onepipeline:design-doc") | .id' <<<"$listed") ||
+found=$(jq -r '.items[].id' <<<"$listed") ||
     read_failed "find $plan's design document in its document listing"
 documents=()
 [ -z "$found" ] || mapfile -t documents <<<"$found"

@@ -400,14 +400,30 @@ check-plan plan:
 # every task and the project whose `plan-review` attestation is not valid under the current
 # bar, and attests each pass: an edited plan is re-reviewed by running it again, judging only
 # what changed. `just refresh-plan` runs first, so a task its board copy holds done or
-# withdrawn is skipped by its own status. `scripts/review-plan-item.sh <plan> <destination>` is
-# the command, and a task copied to several destinations is judged with the amendment of its
-# copy on `destination`, refused at exit 2 when it has no copy there; exit 1 is a judged refusal.
+# withdrawn is skipped by its own status. Then `just review-plan-records` reviews; exit 1 is a
+# judged refusal and 2 a record not judged.
 [group("planning")]
 [doc("Judge every unreviewed task and the project of a plan, attesting each pass.")]
 review-plan plan destination="plans":
     @just refresh-plan {{ quote(plan) }} {{ quote(destination) }}
-    @scripts/plan-store.sh scripts/review-plan-item.sh {{ quote(plan) }} {{ quote(destination) }}
+    @just review-plan-records {{ quote(plan) }} {{ quote(destination) }}
+
+# `just review-plan-records <source>:<project> [destination]` is the review alone, the
+# planning flows' `review` step: `onepipeline plan review` under kind `plan-review`, by
+# `review-plan`, at the planner member's bar fingerprint, offering each record to this host's
+# plan-edit hook (`scripts/review-plan-item.sh`, through the launch config). A task copied to
+# several destinations is judged with the amendment of its copy on `destination`, which the
+# hook reads from `ORCHESTRATOR_REVIEW_DESTINATION`, refused at exit 2 when it has no copy
+# there. Exit 0 reviewed, 1 refused, 2 not judged.
+[group("planning")]
+[doc("Review a plan's unreviewed records through the engine's plan review, without refreshing it first.")]
+review-plan-records plan destination="plans":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bar=$(scripts/plan-store.sh .venv/bin/oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint) && [ -n "$bar" ] ||
+        { echo "review-plan: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint' answers, then retry" >&2; exit 2; }
+    ORCHESTRATOR_REVIEW_DESTINATION={{ quote(destination) }} exec scripts/plan-store.sh scripts/onepipeline.sh plan review {{ quote(plan) }} \
+        --kind plan-review --by review-plan --bar "$bar" --launch-config config/onepipeline.launch.yaml
 
 # `just approve-design <source>:<project> [run]` records the user's approval on the board
 # copy's design document — `onetaskgraph document attest --kind design-approval`, under the
@@ -421,8 +437,9 @@ approve-design plan run="":
     #!/usr/bin/env bash
     set -euo pipefail
     plan={{ quote(plan) }}
-    document=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" --json --no-interactive |
-        jq -er --arg plan "$plan" '[.items[] | select(.item.metadata["onetaskgraph.template"].template == "onepipeline:design-doc") | .id] | if length == 1 then .[0] else error("approve-design: \($plan) holds \(length) design documents rendered from onepipeline:design-doc, not one; write it with just finish-plan \($plan) when there is none, or remove all but the current one with the plan store, then retry") end')
+    document=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
+        --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive |
+        jq -er --arg plan "$plan" '[.items[].id] | if length == 1 then .[0] else error("approve-design: \($plan) holds \(length) design documents rendered from onepipeline:design-doc, not one; write it with just finish-plan \($plan) when there is none, or remove all but the current one with the plan store, then retry") end')
     bar=$(scripts/onepipeline.sh template resolve design-doc --json | jq -er '.digest | select(type == "string" and . != "")') ||
         { echo "approve-design: the engine resolved no design-doc template digest to record the approval under; repair the template until 'scripts/onepipeline.sh template check design-doc' passes, then retry" >&2; exit 2; }
     scripts/plan-store.sh .venv/bin/onetaskgraph document attest "$document" --kind design-approval --by approve-design \
@@ -457,10 +474,11 @@ copy-plan plan destination="plans":
     destination={{ quote(destination) }}
     scripts/plan-store.sh .venv/bin/onetaskgraph project copy "$plan" --to "$destination" --documents --no-interactive
     [ -n "${ONEPIPELINE_STEP_OUTPUTS:-}" ] || exit 0
-    listed=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" --json --no-interactive)
+    listed=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
+        --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive)
     url=$(jq -er --arg plan "$plan" --arg to "$destination" '
         "copy-plan: the copy of \($plan) into \($to) recorded no design-document location to publish as design_url" as $none
-        | [.items[] | select(.item.metadata["onetaskgraph.template"].template == "onepipeline:design-doc")]
+        | .items
         | if length == 0 then error("\($none): \($plan) holds no design document rendered from onepipeline:design-doc; write it with just finish-plan \($plan), then retry")
           elif length > 1 then error("copy-plan: \($plan) holds \(length) design documents rendered from onepipeline:design-doc, not one, so which to link is unclear; remove all but the current one with the plan store, then retry")
           else (.[0].item.metadata["onetaskgraph.copy_locations"][$to].location // {}) as $at

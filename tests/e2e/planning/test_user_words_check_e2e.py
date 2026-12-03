@@ -29,9 +29,16 @@ shipped example plan, rendered under a template older still, passes the check to
 exactly the digests those templates resolved to before `user_words`, and a record naming any
 other digest, one nobody listed included, is held to every rule.
 
+A `user_words` answer not of the brief template's shape — an entry carrying a key the
+schema does not declare — is refused at every place the check runs, held to that schema by the
+plan store's `template validate --partial`.
+
 A copy whose origin is withheld, of a plan drafted in a local source other than `authoring`,
 is read through that source's copy links, past a local source whose root does not exist yet:
-it is accepted, and refused when the original's task differs from its description. A local
+it is accepted, and refused when the original's task differs from its description. The plan
+store finds the original by its own metadata match on the copy link — `project list
+--metadata onetaskgraph.copies/<copy's source>=<copy>`, and `task list --metadata` the same
+way for each task — which the bench's store records, never listing a source whole. A local
 source unreadable for any other reason, or a configuration the store cannot read, stops the
 check, naming what it could not read.
 
@@ -228,7 +235,41 @@ def _strip(bench_: Bench, kind: str, record: str, key: str) -> None:
     assert key not in store_json(bench_, kind, "answers", record), path.read_text("utf-8")
 
 
+def _misshape(bench_: Bench, record: str) -> None:
+    """Give each entry of the task ``record``'s stored `user_words` a key the brief's schema
+    does not declare, its body left as rendered."""
+    shown = store_json(bench_, "task", "show", record)
+    path = Path(str(_listed(shown)[0]["item"]["location"]["path"]))
+    text = path.read_text(encoding="utf-8")
+    marker = "<!-- onetaskgraph:template-answers\n"
+    head, rest = text.split(marker, 1)
+    block, tail = rest.split("\n-->", 1)
+    answers = yaml.safe_load(block)
+    answers["user_words"] = [{**entry, "said_by": "the user"} for entry in answers["user_words"]]
+    stored = yaml.safe_dump(answers, sort_keys=True, allow_unicode=True).rstrip("\n")
+    path.write_text(f"{head}{marker}{stored}\n-->{tail}", encoding="utf-8")
+    stored_words = store_json(bench_, "task", "answers", record)["user_words"]
+    assert isinstance(stored_words, list) and stored_words[0]["said_by"], stored_words
+
+
 # llmlint: ignore-end[tests_mirror_real_usage]
+
+
+#: The variable the bench's traced plan store appends each argv it is run with to.
+STORE_TRACE_ENV = "USER_WORDS_STORE_TRACE"
+
+
+def _traced_store(bench_: Bench) -> None:
+    """Replace the bench copy's `onetaskgraph` link with the real binary behind a trace."""
+    link = bench_.checkout / ".venv" / "bin" / "onetaskgraph"
+    link.unlink()
+    link.write_text(
+        "#!/bin/sh\n"
+        f'[ -z "${{{STORE_TRACE_ENV}:-}}" ] || printf \'%s\\n\' "$*" >>"${STORE_TRACE_ENV}"\n'
+        f'exec {shlex.quote(str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph"))} "$@"\n',
+        encoding="utf-8",
+    )
+    link.chmod(0o755)
 
 
 def _step(bench_: Bench, project: str) -> list[str]:
@@ -298,6 +339,7 @@ VARIANTS: dict[str, tuple[str, str]] = {
     "task-answers-stripped": ("{route}", "the task answers no user_words"),
     "description-answers-stripped": ("{plan}", "the description answers no user_words"),
     "guidance-stripped": ("{plan}", "the description answers no manager_guidance"),
+    "task-answers-misshaped": ("{route}", "entries not of the brief's shape"),
 }
 
 
@@ -325,6 +367,8 @@ def _vary(bench_: Bench, variant: str, plan: str) -> None:
             _strip(bench_, "project", plan, "user_words")
         case "guidance-stripped":
             _strip(bench_, "project", plan, "manager_guidance")
+        case "task-answers-misshaped":
+            _misshape(bench_, tasks["route"])
 
 
 class Journey(NamedTuple):
@@ -353,6 +397,9 @@ class Journey(NamedTuple):
     relayed: subprocess.CompletedProcess[str]
     relayed_differs: subprocess.CompletedProcess[str]
     relayed_differs_task: str
+    #: Every plan-store argv the accepted relayed copy's check ran, and that copy's id.
+    relayed_trace: list[str]
+    relayed_copy: str
     unreadable_source: subprocess.CompletedProcess[str]
     unlisted_sources: subprocess.CompletedProcess[str]
     #: The same plans checked small and with one task's answers over 128 KiB: accepted, and
@@ -469,6 +516,7 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         pytest.skip("just is not installed")
     tmp = tmp_path_factory.mktemp("user-words-check")
     bench_ = bench(tmp, oneharness_bin, SESSION, rendered_only_as_configured=True)
+    _traced_store(bench_)
     # The manager's user said every brief's words in the manager's session.
     # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this runs the real hook.
     user_turns.say(
@@ -585,11 +633,12 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
     # A source whose root does not exist yet, named to be listed before `board`, which the
     # check passes over on its way to the original; one whose root is a file, which stops it.
     gone = local_source("a-gone", tmp / "a-gone-root")
-    relayed = _checked(
-        bench_,
-        _relayed_copy(bench_, _draft(bench_, "relayed", BRIEF_WORDS, BRIEF_GUIDANCE, BOARD)),
-        **gone,
+    relayed_plan = _relayed_copy(
+        bench_, _draft(bench_, "relayed", BRIEF_WORDS, BRIEF_GUIDANCE, BOARD)
     )
+    trace = tmp / "relayed-store.trace"
+    relayed = _checked(bench_, relayed_plan, **gone, **{STORE_TRACE_ENV: str(trace)})
+    relayed_trace = trace.read_text(encoding="utf-8").splitlines()
     original = _draft(bench_, "relayed-differs", BRIEF_WORDS, BRIEF_GUIDANCE, BOARD)
     differs_task = _tasks(bench_, original)["route"]["id"]
     _render_task(bench_, str(differs_task), BRIEF_WORDS[1:])
@@ -645,6 +694,8 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         relayed,
         relayed_differs,
         str(copied_task),
+        relayed_trace,
+        relayed_plan,
         unreadable,
         unlisted,
         sized,
@@ -800,13 +851,33 @@ def test_a_copy_with_its_origin_withheld_is_read_through_a_local_source_other_th
     ], refused.stdout + refused.stderr
 
 
+def test_the_original_is_found_by_the_stores_metadata_match_on_its_copy_link(
+    journey: Journey,
+) -> None:
+    """The project and each task of the copy are found by their copy link, never by listing a
+    source's projects whole; and each `user_words` answer is held to the brief's schema by the
+    store's `template validate --partial`."""
+    trace = journey.relayed_trace
+    copy = journey.relayed_copy
+    match = f"--metadata onetaskgraph.copies/{RELAY}="
+    projects = [line for line in trace if line.startswith("project list ")]
+    assert [line for line in projects if f"{match}{copy} " in f"{line} "], trace
+    assert not [line for line in projects if "--source board" in line and match not in line]
+    tasks = [line for line in trace if line.startswith("task list ") and match in line]
+    copied = {one["id"] for one in _tasks(journey.bench, copy).values()}
+    assert {line.split(match, 1)[1].split()[0] for line in tasks} == copied, trace
+    validated = [line for line in trace if line.startswith("template validate ")]
+    assert validated and all("brief.md.j2" in one and "--partial" in one for one in validated)
+    assert not [line for line in trace if line.startswith("template render ")], trace
+
+
 def test_a_local_source_unreadable_or_unlisted_stops_the_check_naming_what_it_could_not_read(
     journey: Journey,
 ) -> None:
     """A source whose root is a file is named; a configuration that cannot be read at all
     stops the check at its first read, which it names as unchecked."""
     for done, named in (
-        (journey.unreadable_source, "could not list the a-broken source's projects"),
+        (journey.unreadable_source, "a-broken"),
         (journey.unlisted_sources, "was not checked; repair what it names"),
     ):
         said = done.stdout + done.stderr

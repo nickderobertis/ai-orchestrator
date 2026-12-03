@@ -22,6 +22,11 @@ One sequence on one bench (`planning_bench`), each step through the real recipe:
    the approval attests without adopting, and one reviewed task's criteria are edited on it. The
    orchestrate recipe refuses the plan naming that task; `just review-plan` spends exactly
    one judge-only call, for that task; the orchestrate recipe then launches the plan.
+
+Each run's `review` member runs `just review-plan-records`, the engine's `plan review` with
+this host's plan-edit hook: the planning run's attests the plan's every record, each
+`plan-review` by `review-plan` under the planner member's bar, and the finishing run's finds
+them all attested. No member of either run invokes the hook script itself.
 """
 
 from __future__ import annotations
@@ -64,6 +69,9 @@ from planning_bench import (
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("planning")]
 
+#: One `plan-review` attestation as the store's `--json` parses it: its fields are onetaskgraph's
+#: to declare and these tests compare them whole, so `Any` stands at that deserialization boundary.
+Attestation = dict[str, Any]
 #: Every member the planning template declares, by node id.
 PLANNING_NODES = [
     "refresh",
@@ -125,6 +133,44 @@ class Sequence(NamedTuple):
     finishing_approval: Approval
     driven_at_approval: object
     approved: subprocess.CompletedProcess[str]
+    reviewing: dict[str, Reviewing]
+    #: Each `plan-review` attestation the plan's records hold after both runs, by record.
+    attestations: dict[str, Attestation]
+    #: The planner member's bar fingerprint.
+    bar: str
+
+
+class Reviewing(NamedTuple):
+    """One planning project's review: every member's command, and what its review step said."""
+
+    commands: dict[str, list[str]]
+    said: str
+
+
+def _reviewing(bench: Bench, suffix: str, run_id: str) -> Reviewing:
+    """The authoring project ending ``suffix``'s member commands, and its run's review log."""
+    projects = store_json(bench, "project", "list", "--source", "authoring")
+    (project,) = [str(one["id"]) for one in _listed(projects) if suffix in str(one["id"])]
+    members = store_json(bench, "task", "list", "--source", "authoring", "--project", project)
+    commands = {
+        str(one["item"]["metadata"]["onepipeline.id"]): [
+            str(word) for word in one["item"]["metadata"].get("onepipeline.command") or []
+        ]
+        for one in _listed(members)
+    }
+    log = bench.runs / run_id / "commands" / "review.log"
+    return Reviewing(commands, log.read_text(encoding="utf-8") if log.is_file() else "")
+
+
+def _attestations(bench: Bench, plan: str) -> dict[str, Attestation]:
+    """The `plan-review` attestation ``plan``'s project and each task hold, by record."""
+    held = {}
+    tasks = store_json(bench, "task", "list", "--source", "authoring", "--project", plan)
+    shown = store_json(bench, "project", "show", plan)
+    for one in [*_listed(shown), *_listed(tasks)]:
+        recorded = one["item"]["metadata"].get("onetaskgraph.attestations") or {}
+        held[str(one["id"])] = recorded.get("plan-review") or {}
+    return held
 
 
 def _listed(answer: dict[str, object]) -> list[dict[str, Any]]:
@@ -232,6 +278,16 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     )
     after = _design_renders(bench_, native)
     finishing_approval = _approval(bench_, f"{native}-finishing-")
+    reviewing = {
+        "planning": _reviewing(bench_, f"{native}-planning-", planning_run),
+        "finishing": _reviewing(bench_, f"{native}-finishing-", finishing_run),
+    }
+    attestations = _attestations(bench_, f"authoring:{native}")
+    bar = run(
+        bench_,
+        ".venv/bin/oneagentgraph",
+        *("run", "graphs/planner.yaml", "--judge-only", "--member", "worker", "--bar-fingerprint"),
+    ).stdout.strip()
 
     driven_at_approval = status(bench_, finishing_run)["driven"]
     approved = just(bench_, "approve-design", f"{BOARD}:{native}", finishing_run)
@@ -283,6 +339,9 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         finishing_approval,
         driven_at_approval,
         approved,
+        reviewing,
+        attestations,
+        bar,
     )
     for one in runs_of(bench_):
         if not one.startswith("."):
@@ -574,3 +633,39 @@ def test_the_drafted_description_and_tasks_carry_the_brief_words_verbatim(
         _assert_carries_the_words(_content(bench, "task", record), "## Why")
     nodes = _nodes(sequence.planning)
     assert nodes["check"] == "done", nodes
+
+
+@pytest.mark.parametrize("template", ["planning", "finishing"])
+def test_each_review_step_runs_the_engines_plan_review_with_this_hosts_hook(
+    sequence: Sequence, template: str
+) -> None:
+    """The `review` member runs the recipe over the engine's `plan review`, which offers each
+    record to this host's hook as an `op: review` document and attests what it passes; no
+    member runs the hook script itself."""
+    reviewing = sequence.reviewing[template]
+    plan = f"authoring:{sequence.native}"
+    assert reviewing.commands["review"] == ["just", "review-plan-records", plan, BOARD], (
+        reviewing.commands
+    )
+    for member, command in reviewing.commands.items():
+        assert not any("review-plan-item" in word for word in command), (member, command)
+    if template == "planning":
+        for record in sequence.attestations:
+            assert f"attested {record}\n" in reviewing.said, reviewing.said
+        assert f"reviewed {len(sequence.attestations)} records of {plan}" in reviewing.said
+    else:
+        # The finishing run's review finds every record already attested under the bar.
+        assert f"reviewed 0 records of {plan}; {len(sequence.attestations)} already held" in (
+            reviewing.said
+        ), reviewing.said
+
+
+def test_every_attestation_the_reviews_record_is_the_plan_review_by_review_plan_under_the_bar(
+    sequence: Sequence,
+) -> None:
+    assert len(sequence.bar) == 64, sequence.bar
+    assert len(sequence.attestations) == 3, sequence.attestations
+    for record, attestation in sequence.attestations.items():
+        assert attestation.get("kind") == "plan-review", (record, attestation)
+        assert attestation.get("by") == "review-plan", (record, attestation)
+        assert attestation.get("bar") == sequence.bar, (record, attestation)

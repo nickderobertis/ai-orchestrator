@@ -108,12 +108,12 @@ members:
     title: "Review {{ plan }}"
     template: {file: step.md.j2}
     answers:
-      description: "`scripts/review-plan-item.sh` judges every unreviewed task and the project, and attests each pass."
+      description: "`just review-plan-records` reviews through `onepipeline plan review`: this host's plan-edit hook judges every unreviewed task and the project, and the engine attests each pass."
     depends_on: ["{{ native }}-planning-check"]
     metadata:
       onepipeline.id: review
       onepipeline.kind: command
-      onepipeline.command: [scripts/review-plan-item.sh, "{{ plan }}", "{{ destination }}"]
+      onepipeline.command: [just, review-plan-records, "{{ plan }}", "{{ destination }}"]
   - id: "{{ native }}-planning-design"
     title: "Write the design document of {{ plan }}"
     template: {file: design.md.j2}

@@ -25,6 +25,15 @@ the tree:
   config names, then every script those exec or source and every module they import —
   finds only residue, wrappers and `SHARED` files, and no `SHARED` file invokes a planning
   verb except where its entry says why.
+* **The review hook reads its plan from the engine.** `scripts/review-plan-item.sh`, the
+  plan-edit hook `onepipeline plan review` drives, invokes the plan store for nothing but the
+  board-copy amendment's `task show` and the engine for nothing at all: every store and engine
+  invocation it makes, however the binary is spelled — by path, by name, through a variable
+  or a wrapper naming it — is found and held to that, so its plan context is the hook
+  document's alone. And no tracked script or recipe parses a judge's `failed its bar` stderr,
+  filters documents on the design-doc template with jq, or renders the brief template to
+  validate an answer: the judge's `judge-verdict` envelope, `document list --metadata` and
+  `template validate` are those.
 * **`AGENTS.md` says so.** It names each residue file with what it computes and each
   wrapper with the verbs it calls, every verb named being one its file calls, and it no
   longer says a correction to a node a review cleared is checked deterministically only.
@@ -132,6 +141,7 @@ RECIPES = (
     "spikes",
     "check-plan",
     "review-plan",
+    "review-plan-records",
     "copy-plan",
     "approve-design",
 )
@@ -577,3 +587,150 @@ def test_agents_md_no_longer_says_a_cleared_correction_is_checked_deterministica
     ]
     assert not stale, stale
     assert "plan_edit_hook" in text and "scripts/review-plan-item.sh" in text
+
+
+#: The binaries whose invocations the review hook is held to, by what names each: its
+#: installed path or bare name, or a wrapper running it.
+HOOK_BINARIES = {
+    "onetaskgraph": re.compile(r"(?:.*/)?onetaskgraph"),
+    "onepipeline": re.compile(r"(?:.*/)?onepipeline(?:\.sh)?"),
+    "oneagentgraph": re.compile(r"(?:.*/)?oneagentgraph"),
+}
+#: The plan-store and engine verbs the hook may no longer call: its context is the document's.
+HOOK_FORBIDDEN = frozenset(
+    {
+        "onetaskgraph task list",
+        "onetaskgraph project show",
+        "onetaskgraph project graph",
+        "onetaskgraph project attestation check",
+        "onetaskgraph task attest",
+        "onetaskgraph project attest",
+        "onepipeline plan writeback-keys",
+    }
+)
+#: The one plan-store call the hook keeps: the board copy's amendment.
+HOOK_STORE_ADMITTED = frozenset({"onetaskgraph task show"})
+#: A shell word: a quoted string or a run of non-space characters.
+_WORD = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'|[^\s;|&)]+')
+
+
+def _words(text: str) -> list[str]:
+    """``text``'s words, a command substitution's or subshell's opening read as a separator."""
+    return [word.strip("\"'") for word in _WORD.findall(re.sub(r"\$\(|[(`]", " ", text))]
+
+
+def _binary_of(word: str) -> str | None:
+    for binary, pattern in HOOK_BINARIES.items():
+        if pattern.fullmatch(word):
+            return binary
+    return None
+
+
+def _verb(binary: str, words: list[str]) -> str:
+    """``binary`` and the subcommand words that follow it, up to its first flag or argument."""
+    verb = [binary]
+    for word in words[:3]:
+        if not re.fullmatch(r"[a-z][a-z-]*", word):
+            break
+        verb.append(word)
+    return " ".join(verb)
+
+
+class Alias(NamedTuple):
+    """A shell variable naming a binary: that binary, and the verb words its value carries."""
+
+    binary: str
+    leading: list[str]
+
+
+def hook_invocations(code: str) -> set[str]:
+    """Every plan-store, engine and graph-runner verb ``code`` invokes, by binary and verb.
+
+    A variable or array whose value names a binary is an alias of it, carrying any verb words
+    its value holds after the binary; every expansion of it — `$x`, `"$x"`, `${x}`,
+    `"${x[@]}"` — is an invocation of that binary with those words, then the words after the
+    expansion. A wrapper naming a binary, such as `scripts/onepipeline.sh`, is that binary."""
+    aliases: dict[str, Alias] = {}
+    for found in re.finditer(r"^\s*(?:local\s+|readonly\s+)?(\w+)=(\(?)(.*)$", code, re.MULTILINE):
+        value = found.group(3).rstrip(")")
+        words = _words(value)
+        for index, word in enumerate(words):
+            if (binary := _binary_of(word)) is not None:
+                aliases[found.group(1)] = Alias(binary, words[index + 1 :])
+                break
+    invoked: set[str] = set()
+    for line in code.splitlines():
+        assigned = re.match(r"^\s*(?:local\s+|readonly\s+)?(\w+)=", line)
+        if assigned and assigned.group(1) in aliases:
+            continue
+        words = _words(re.sub(r"^\s*(?:local\s+|readonly\s+)?\w+=", " ", line))
+        for index, word in enumerate(words):
+            expanded = re.fullmatch(r"\$\{?(\w+)(?:\[@\])?\}?", word)
+            if expanded and expanded.group(1) in aliases:
+                alias = aliases[expanded.group(1)]
+                invoked.add(_verb(alias.binary, [*alias.leading, *words[index + 1 :]]))
+            elif (binary := _binary_of(word)) is not None:
+                invoked.add(_verb(binary, words[index + 1 :]))
+    return invoked
+
+
+@pytest.mark.parametrize(
+    ("snippet", "verb"),
+    [
+        ('"$root/.venv/bin/onetaskgraph" task list --project x', "onetaskgraph task list"),
+        (
+            'st="$root/.venv/bin/onetaskgraph"\nx=$("$st" project show "$p")',
+            "onetaskgraph project show",
+        ),
+        ('st=.venv/bin/onetaskgraph\n"${st}" project graph "$p"', "onetaskgraph project graph"),
+        (
+            'st=onetaskgraph\n$st project attestation check "$p"',
+            "onetaskgraph project attestation check",
+        ),
+        ('j=(onetaskgraph task)\n"${j[@]}" attest "$id"', "onetaskgraph task attest"),
+        ('"$script_dir/onepipeline.sh" plan writeback-keys', "onepipeline plan writeback-keys"),
+        ('scripts/plan-store.sh onetaskgraph project attest "$p"', "onetaskgraph project attest"),
+    ],
+)
+def test_the_hook_scan_finds_a_call_however_the_binary_is_spelled(snippet: str, verb: str) -> None:
+    assert verb in hook_invocations(snippet), hook_invocations(snippet)
+
+
+def test_the_review_hook_reads_its_plan_from_the_hook_document_alone() -> None:
+    invoked = hook_invocations(_code("scripts/review-plan-item.sh"))
+    assert "oneagentgraph run" in invoked and "onetaskgraph task show" in invoked, invoked
+    forbidden = sorted(invoked & HOOK_FORBIDDEN)
+    assert not forbidden, f"scripts/review-plan-item.sh still calls {forbidden}"
+    store = sorted(
+        one
+        for one in invoked
+        if one.startswith(("onetaskgraph", "onepipeline")) and one not in HOOK_STORE_ADMITTED
+    )
+    assert not store, (
+        "scripts/review-plan-item.sh calls the plan store or the engine beyond the board copy's "
+        f"`task show`: {store}"
+    )
+
+
+#: What the released verbs replaced: parsing a judge's stderr verdict, filtering documents on
+#: the design-doc template with jq, and rendering the brief template to validate an answer.
+REPLACED_BY_RELEASES = {
+    "parses a judge's `failed its bar` stderr": re.compile(r"failed its bar"),
+    "filters documents on the design-doc template with jq": re.compile(
+        r"onetaskgraph\.template\"\]\.template\s*==\s*\"onepipeline:design-doc\""
+    ),
+    "renders the brief template to validate an answer": re.compile(
+        r"template render[^\n]*brief\.md\.j2(?:[^\n]*\\\n)*[^\n]*>\s*/dev/null"
+    ),
+}
+
+
+def test_no_script_or_recipe_does_what_a_release_now_does() -> None:
+    found = [
+        f"{path}: {what}"
+        for path in _tracked()
+        if path == "justfile" or (path.startswith("scripts/") and (REPO_ROOT / path).is_file())
+        for what, pattern in REPLACED_BY_RELEASES.items()
+        if pattern.search(_code(path))
+    ]
+    assert not found, "\n".join(found)

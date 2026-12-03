@@ -206,10 +206,10 @@ def test_work_only_the_guidance_asks_for_is_refused_and_left_unattested(
     plan = reviewed[which]
     said = plan.reviewed.stdout + plan.reviewed.stderr
     assert plan.reviewed.returncode != 0, said
-    # The finding is the judge's refusal over the judged material, which names the task by its
-    # title and node id.
+    # The finding is the judge's refusal, and the engine's review names the refused task by
+    # its title, as the plan-edit hook's one-line summary gives it.
     assert JUDGE_UNLESS_REFUSAL in said, said
-    assert '"title":"feat: page"' in said and '"onepipeline.id":"page"' in said, said
+    assert "the plan reviewer refused 'feat: page': " in said, said
     assert plan.attestation != "valid", plan.attestation
 
 

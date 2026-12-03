@@ -1824,8 +1824,8 @@ PLANTED_CREDENTIAL = "not-a-real-token-planted-by-this-journey"
 #: Records whether the board credential reached the delegated command, which the shared
 #: trace cannot say: it records argv, and a credential is not on one. As the plan store it
 #: answers a document listing with one design document, which `just approve-design` reads
-#: before it attests, and an empty graph of the plan, which `just review-plan` reads its
-#: tasks' dependency edges from before it judges.
+#: before it attests, the plan's own record, which `just refresh-plan` reads, and the
+#: planner member's bar fingerprint, which `just review-plan-records` hands the engine.
 CREDENTIAL_RECORDING_UV = """#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "${GH_PROJECTS_TOKEN-<unset>}" >>"$TRACE_FILE"
@@ -1835,16 +1835,9 @@ case "$*" in
   "document list "*)
     printf '{"items":[{"id":"plans:example-design","item":{"metadata":'
     printf '{"onetaskgraph.template":{"template":"onepipeline:design-doc"}}}}]}\n' ;;
-  "task list "*)
-    printf '{"items":[],"errors":[],"next":null}\n' ;;
   "project show "*)
     printf '{"items":[{"id":"plans:example","item":'
     printf '{"title":"Example","content":"The brief."}}],"errors":[]}\n' ;;
-  "project graph "*)
-    printf '{"schema_version":1,"project":"plans:example","direction":"td",'
-    printf '"group_by":null,"nodes":[],"edges":[]}\n' ;;
-  "project attestation check "*)
-    printf '{"kind":"plan-review","state":"valid","tasks":[]}\n' ;;
   *"--bar-fingerprint"*)
     printf 'sha256:stand-in-bar\n' ;;
   "template resolve "*)
@@ -1866,7 +1859,7 @@ BOARD_RECIPES = (
     BoardRecipe("plans", ("project", "list")),
     BoardRecipe("check-plan", ("plans:example",)),
     BoardRecipe("refresh-plan", ("authoring:example",)),
-    BoardRecipe("review-plan", ("plans:example",)),
+    BoardRecipe("review-plan-records", ("plans:example",)),
     BoardRecipe("copy-plan", ("authoring:example",)),
     BoardRecipe("approve-design", ("plans:example",)),
     BoardRecipe("finish-plan", ("plans:example",)),
@@ -2407,11 +2400,10 @@ def test_a_reader_of_the_run_written_keys_refuses_an_engine_answering_none(
 ) -> None:
     """The run-written keys are the engine's answer, so an unusable answer stops the reader.
 
-    `scripts/review-plan-item.sh` and `just refresh-plan` leave those keys out of what a
-    review attests and strip them from an authoring plan; read as an empty list, the review
-    would attest a digest a run's next write voids and the refresh would keep the run's
-    record in the plan. So each exits non-zero, naming the verb it asked, before it reads
-    or writes the plan store.
+    `just refresh-plan`, which `just review-plan` runs first, strips those keys from an
+    authoring plan; read as an empty list, the refresh would keep the run's record in the
+    plan, and the review after it would judge it. So each exits non-zero, naming the verb it
+    asked, before it reads or writes the plan store.
     """
     checkout, trace = _checkout(tmp_path)
 

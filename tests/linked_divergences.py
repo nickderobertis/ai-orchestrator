@@ -27,23 +27,43 @@ class Divergence(NamedTuple):
     because: str
 
 
+#: The key the onetaskgraph family onefollowup links is declared under, beside the engine's.
+ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
+
 #: The pins that may not be reconciled today, each with the measured pair it was
 #: declared against. A divergence is permitted where the linked release is not
 #: installable from PyPI at all, or where this host's own verbs must run a later release
 #: than any engine links — never as a convenience, and never as "not yet looked at",
 #: because both read identically from here a release cycle later. A linked crate family
 #: is declared under its pin's name, as `tests/test_linked_libraries.py`'s
-#: `RECONCILED_FAMILIES` keys it.
+#: `RECONCILED_FAMILIES` keys it, and the plan store onefollowup links under
+#: `ONEFOLLOWUP_PLAN_STORE`.
 DECLARED_DIVERGENCES: dict[str, Divergence] = {
+    # onefollowup links its own plan store rather than the engine's: keyed by the linking
+    # tool and the family, so `tests/test_linked_libraries.py`'s onefollowup gate reads it.
+    ONEFOLLOWUP_PLAN_STORE: Divergence(
+        linked="0.17.5",
+        pinned="0.17.6",
+        because=(
+            "the host's planning wrappers run the onetaskgraph CLI's `document list "
+            "--metadata`, `project list --metadata` and `template validate`, which 0.17.6 "
+            "first carries, while the newest onefollowup-cli, 0.17.0, links onetaskgraph "
+            "0.17.5, which carries every store access a follow-up batch makes; an "
+            "onefollowup release linking onetaskgraph 0.17.6 or later, adopted between runs, "
+            "retires it"
+        ),
+    ),
     "onetaskgraph": Divergence(
         linked="0.17.4",
-        pinned="0.17.5",
+        pinned="0.17.6",
         because=(
-            "the host renders plan and follow-up tasks with the onetaskgraph CLI, and only "
-            "0.17.5 reads the `items: any` criteria list the adopted engine 0.125.0's built-in "
-            "plan-task declares; that engine links 0.17.4, which carries everything a dispatch "
-            "reads; an onepipeline release linking onetaskgraph 0.17.5 or later, adopted between "
-            "runs, retires it"
+            "the host's planning wrappers run the onetaskgraph CLI's `document list "
+            "--metadata`, `project list --metadata` and `template validate`, which 0.17.6 "
+            "first carries, and render plan and follow-up tasks with the `items: any` criteria "
+            "list the adopted engine 0.125.0's built-in plan-task declares, which only 0.17.5 "
+            "and later read; that engine links 0.17.4, which carries everything a dispatch "
+            "reads; an onepipeline release linking onetaskgraph 0.17.6 or later, adopted "
+            "between runs, retires it"
         ),
     ),
 }

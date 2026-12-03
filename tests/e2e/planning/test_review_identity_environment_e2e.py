@@ -1,7 +1,8 @@
 """Every plan review starts its judges with the identity environment its harness configs name.
 
-`scripts/review-plan-item.sh` is the one review command: the engine's `plan_edit_hook` and
-what `just review-plan` runs. Its judges run under `oneharness.judge.toml` and its chain,
+`scripts/review-plan-item.sh` is the one review command: the engine's `plan_edit_hook`, run
+for a live edit and for each record `just review-plan`'s `onepipeline plan review` offers.
+Its judges run under `oneharness.judge.toml` and its chain,
 whose `env_from` names the alternate Codex home and every Claude identity's config
 directory, and whose run-level grant names `$ORCHESTRATOR_DECLINE_RULING`; the real
 `oneharness` refuses before judging when any is unset (ai-orchestrator#2547). So this

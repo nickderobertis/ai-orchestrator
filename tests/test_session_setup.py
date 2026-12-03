@@ -1625,7 +1625,9 @@ def test_a_credential_a_detached_start_echoes_is_recorded_redacted(tmp_path: Pat
     raw = (_record_dir(tmp_path) / "timing.log").read_bytes().splitlines(keepends=True)
     assert all(len(line) <= LINE_BYTES for line in raw)
     assert not any(re.search(rb"[\x00-\x09\x0b-\x1f\x7f]", line) for line in raw)
-    cut = [line for line in raw if b"a" * 200 in line]
+    # Found by the start of its long segment rather than all of it: a longer temporary
+    # root moves where the cut falls, and the cut may land inside that segment.
+    cut = [line for line in raw if b"/" + b"a" * 20 in line]
     assert [len(line) for line in cut] == [LINE_BYTES], cut
 
 

@@ -25,13 +25,15 @@
 # A `user_words` answer is held to its shape by the plan store itself, against the one schema
 # `templates/brief.md.j2` declares for it (the drift test in
 # `tests/manager_guidance/test_brief_variables_guidance.py` holds `plan-task` and
-# `plan-description` to the same one), by rendering the brief with it: no copy of that schema
-# is kept here.
+# `plan-description` to the same one), with `onetaskgraph template validate --partial`: no copy
+# of that schema is kept here.
 #
 # A copy keeps no stored answers, so it is read through the record it was copied from: the one
 # its `onetaskgraph.origin` names, or, on a board withholding that, the record of a local
 # source (`authoring`, or another private one such as `test-fixtures`) whose
-# `onetaskgraph.copies` link names it. A project rendered from neither plan template, such as a
+# `onetaskgraph.copies` link names it, found by the store's own metadata match on that link
+# (`project list --metadata onetaskgraph.copies/<copy's source>=<copy>`, and `task list
+# --metadata` the same way for each task). A project rendered from neither plan template, such as a
 # spikes project, is outside the check. A record whose provenance digest is one of the
 # `legacy` digests below, rendered under a `plan-task` or `plan-description` from before those
 # templates declared `user_words`, is exempt, so legacy and in-flight plans are not refused
@@ -122,15 +124,15 @@ answers_of() {
 }
 
 # ``$1``'s stored answers with `shaped` added: whether its `user_words`, when it holds a
-# non-empty list, is one the brief template's schema accepts, as the plan store renders it.
+# non-empty list, is one the brief template's schema accepts, as the plan store validates it.
 shaped() {
     local words status=0
     words=$(jq -c 'if (.user_words | type) == "array" and (.user_words | length) > 0 then .user_words else empty end' <<<"$1") ||
         read_failed "read a stored user_words answer" "$1"
     if [ -n "$words" ]; then
-        jq -c '{title: "-", plan_project: "a:b", manager_guidance: "", user_words: .}' <<<"$words" >"$scratch/words.json" ||
+        jq -c '{user_words: .}' <<<"$words" >"$scratch/words.json" ||
             read_failed "write a stored user_words answer to $scratch/words.json"
-        "$store" template render "$root/templates/brief.md.j2" --answers "$scratch/words.json" \
+        "$store" template validate "$root/templates/brief.md.j2" --answers "$scratch/words.json" --partial \
             --no-interactive >/dev/null 2>"$said" || status=$?
         [ "$status" -eq 0 ] || [ "$status" -eq 2 ] || read_failed "hold a user_words answer to the brief template's schema ($(cat -- "$said" 2>/dev/null))"
     fi
@@ -149,63 +151,47 @@ if ! jq -e '.["onetaskgraph.template"].template == "onepipeline:plan-description
     exit 0
 fi
 
-# A local source's projects, every page of them, written one JSON item per line to the file
-# `listed_projects <source> <file>` names, so a source holding thousands is never one
-# argument. A local source whose root does not exist yet holds no record and writes none.
-listed_projects() {
-    local listed next page=()
-    : >"$2" || read_failed "write the $1 source's projects to $2"
-    if ! absent=$(jq -r --arg source "$1" '[.[] | select(.source == $source and .state != "available")
-        | .error.message | strings | select(test("cannot canonicalize root .*No such file or directory"))]
-        | length > 0' <<<"$sources"); then
-        read_failed "read from the configuration's source list whether the $1 source's root exists" "$sources"
-    fi
-    [ "$absent" = false ] || return 0
-    while :; do
-        if ! listed=$("$store" project list --source "$1" "${page[@]}" --json --no-interactive) ||
-            ! jq -e '(.errors // []) == [] and (.items | type) == "array"
-                and all(.items[]; .id | type == "string") and ((.next // null) | . == null or type == "string")' >/dev/null <<<"$listed"; then
-            read_failed "list the $1 source's projects as pages of projects" "${listed:-}"
-        fi
-        if ! jq -c '.items[]' <<<"$listed" >>"$2" || ! next=$(jq -r '.next // ""' <<<"$listed"); then
-            read_failed "gather the $1 source's projects"
-        fi
-        [ -n "$next" ] || break
-        page=(--page "$next")
-    done
-}
-
-# The local record of `$listing` whose copy link names the plan, or nothing.
-copied_from() {
-    jq -rs --arg plan "$plan" '[.[] | select((.item.metadata["onetaskgraph.copies"] // {})
-        | to_entries | any(.value == $plan)) | .id] | first // empty' "$1" ||
-        read_failed "read which record of $1 $plan was copied from"
-}
-
-# Only local sources are read, never a remote board, which would spend its quota. The
-# `authoring` projects are always read, as the plan's planning projects are among them.
+# Only local sources are read, never a remote board, which would spend its quota; `authoring`
+# first. A local source whose root does not exist yet holds no record and is not asked.
 if ! sources=$("$store" sources list --json --no-interactive) ||
-    ! local_sources=$(jq -er 'if type == "array" then .[] | select(.kind == "local-md") | .source | strings
+    ! local_sources=$(jq -er 'if type == "array" then
+            [.[] | select(.kind == "local-md" and ((.state == "available") or ([.error.message | strings
+                | select(test("cannot canonicalize root .*No such file or directory"))] | length == 0)))
+            | .source | strings] | (map(select(. == "authoring")) + map(select(. != "authoring"))) | .[]
         else error("not a list of sources") end' <<<"$sources"); then
     read_failed "list this configuration's local sources" "${sources:-}"
 fi
-authoring="$scratch/authoring.jsonl"
-listed_projects authoring "$authoring"
+
+# The local record whose copy link names the copy `$2` under the copy's own source, as the
+# store's metadata match answers `$1 list` — `project` over each local source, `authoring`
+# first, or `task` over the project the plan was copied from — or nothing, answered empty and
+# successfully, since a record no local one was copied to is its own original and each caller
+# falls back to it. Further words are that listing's own flags.
+original_of() {
+    local verb=$1 copy=$2 one_source listed
+    shift 2
+    while IFS= read -r one_source; do
+        [ -n "$one_source" ] || continue
+        if ! listed=$("$store" "$verb" list --source "$one_source" "$@" \
+            --metadata "onetaskgraph.copies/${copy%%:*}=$copy" --json --no-interactive) ||
+            ! jq -e '(.errors // []) == [] and (.next // null) == null and (.items | type) == "array"
+                and all(.items[]; .id | type == "string")' >/dev/null <<<"$listed"; then
+            read_failed "find the local $verb $copy was copied from" "${listed:-}"
+        fi
+        jq -er '.items[0].id // empty' <<<"$listed" 2>/dev/null && return 0
+    done <<<"${sources_asked:-$local_sources}"
+    return 0
+}
+
 # A copy's recorded origin, or else, for a record keeping no answers of its own as a copy
 # keeps none, the local record whose own copy link names it: a public board withholds the
-# origin, and the side it was copied from keeps the link either way. Any local source after
-# `authoring` is read only while none has named it.
+# origin, and the side it was copied from keeps the link either way.
 source_plan=$(jq -r '.["onetaskgraph.origin"] // empty' <<<"$description") ||
     read_failed "read the origin $plan's metadata records"
 described='{}'
 [ -n "$source_plan" ] || described=$(answers_of project answers "$plan") || exit 2
 if [ -z "$source_plan" ] && [ "$described" = '{}' ]; then
-    source_plan=$(copied_from "$authoring")
-    while IFS= read -r one_source; do
-        [ -z "$source_plan" ] && [ "$one_source" != authoring ] || continue
-        listed_projects "$one_source" "$scratch/other.jsonl"
-        source_plan=$(copied_from "$scratch/other.jsonl")
-    done <<<"$local_sources"
+    source_plan=$(original_of project "$plan") || exit 2
 fi
 if [ -z "$source_plan" ]; then
     source_plan=$plan
@@ -237,22 +223,11 @@ if ! tasks=$("$store" task list --source "${plan%%:*}" --project "$plan" --not-s
         and all(.items[]; (.id | type == "string") and (.item.metadata | type == "object"))' >/dev/null <<<"$tasks"; then
     read_failed "list $plan's open tasks whole" "${tasks:-}"
 fi
-# Each copied task's original record by its copy link, read from the source it was copied
-# from, which keeps the answers a copy does not.
-copied='{}'
-if [ "$source_plan" != "$plan" ]; then
-    if ! authored=$("$store" task list --source "${source_plan%%:*}" --project "$source_plan" --all --json --no-interactive) ||
-        ! jq -e '(.errors // []) == [] and .next == null and (.items | type) == "array"' >/dev/null <<<"$authored" ||
-        ! copied=$(jq -c '[.items[] | .id as $id | (.item.metadata["onetaskgraph.copies"] // {}) | to_entries[]
-            | {key: .value, value: $id}] | from_entries' <<<"$authored"); then
-        read_failed "list the tasks of $source_plan, which $plan was copied from, whole" "${authored:-}"
-    fi
-fi
-if ! held_tasks=$(jq -r --argjson legacy "$legacy" --argjson copied "$copied" '.items[]
+if ! held_tasks=$(jq -r --argjson legacy "$legacy" '.items[]
     | select(.item.metadata["onetaskgraph.template"].template == "onepipeline:plan-task")
     | select(.item.metadata["onetaskgraph.template"].digest as $digest | $legacy | index($digest) | not)
-    | [.id, (.item.metadata["onetaskgraph.origin"] // $copied[.id] // .id)]
-    | if all(.[]; type == "string" and test("^[^:\\s]+:\\S+$")) then @tsv else error("\(.[0]) names no qualified origin") end' <<<"$tasks"); then
+    | [.id, (.item.metadata["onetaskgraph.origin"] // "")]
+    | if (.[0] | test("^[^:\\s]+:\\S+$")) and (.[1] | type == "string") then @tsv else error("\(.[0]) names no qualified id") end' <<<"$tasks"); then
     read_failed "read, as qualified ids, which of $plan's open tasks are rendered from plan-task and where each was copied from"
 fi
 # Every record's answers reach jq through a file or stdin, never an argument, so a plan whose
@@ -261,6 +236,13 @@ task_answers="$scratch/task-answers.jsonl"
 : >"$task_answers" || read_failed "write under $scratch"
 while IFS=$'\t' read -r id origin; do
     [ -n "$id" ] || continue
+    # A copied task's original, by its copy link, from the project the plan was copied from,
+    # which keeps the answers a copy does not.
+    if [ -z "$origin" ] && [ "$source_plan" != "$plan" ]; then
+        origin=$(sources_asked=${source_plan%%:*} original_of task "$id" --project "$source_plan" --all) || exit 2
+    fi
+    origin=${origin:-$id}
+    [[ "$origin" =~ ^[^:[:space:]]+:[^[:space:]]+$ ]] || read_failed "find, as a qualified id, the task $id was copied from"
     answer=$(answers_of task answers "$origin") || exit 2
     answer=$(shaped "$answer") || exit 2
     jq -c --arg id "$id" '{id: $id, answers: .}' <<<"$answer" >>"$task_answers" ||
@@ -271,7 +253,26 @@ done <<<"$held_tasks"
 # answer names the authoring plan and which records `user_words`, or none. `just plan` ids
 # each `<native>-planning-<YYYYmmddHHMMSS>`, so the latest id is the latest project; a
 # local-md source records no creation time to order by.
+# The `authoring` projects are listed whole, every page of them, one JSON item per line, as
+# no metadata of a planning project names the plan it plans: that is its `plan` answer.
 brief='null'
+authoring="$scratch/authoring.jsonl"
+: >"$authoring" || read_failed "write the authoring source's projects to $authoring"
+if [ "$held" = true ] && grep -qx authoring <<<"$local_sources"; then
+    page=()
+    while :; do
+        if ! listed=$("$store" project list --source authoring ${page[@]+"${page[@]}"} --json --no-interactive) ||
+            ! jq -e '(.errors // []) == [] and (.items | type) == "array"
+                and all(.items[]; .id | type == "string") and ((.next // null) | . == null or type == "string")' >/dev/null <<<"$listed"; then
+            read_failed "list the authoring source's projects as pages of projects" "${listed:-}"
+        fi
+        if ! jq -c '.items[]' <<<"$listed" >>"$authoring" || ! next=$(jq -r '.next // ""' <<<"$listed"); then
+            read_failed "gather the authoring source's projects"
+        fi
+        [ -n "$next" ] || break
+        page=(--page "$next")
+    done
+fi
 if [ "$held" = true ]; then
     native=${source_plan#*:}
     if ! candidates=$(jq -rs --arg prefix "authoring:$native-planning-" '[.[]

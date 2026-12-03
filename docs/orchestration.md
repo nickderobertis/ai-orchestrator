@@ -327,7 +327,7 @@ which is the point of it. Its members, in order:
 | `draft` | planner, `graphs/planner.yaml` | writes the plan into `authoring`, and `<plan>-spikes` when it needs a measurement |
 | `spikes` | command | `just spikes <plan>`: runs `<plan>-spikes`, its spikes and then its `finalize`, to its ending in the same flow when the draft created one; `done` at once otherwise |
 | `check` | command | `just check-plan <plan>`: the engine's plan load, then the user-words check |
-| `review` | command | `scripts/review-plan-item.sh <plan> <destination>` |
+| `review` | command | `just review-plan-records <plan> <destination>`: `onepipeline plan review` through this host's plan-edit hook |
 | `design` | design-doc writer, `graphs/design-doc.yaml` | renders the design document as a document of the plan |
 | `copy` | command | `just copy-plan <plan> <destination>`, publishing the step output `design_url` |
 | `approve-design` | `kind: human` | raises the question asking the user to approve the board copy's design, linking `design_url` |
@@ -372,52 +372,57 @@ launches its one run detached, which is owed a watch of its own. A flow that end
 or dies is owed closure: report it, then `just unwatched --acknowledge-flow <ID> --reason
 "<why>"`. `just orchestrate` is one run, and is not a flow.
 
-**The review is an attestation the plan store keeps.** `just review-plan <source>:<project>`
-is `scripts/review-plan-item.sh`, the planning run's `review` step exactly. Its bar is the
-planner member's fingerprint, `oneagentgraph run graphs/planner.yaml --judge-only --member
-worker --bar-fingerprint`; every task whose `plan-review` attestation does not check `valid`
-under it, as the store's filtered check names it (`onetaskgraph project attestation check
---tasks --not-status done --not-status cancelled --state void --state absent`), is judged by that judge-only run
-under the planner persona's plan-review bar (`personas/planner.yaml`), never its own worker
-persona's completion bar, and on a pass attested with `onetaskgraph task attest --kind
-plan-review`; then the project's description is judged by the same panel with no persona
-named, with every task beside it, and attested with `onetaskgraph project attest`. A task whose
-own status is `done` — the board copy's, which the refresh before every review brings in,
-whether a run settled it or a person marked it — is delivered work: it is never judged, whatever its text and whatever
-the store answers for its record, and the launch gate never refuses it; the description's judge
-reads it under `delivered/` rather than `tasks/`, as context the description is never refused
-for. A task withdrawn where its run reads it — the store's `cancelled` status, which it answers
-for a board issue closed as not planned — is never judged or attested and is left out of
-everything the description's judge reads, because the launch omits it by that same status and
-so the launch gate never holds it to a review. A task its run amended carries the amendment verbatim after its body — its own, or its board
-copy's read through its copy link, since the refresh copies status alone — in a section
-presenting it as the run's applied record — criteria the run added by a live edit, part of the
-task's bar, and not a ruling the plan records, so no ruling reference is expected of it — and
-every judge is told that a task's own text is not expected to restate its amendment, which
-binds where the two differ, and that a task is judged alone, the plan's other files context, so
-a sibling's defect is refused in the sibling's own judgment. Which copy's amendment that is
-turns on the review's optional `destination`, the second argument of
-`scripts/review-plan-item.sh <plan> [destination]` and the key of the task's
-`onetaskgraph.copies` that `just refresh-plan` reads: a link naming one copy is read whatever is
-named; of a link naming several, the copy under that exact key is read alone, and a key the link
-lacks refuses at exit 2 naming the key asked for and the keys present; with no destination named
-every copy is read, the one amendment text they hold binds, a copy holding none never disagrees,
-and two different texts refuse at exit 2 naming the copies, for the review to be run for the
-destination whose run binds. `just review-plan` and the planning runs' `review` step pass the
-destination they were given. The judge panel is
+**The review is an attestation the plan store keeps, and the engine drives it.** `just
+review-plan <source>:<project> [destination]` refreshes the plan, then runs `just
+review-plan-records`, the planning run's `review` step exactly: `onepipeline plan review
+<plan> --kind plan-review --by review-plan --bar <bar> --launch-config
+config/onepipeline.launch.yaml`, whose bar is the planner member's fingerprint,
+`oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint`. The
+engine offers its plan-edit hook, `scripts/review-plan-item.sh`, every open task whose
+`plan-review` attestation does not check `valid` under that bar, one at a time under `op:
+review`, then — when no task was refused and its own attestation is not valid — the
+project's description, and attests each pass, leaving every key `onepipeline plan
+writeback-keys` names out of its digest, so a run's later write-back never voids it; an
+attestation recorded before the engine drove the review, under the same kind, `by` label,
+bar and exclusions, is as valid as one it records. The hook judges the one record the
+document's `record` names, with that judge-only run under the planner persona's plan-review
+bar (`personas/planner.yaml`), never its own worker persona's completion bar, and reads the
+verdict from the run's `judge-verdict` envelope. Everything it lays out beside that record
+is the document's `context`, the plan as the engine loaded it: a task whose own status is
+`done` — the board copy's, which the refresh before every review brings in, whether a run
+settled it or a person marked it — is delivered work, never offered, laid out under
+`delivered/` rather than `tasks/` as context the description is never refused for, and
+never refused by the launch gate; a task withdrawn where its run reads it — the store's
+`cancelled` status, which it answers for a board issue closed as not planned — is not in
+`context` at all, because the launch omits it by that same status and so the launch gate
+never holds it to a review. A task its run amended carries the amendment verbatim after its
+body — the document's `amendment` for it, or, when that is `null`, its board copy's, read
+through its copy link with `onetaskgraph task show`, since the refresh copies status alone
+— in a section presenting it as the run's applied record — criteria the run added by a live
+edit, part of the task's bar, and not a ruling the plan records, so no ruling reference is
+expected of it — and every judge is told that a task's own text is not expected to restate
+its amendment, which binds where the two differ, and that a task is judged alone, the plan's
+other files context, so a sibling's defect is refused in the sibling's own judgment. Which
+copy's amendment that is turns on the review's `destination`, which `just
+review-plan-records` hands the hook as `ORCHESTRATOR_REVIEW_DESTINATION`, the key of the
+task's `onetaskgraph.copies` that `just refresh-plan` reads: a link naming one copy is read
+whatever is named; of a link naming several, the copy under that exact key is read alone,
+and a key the link lacks refuses at exit 2 naming the key asked for and the keys present;
+with no destination named every copy is read, the one amendment text they hold binds, a copy
+holding none never disagrees, and two different texts refuse at exit 2 naming the copies,
+for the review to be run for the destination whose run binds. The judge panel is
 `graphs/planner.yaml`'s: the planner's `reviewer` and the `plan-checklist` llmlint judge
 under `config/plan-checklist.llmlint.yml`, whose rules read each record's metadata — budget
-records, the unit — as well as its body. Each judged record's front matter carries its title,
-`depends_on` and metadata, and the description's `tasks` list each task's: `depends_on` is the
-ids of the tasks it depends on, `[]` for none, read once from the store's own graph of the plan
-(`onetaskgraph project graph --format json --complete`), so a judge's ordering verdict rests on
-the plan's real edges; a graph the store cannot answer whole stops the review at exit 2 with
-nothing judged or attested. Whether an attestation is `valid`, `void` with its
-reason, or `absent` is the store's answer: editing a task voids its attestation, and moving
-the bar — the planner graph's judge configuration — voids every one, so an
-edited plan is re-reviewed by running the recipe again, which judges only what changed. Exit
-**0** is everything reviewed, **1** a judged refusal with nothing recorded for it, **2**
-something that could not be read or judged. A deliberate departure from a checklist rule is
+records, the unit — as well as its body. Each laid-out record's front matter carries its
+title, `depends_on` and metadata as the document gives them, and the description's `tasks`
+list each task's: `depends_on` is the ids of the tasks it depends on, `[]` for none, the
+store's own dependency edges, which `graph.json` holds whole, so a judge's ordering verdict
+rests on the plan's real edges; a plan the engine cannot load reviews nothing, at exit 2.
+Whether an attestation is `valid`, `void` with its reason, or `absent` is the store's
+answer: editing a task voids its attestation, and moving the bar — the planner graph's judge
+configuration — voids every one, so an edited plan is re-reviewed by running the recipe
+again, which judges only what changed. Exit **0** is everything reviewed, **1** a judged
+refusal with nothing recorded for it, **2** something that could not be read or judged. A deliberate departure from a checklist rule is
 one `llmlint: ignore-file` line naming the rule and giving the reason, in the departing task
 or under **Decided** in the description's overview; the checklist runs with
 `--no-ignore-check`, and the design document lists every departure for the user to approve.
@@ -1038,9 +1043,9 @@ sibling, `oneagentgraph validate graphs/dag-scope.yaml`.
   attaches a monitor to none of its runs. There is no environment variable for any of
   them; the flag is the only way to move it.
 
-  The document declares **schema 11**, the first that admits every field it uses: the
-  monitor's `background` needs 8, its `schedule`, on a two-party member, 9, and its
-  `scheduled_notes` with their `reset_on`, 11. `onepipeline` composes one task for this graph — it states
+  The document declares **schema 12**, the first that admits every field it uses: the
+  monitor's `background` needs 8, its `schedule`, on a two-party member, 9, its
+  `scheduled_notes` with their `reset_on`, 11, and its `idle_compact`, 12. `onepipeline` composes one task for this graph — it states
   what the run *is*, its id and its goal — and hands it to every member which does
   not claim one. A member's own `task` **replaces** it, so a member that claims one
   must interpolate it back in to learn which run it is on. `onepipeline` does also
@@ -2393,13 +2398,16 @@ Its exits are the engine's:
 Before any of it is applied, every edit that introduces or changes a node's task — an
 `add`, a `retry`'s replacement, an `amend`, a `requeue` carrying an amendment — is judged by
 the engine's **plan-edit hook**, `scripts/review-plan-item.sh`, which
-`config/onepipeline.launch.yaml` names as `plan_edit_hook`. The engine hands it the node and
-the whole task the edit leaves; the script lays the task out as the plan checklist's globs
-read it, its front matter's `depends_on` the dependencies the node names, and judges it
-with `oneagentgraph run graphs/planner.yaml --judge-only --member worker` under the node's persona — the same judged review `just review-plan` gives a plan's
-authoring, so a correction to a node a review already cleared is judged again rather than
-waved through — and records nothing. Exit 0 passes, 1 refuses with the judges' findings on
-stderr, anything else is *could not be judged*; a refusal or an unjudged edit applies nothing
+`config/onepipeline.launch.yaml` names as `plan_edit_hook`. The engine hands it the node, the
+whole task the edit leaves and the plan as the store holds it; the script lays the plan out
+as the plan checklist's globs read it, the edited node's stored record left out and the
+task judged in its place, its front matter's `depends_on` the dependencies the node names,
+and judges it with `oneagentgraph run graphs/planner.yaml --judge-only --member worker`
+under the planner persona's plan-review bar — the same judged review `just review-plan`
+gives a plan's authoring, so a correction to a node a review already cleared is judged again
+rather than waved through — and records nothing. Exit 0 passes; 1 refuses, its first stdout
+line naming the task and the first finding of the run's `judge-verdict` envelope and its
+stderr every finding; anything else is *could not be judged*; a refusal or an unjudged edit applies nothing
 of the envelope, on the queued path and on the path that applies an edit to a run nothing
 drives alike, so send the same envelope again once the harness answers rather than
 correcting it. A `note`'s `text` is never reviewed, and a note's `criterion` reaches no

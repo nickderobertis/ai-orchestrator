@@ -24,6 +24,10 @@ priced by `REQUEST_PRICES`, an unpriced one failing the journey; the setup's req
 cleared before each step and never counted. One `budget_telemetry` part
 per step is recorded, its requests beside its points, for the planning project's `budgets`
 target to read.
+
+Budget `replan-review-judge-calls` reads the same replan: the judge-only reviewer calls the
+doubled provider received during each of the two review steps, recorded as parts `review`
+and `review again`.
 """
 
 from __future__ import annotations
@@ -48,6 +52,8 @@ from planning_bench import Bench, bench, judge_only_turns, just, run, store, sto
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("replan-points")]
 
 BUDGET = "replan-github-points"
+#: The budget the review steps' judge-only reviewer calls are recorded under.
+JUDGE_CALLS_BUDGET = "replan-review-judge-calls"
 PLANS = "plans"
 STORE = ".venv/bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
@@ -193,6 +199,8 @@ def _loaded_plan(bench_: Bench, board: str) -> str:
 class Replan(NamedTuple):
     steps: list[Step]
     judged: list[str]
+    #: The judge-only reviewer calls each review step spent, by its label.
+    judge_calls: dict[str, int]
     board_items_before: int
     board_items_after: int
     refusals: list[str]
@@ -257,6 +265,10 @@ def replan(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Ite
         steps.append(_measured("review", lambda: just(bench_, "review-plan", plan)))
         judged = [str(turn.get("prompt")) for turn in judge_only_turns(bench_)[judged_before:]]
         steps.append(_measured("review again", lambda: just(bench_, "review-plan", plan)))
+        judge_calls = {
+            "review": len(judged),
+            "review again": len(judge_only_turns(bench_)) - judged_before - len(judged),
+        }
         steps.append(_measured("copy", lambda: just(bench_, "copy-plan", plan)))
         loaded = _loaded_plan(bench_, board)
         steps.append(
@@ -282,6 +294,7 @@ def replan(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Ite
     yield Replan(
         steps,
         judged,
+        judge_calls,
         board_items_before,
         board_items_after,
         refusals,
@@ -306,6 +319,14 @@ def test_the_review_judges_the_edited_tasks(replan: Replan) -> None:
         prompt for prompt in replan.judged if "Print the improvement, replanned." in prompt
     ]
     assert len(replanned) == EDITED, len(replanned)
+
+
+def test_each_review_step_records_its_judge_calls_for_the_budget(replan: Replan) -> None:
+    """The judge-only reviewer calls each review step spent, one counted part per step."""
+    for label, calls in replan.judge_calls.items():
+        print(f"{label}: judge calls={calls}")
+        budget_telemetry.record(JUDGE_CALLS_BUDGET, label, calls, unit="calls")
+    assert list(replan.judge_calls) == ["review", "review again"], replan.judge_calls
 
 
 def test_each_step_records_its_points_and_requests_for_the_budget(replan: Replan) -> None:

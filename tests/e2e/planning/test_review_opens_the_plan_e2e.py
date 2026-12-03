@@ -1,25 +1,35 @@
-"""Every per-task judge is named the rest of its plan to open, on all three review paths.
+"""`just review-plan` judges what is unreviewed through the engine, each task beside its plan.
 
 One sequence on one bench (`planning_bench`), over plans of four tasks — `base`, settled
 `done`, then `route` on it, and `docs` and `probe` on `route` — rendered from this host's own
 templates. Only the paid model is doubled: `judging_codex.py` records every judge input, and
 for a reviewer turn reads each artifact its prompt names, while the turn runs, because the
-review removes what it laid out when it ends.
+hook removes what it laid out when it ends. Everything above it is real: the recipes, the
+installed engine's `onepipeline plan review`, this host's plan-edit hook, the plan store,
+`oneagentgraph`, onejudge and llmlint.
 
 * **The planning flow's `review` step.** `just plan` drafts that plan; each of its per-task
   judge turns is named the other open tasks (never the one it judges), the delivered task, the
   description and the graph, each holding that record's content, and the description's turn
   is named the `tasks/` and `delivered/` it always was.
-* **`just review-plan`.** The same over a second plan, whose review calls the published
-  `onetaskgraph` CLI — traced at its `.venv/bin` binary, the boundary this suite doubles —
-  with exactly the verbs, each as often, that the review made before its judges were named
-  the plan. Then one open task changes and the plan is reviewed again: the unchanged tasks
-  keep their attestations and get no judge turn, and the changed one is judged with them named.
-* **The plan-edit hook.** `scripts/review-plan-item.sh` fed the engine's documented hook
-  document for an amend of `docs` reads the plan the document names from the store, names its
-  judge the other open tasks, the delivered task, the description and the graph, and judges
-  the document's composed task in place of `docs`'s stored record. A document naming a plan
-  the store cannot read exits 2 with no judge turn.
+* **`just review-plan`.** The same over a second plan, which also holds a fifth task, `gone`,
+  withdrawn (`cancelled`), and whose `probe` holds its own amendment. Exactly the three open
+  tasks are judged, then the description, and each pass is attested; `gone` is judged by
+  nothing and laid out for no judge; `probe`'s amendment is rendered after its body; and the
+  review reads the plan from the engine's hook document, calling the plan store for nothing
+  but the refresh's `project show`. Then one open task changes and the plan is reviewed
+  again: the unchanged tasks keep their attestations and get no judge turn, and the changed
+  one is judged with them named.
+* **A board copy's amendment.** The plan is copied to the bench's board, the board copy of
+  `route` is amended, and `route` is edited: the review run for that board judges `route` —
+  whose own amendment is `null` — with its board copy's amendment after its body.
+* **An empty amendment of the task's own.** The engine refuses a plan whose `route` holds an
+  empty `onepipeline.amendment`, before any judge, so the hook is offered `route` directly
+  with a document of the engine's shape, its board copy still amended: given `""` it renders
+  no amendment and never reads the board copy; given `null` it reads and renders the copy's.
+* **The exits.** A task the judge refuses exits 1, its refusal naming the task and the
+  finding, nothing attested for it and the description not judged; a judge that cannot judge
+  exits 2, attesting nothing; once it can, the review exits 0.
 
 Every per-task judge's `--task` tells it to open the tasks that could affect, or be affected
 by, the one it judges, to refuse that task when another provides, duplicates or contradicts
@@ -51,7 +61,7 @@ from drafting import (
     plan_commands,
     words_record,
 )
-from judging_codex import JudgeInput
+from judging_codex import DOWN_ENV, REFUSES_ENV, JudgeInput
 from planning_bench import (
     BOARD,
     REVIEW_FRAMING,
@@ -70,6 +80,9 @@ from orchestrator.root import REPO_ROOT
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("review-plan")]
 
 STORE = ".venv/bin/onetaskgraph"
+#: One record as the store's `--json` listing parses: its shape is onetaskgraph's to declare,
+#: and these tests read a few keys of it, so `Any` stands at that deserialization boundary.
+StoreRecord = dict[str, Any]
 RESOLVE = "scripts/onepipeline.sh template resolve"
 #: The variable the traced store appends each argv it is run with to, one line apiece.
 STORE_TRACE_ENV = "REVIEW_STORE_TRACE"
@@ -87,23 +100,23 @@ TASK_FRAMING = (
 #: Each plan's nodes, by what it depends on; `base` is settled `done`.
 DEPENDS = {"base": None, "route": "base", "docs": "route", "probe": "route"}
 OPEN = ("route", "docs", "probe")
+#: The withdrawn task the second plan also holds, which nothing judges or lays out.
+GONE = "gone"
 
-#: The `onetaskgraph` verbs `just review-plan` called, each as often, over a four-task plan with
-#: one task `done` and no board copy, as it was first reviewed — measured on the review as it
-#: stood before its judges were named the plan, and unchanged by naming them.
-REVIEW_VERBS = Counter(
-    {
-        "project show": 2,
-        "task list": 2,
-        "project graph": 1,
-        "project attestation check": 2,
-        "task attest": 3,
-        "project attest": 1,
-    }
-)
+#: The `onetaskgraph` verbs `just review-plan` calls over a plan with no board copy: the
+#: refresh's one `project show`, and nothing from the review, whose hook reads the plan from
+#: the engine's document.
+REVIEW_VERBS = Counter({"project show": 1})
 
-#: The text only the hook document's composed task carries.
-HOOK_MARKER = "HOOK-EDIT: the docs page also lists the probe."
+#: The amendment `probe` holds itself, and the one the board copy of `route` holds.
+OWN_AMENDMENT = "OWN-AMENDMENT: the probe also answers HEAD requests."
+BOARD_AMENDMENT = "BOARD-AMENDMENT: the route also answers on the admin listener."
+#: The heading the hook renders an amendment under, after the task's body.
+AMENDMENT_HEADING = "## Amendment: criteria the run added to this task by a live edit"
+#: The text the doubled checklist judge refuses wherever a judged task carries it, and the
+#: rule it refuses it under.
+REFUSED_TEXT = "Run the exact command `just gate` before reporting."
+REFUSED_RULE = "plan_criteria_state_properties"
 
 
 def _sh(bench_: Bench, script: str) -> str:
@@ -118,7 +131,7 @@ def _what(node: str) -> str:
 
 def _task_line(plan: str, node: str) -> str:
     """A bash line creating ``node`` in ``plan`` from `plan-task`, its id echoed to a file."""
-    after = DEPENDS[node]
+    after = DEPENDS.get(node, "route")
     depends = f' --depends-on "$(cat .rv-{after}.id)"' if after else ""
     return (
         f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {plan} "
@@ -131,12 +144,19 @@ def _task_line(plan: str, node: str) -> str:
     )
 
 
-def _four_tasks(plan: str) -> list[str]:
-    """Bash lines adding the four tasks to ``plan`` and settling `base` `done`."""
+def _four_tasks(plan: str, *, withdrawn: bool = False) -> list[str]:
+    """Bash lines adding the four tasks to ``plan`` and settling `base` `done`; ``withdrawn``
+    adds `gone` too, on `route`, withdrawn."""
+    nodes = [*DEPENDS, *([GONE] if withdrawn else [])]
     return [
-        *(_task_line(plan, node) for node in DEPENDS),
+        *(_task_line(plan, node) for node in nodes),
         f'{STORE} task update "$(cat .rv-base.id)" --status done --no-interactive >/dev/null',
-        "rm -f " + " ".join(f".rv-{node}.id" for node in DEPENDS),
+        *(
+            [f'{STORE} task update "$(cat .rv-{GONE}.id)" --status cancelled --no-interactive']
+            if withdrawn
+            else []
+        ),
+        "rm -f " + " ".join(f".rv-{node}.id" for node in nodes),
     ]
 
 
@@ -149,8 +169,13 @@ def _listed(bench_: Bench, plan: str) -> list[dict[str, Any]]:
     return items
 
 
-def _by_node(bench_: Bench, plan: str) -> dict[str, dict[str, Any]]:
-    return {str(one["item"]["metadata"]["onepipeline.id"]): one for one in _listed(bench_, plan)}
+def _by_node(bench_: Bench, plan: str, *, withdrawn: bool = False) -> dict[str, dict[str, Any]]:
+    """Each task of ``plan`` by node; a withdrawn one only when ``withdrawn`` asks for it."""
+    return {
+        str(one["item"]["metadata"]["onepipeline.id"]): one
+        for one in _listed(bench_, plan)
+        if withdrawn or one["item"]["status"]["category"] != "cancelled"
+    }
 
 
 def _edge_set(edges: object) -> set[tuple[str, str]]:
@@ -308,14 +333,23 @@ class Sequence(NamedTuple):
     tasks: dict[str, dict[str, Any]]
     edges: set[tuple[str, str]]
     states_between: dict[str, str]
+    project_between: str
     second: Traced
     changed_tasks: dict[str, dict[str, Any]]
     states_after: dict[str, str]
-    hooked: subprocess.CompletedProcess[str]
-    hook_turns: list[JudgeInput]
-    hook_tasks: dict[str, dict[str, Any]]
-    unreadable: subprocess.CompletedProcess[str]
-    unreadable_inputs: int
+    board: Traced
+    #: The engine's review over `route` holding an empty amendment of its own.
+    empty_refused: Traced
+    #: The hook offered `route` with its own amendment `""`, then `null`, its board copy
+    #: holding `BOARD_AMENDMENT` both times.
+    hooked_empty: Traced
+    hooked_null: Traced
+    refused: Traced
+    refused_states: dict[str, str]
+    down: Traced
+    down_states: dict[str, str]
+    recovered: Traced
+    recovered_states: dict[str, str]
 
 
 def _traced_store(bench_: Bench) -> None:
@@ -340,52 +374,141 @@ def _verb(line: str) -> str:
     return " ".join(words)
 
 
-def _review(bench_: Bench, plan: str, trace: Path) -> Traced:
+def _review(
+    bench_: Bench, plan: str, trace: Path, *, records_only: str = "", **environment: str
+) -> Traced:
+    """`just review-plan`, or with ``records_only`` `just review-plan-records`, for the board."""
     before = len(judge_inputs(bench_))
-    traced = bench_._replace(environment={**bench_.environment, STORE_TRACE_ENV: str(trace)})
+    traced = bench_._replace(
+        environment={**bench_.environment, STORE_TRACE_ENV: str(trace), **environment}
+    )
     trace.write_text("", encoding="utf-8")
-    ran = just(traced, "review-plan", plan, BOARD)
+    recipe = "review-plan-records" if records_only else "review-plan"
+    ran = just(traced, recipe, plan, BOARD)
     verbs = Counter(_verb(line) for line in trace.read_text(encoding="utf-8").splitlines())
     return Traced(ran, verbs, _reviewer_turns(judge_inputs(bench_)[before:]))
 
 
-def _states(bench_: Bench, plan: str) -> dict[str, str]:
+# llmlint: ignore-block[tests_mirror_real_usage] The hook's own amendment precedence is a
+# branch the engine never reaches: the installed engine refuses a plan holding an empty
+# amendment before offering any record, which
+# `test_the_engine_refuses_an_empty_amendment_before_any_judge` holds, so the one way to drive
+# it is to hand the real hook a document of the engine's documented shape, as
+# `test_live_correction_e2e.py` does for the hook's shape check. The hook, the plan store it
+# reads the board copy through and the judges are real; the user asked for this case here.
+def _hooked(bench_: Bench, plan: str, node: str, amendment: str | None, trace: Path) -> Traced:
+    """This host's hook offered ``node`` of ``plan`` for review, as the engine's `plan review`
+    offers a record, its own amendment given as ``amendment``, for the board destination."""
+    left_out = {*engine_writeback_keys.run_written_keys(), "onetaskgraph.attestations"}
+    tasks = _by_node(bench_, plan)
+    edges = {
+        edge for edge in _edges(bench_, plan) if set(edge) <= {t["id"] for t in tasks.values()}
+    }
+    shown = store_json(bench_, "project", "show", plan)["items"]
+    assert isinstance(shown, list) and len(shown) == 1, shown
+    project: StoreRecord = shown[0]
+
+    def record(one: StoreRecord) -> dict[str, object]:
+        return {
+            "id": one["id"],
+            "title": one["item"]["title"],
+            "body": str(one["item"].get("content") or ""),
+            "metadata": {k: v for k, v in one["item"]["metadata"].items() if k not in left_out},
+        }
+
+    context_tasks = [
+        {
+            **record(one),
+            "node": name,
+            "status": "done" if one["item"]["status"]["category"] == "done" else "open",
+            "depends_on": sorted(source for source, target in edges if target == one["id"]),
+            "amendment": amendment if name == node else None,
+        }
+        for name, one in tasks.items()
+    ]
+    document = {
+        "schema_version": 1,
+        "run": None,
+        "plan": plan,
+        "op": "review",
+        "node": {"id": node, "deps": []},
+        "record": {"kind": "task", "id": tasks[node]["id"]},
+        "task": {"title": tasks[node]["item"]["title"], "body": record(tasks[node])["body"]},
+        "context": {
+            "project": record(project),
+            "tasks": context_tasks,
+            "edges": [{"from": source, "to": target} for source, target in sorted(edges)],
+        },
+    }
+    before = len(judge_inputs(bench_))
+    trace.write_text("", encoding="utf-8")
+    environment = {
+        **bench_.environment,
+        STORE_TRACE_ENV: str(trace),
+        "ORCHESTRATOR_REVIEW_DESTINATION": BOARD,
+    }
+    ran = run(
+        bench_._replace(environment=environment),
+        "scripts/review-plan-item.sh",
+        input_text=json.dumps(document),
+        seconds=600,
+    )
+    verbs = Counter(_verb(line) for line in trace.read_text(encoding="utf-8").splitlines())
+    return Traced(ran, verbs, _reviewer_turns(judge_inputs(bench_)[before:]))
+
+
+# llmlint: ignore-end[tests_mirror_real_usage]
+
+
+def _bar(bench_: Bench) -> str:
     bar = run(
         bench_,
         ".venv/bin/oneagentgraph",
         *("run", "graphs/planner.yaml", "--judge-only", "--member", "worker", "--bar-fingerprint"),
     )
     assert bar.returncode == 0, bar.stdout + bar.stderr
+    return bar.stdout.strip()
+
+
+def _states(bench_: Bench, plan: str) -> dict[str, str]:
+    """Each task's `plan-review` state by node, and the description's as `project`."""
+    bar = _bar(bench_)
     checked = store_json(
         bench_,
         *("project", "attestation", "check", plan, "--kind", "plan-review", "--tasks"),
-        *("--bar", bar.stdout.strip()),
+        *("--bar", bar),
     )
     listed = checked["tasks"]
     assert isinstance(listed, list), checked
     by_id = {str(one["id"]): str(one["state"]) for one in listed}
-    nodes = _by_node(bench_, plan)
-    return {node: by_id[str(task["id"])] for node, task in nodes.items()}
-
-
-def _hook(bench_: Bench, plan: str, body: str) -> subprocess.CompletedProcess[str]:
-    """The script as the engine runs it as `plan_edit_hook`: the documented document on stdin."""
-    document = {
-        "schema_version": 1,
-        "run": "review-opens-the-plan",
-        "plan": plan,
-        "op": "amend",
-        "node": {
-            "id": "docs",
-            "kind": "agent",
-            "persona": "engineer",
-            "agent_graph": None,
-            "repo": None,
-            "deps": ["route"],
-        },
-        "task": {"title": "feat: docs", "body": body},
+    nodes = _by_node(bench_, plan, withdrawn=True)
+    project = store_json(
+        bench_, *("project", "attestation", "check", plan, "--kind", "plan-review", "--bar", bar)
+    )
+    return {
+        **{node: by_id[str(task["id"])] for node, task in nodes.items()},
+        "project": str(project["state"]),
     }
-    return run(bench_, "scripts/review-plan-item.sh", input_text=json.dumps(document), seconds=600)
+
+
+def _rerender(bench_: Bench, task: StoreRecord, criterion: str) -> None:
+    """Regenerate ``task`` from `plan-task` with ``criterion`` as its one acceptance criterion."""
+    _sh(
+        bench_,
+        f"{RESOLVE} plan-task --json | {STORE} task render {task['id']} "
+        "--template-loader - "
+        f"--var {shlex.quote('acceptance_criteria=' + json.dumps([criterion]))} "
+        "--no-interactive >/dev/null",
+    )
+
+
+def _amend(bench_: Bench, task_id: str, text: str) -> None:
+    _sh(
+        bench_,
+        f"{STORE} task update {task_id} "
+        f"--metadata {shlex.quote('onepipeline.amendment=' + json.dumps(text))} "
+        "--no-interactive >/dev/null",
+    )
 
 
 @pytest.fixture(scope="module")
@@ -414,37 +537,69 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     flow_tasks = _by_node(bench_, flow_plan)
     flow_edges = _edges(bench_, flow_plan)
 
-    # `just review-plan` over a second plan, then again after one open task changes.
+    # `just review-plan` over a second plan, holding a withdrawn task and an amended one, then
+    # again after one open task changes.
     native = f"plan-rv-{os.getpid()}"
     plan = f"authoring:{native}"
     words = words_record(bench_, native)
     claimed = fixed_words_commands(words, bench_.environment["CLAUDE_CODE_SESSION_ID"])
     for line in [*claimed, plan_commands(native, words)[0]]:
         _sh(bench_, line)
-    for line in _four_tasks(plan):
+    for line in _four_tasks(plan, withdrawn=True):
         _sh(bench_, line)
+    _amend(bench_, str(_by_node(bench_, plan)["probe"]["id"]), OWN_AMENDMENT)
     first = _review(bench_, plan, tmp / "store-first.trace")
     tasks = _by_node(bench_, plan)
-    edges = _edges(bench_, plan)
+    # The engine's hook document omits a withdrawn task and every edge touching it.
+    live = {str(task["id"]) for task in tasks.values()}
+    edges = {edge for edge in _edges(bench_, plan) if set(edge) <= live}
     states_between = _states(bench_, plan)
-    _sh(
-        bench_,
-        f"{RESOLVE} plan-task --json | {STORE} task render {tasks['docs']['id']} "
-        "--template-loader - --var 'acceptance_criteria=[\"A request-level test reads the "
-        "docs page and finds the route.\"]' --no-interactive >/dev/null",
-    )
+    project_between = states_between.pop("project")
+    _rerender(bench_, tasks["docs"], "A request-level test reads the docs page and finds the route")
     changed_tasks = _by_node(bench_, plan)
     second = _review(bench_, plan, tmp / "store-second.trace")
     states_after = _states(bench_, plan)
+    states_after.pop("project")
 
-    # The plan-edit hook over the same plan, then over one the store cannot read.
-    before = len(judge_inputs(bench_))
-    hooked = _hook(bench_, plan, f"## What\n\n{HOOK_MARKER}\n")
-    hook_turns = _reviewer_turns(judge_inputs(bench_)[before:])
-    hook_tasks = _by_node(bench_, plan)
-    before = len(judge_inputs(bench_))
-    unreadable = _hook(bench_, f"authoring:{native}-no-such-plan", f"## What\n\n{HOOK_MARKER}\n")
-    unreadable_inputs = len(judge_inputs(bench_)) - before
+    # The board copy of `route` amended, and `route` edited: reviewed for that board.
+    copied = just(bench_, "copy-plan", plan, BOARD)
+    assert copied.returncode == 0, copied.stdout + copied.stderr
+    route = _by_node(bench_, plan)["route"]
+    _amend(bench_, str(route["item"]["metadata"]["onetaskgraph.copies"][BOARD]), BOARD_AMENDMENT)
+    _rerender(bench_, route, "A request-level test drives the route on both listeners.")
+    board = _review(bench_, plan, tmp / "store-board.trace")
+
+    # An empty amendment of `route`'s own, beside its board copy's. The engine refuses the
+    # plan holding it before offering any record, and `just review-plan`'s refresh strips the
+    # key from the authoring copy, so the hook's own precedence is driven directly, with a
+    # document of the engine's shape: `""` binds, and only `null` reads the board copy.
+    route = _by_node(bench_, plan)["route"]
+    _amend(bench_, str(route["id"]), "")
+    empty_refused = _review(bench_, plan, tmp / "store-empty.trace", records_only="1")
+    _sh(
+        bench_,
+        f"{STORE} task update {route['id']} --metadata onepipeline.amendment=null "
+        "--no-interactive >/dev/null",
+    )
+    _rerender(bench_, route, "A request-level test drives the route on its one listener.")
+    # llmlint: ignore-block[tests_mirror_real_usage] As at `_hooked`: the engine refuses the
+    # empty amendment above, so its precedence is driven at the hook's own boundary.
+    hooked_empty = _hooked(bench_, plan, "route", "", tmp / "store-hooked-empty.trace")
+    hooked_null = _hooked(bench_, plan, "route", None, tmp / "store-hooked-null.trace")
+    # llmlint: ignore-end[tests_mirror_real_usage]
+
+    # A refusal, a judge that cannot judge, and the same review once it can.
+    _rerender(bench_, _by_node(bench_, plan)["docs"], REFUSED_TEXT)
+    refusing = {REFUSES_ENV: json.dumps({REFUSED_RULE: REFUSED_TEXT})}
+    refused = _review(bench_, plan, tmp / "store-refused.trace", **refusing)
+    refused_states = _states(bench_, plan)
+    down_file = tmp / "judge-down"
+    down_file.write_text("down\n", encoding="utf-8")
+    down = _review(bench_, plan, tmp / "store-down.trace", **{DOWN_ENV: str(down_file)})
+    down_states = _states(bench_, plan)
+    down_file.unlink()
+    recovered = _review(bench_, plan, tmp / "store-recovered.trace")
+    recovered_states = _states(bench_, plan)
     yield Sequence(
         bench_,
         flow_plan,
@@ -457,14 +612,20 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         tasks,
         edges,
         states_between,
+        project_between,
         second,
         changed_tasks,
         states_after,
-        hooked,
-        hook_turns,
-        hook_tasks,
-        unreadable,
-        unreadable_inputs,
+        board,
+        empty_refused,
+        hooked_empty,
+        hooked_null,
+        refused,
+        refused_states,
+        down,
+        down_states,
+        recovered,
+        recovered_states,
     )
     for one in runs_of(bench_):
         if not one.startswith("."):
@@ -497,13 +658,25 @@ def test_the_description_judge_is_named_what_it_always_was(sequence: Sequence) -
         assert not [phrase for phrase in TASK_FRAMING if phrase in prompt], prompt[:600]
 
 
-def test_review_plan_names_each_task_judge_the_rest_of_the_plan(sequence: Sequence) -> None:
+def test_review_plan_judges_each_open_task_then_the_description_and_attests_each(
+    sequence: Sequence,
+) -> None:
     first = sequence.first
     assert first.ran.returncode == 0, first.ran.stdout + first.ran.stderr
     assert len(first.turns) == len(OPEN) + 1, [str(turn["prompt"])[-300:] for turn in first.turns]
+    assert first.turns[-1] is _project_turn(first.turns), "the description is judged last"
+    assert sequence.states_between == {
+        **dict.fromkeys(OPEN, "valid"),
+        "base": "absent",
+        GONE: "absent",
+    }
+    assert sequence.project_between == "valid"
+
+
+def test_review_plan_names_each_task_judge_the_rest_of_the_plan(sequence: Sequence) -> None:
     for node in OPEN:
         _assert_named_the_plan(
-            _turn_of(first.turns, node),
+            _turn_of(sequence.first.turns, node),
             node,
             sequence.tasks,
             sequence.edges,
@@ -512,20 +685,35 @@ def test_review_plan_names_each_task_judge_the_rest_of_the_plan(sequence: Sequen
         )
 
 
-def test_review_plan_calls_the_plan_store_no_more_than_it_did(sequence: Sequence) -> None:
+def test_a_withdrawn_task_is_judged_by_nothing_and_shown_to_no_judge(sequence: Sequence) -> None:
+    marker = f"WHAT-{GONE})"
+    for turn in sequence.first.turns:
+        assert marker not in str(turn["prompt"]), str(turn["prompt"])[-400:]
+        assert not [path for path, text in turn["artifacts"].items() if marker in text]
+
+
+def test_a_tasks_own_amendment_is_rendered_after_its_body(sequence: Sequence) -> None:
+    prompt = str(_turn_of(sequence.first.turns, "probe")["prompt"])
+    assert AMENDMENT_HEADING in prompt and OWN_AMENDMENT in prompt, prompt[-800:]
+    assert (
+        prompt.index("WHAT-probe)") < prompt.index(AMENDMENT_HEADING) < prompt.index(OWN_AMENDMENT)
+    )
+    for node in ("route", "docs"):
+        assert AMENDMENT_HEADING not in str(_turn_of(sequence.first.turns, node)["prompt"])
+
+
+def test_review_plan_reads_the_plan_from_the_engine_not_the_store(sequence: Sequence) -> None:
     assert sequence.first.verbs == REVIEW_VERBS, sequence.first.verbs
 
 
 def test_a_changed_task_alone_is_judged_again_with_the_unchanged_ones_named(
     sequence: Sequence,
 ) -> None:
-    assert sequence.states_between == {**dict.fromkeys(OPEN, "valid"), "base": "absent"}
     second = sequence.second
     assert second.ran.returncode == 0, second.ran.stdout + second.ran.stderr
-    judged = [turn for turn in second.turns if "WHAT-" in str(turn["prompt"])]
-    assert len(judged) == 1, [str(turn["prompt"])[-300:] for turn in judged]
+    assert len(second.turns) == 1, [str(turn["prompt"])[-300:] for turn in second.turns]
     _assert_named_the_plan(
-        _turn_of(judged, "docs"),
+        _turn_of(second.turns, "docs"),
         "docs",
         sequence.changed_tasks,
         sequence.edges,
@@ -535,29 +723,86 @@ def test_a_changed_task_alone_is_judged_again_with_the_unchanged_ones_named(
     assert sequence.states_after == sequence.states_between
 
 
-def test_the_hook_names_its_judge_the_stored_plan_and_judges_the_edit_in_its_place(
+def test_a_board_copys_amendment_is_rendered_after_the_tasks_body(sequence: Sequence) -> None:
+    board = sequence.board
+    assert board.ran.returncode == 0, board.ran.stdout + board.ran.stderr
+    judged = [turn for turn in board.turns if "WHAT-" in str(turn["prompt"])]
+    assert len(judged) == 1, [str(turn["prompt"])[-300:] for turn in judged]
+    prompt = str(_turn_of(judged, "route")["prompt"])
+    assert (
+        prompt.index("WHAT-route)")
+        < prompt.index(AMENDMENT_HEADING)
+        < prompt.index(BOARD_AMENDMENT)
+    ), prompt[-800:]
+    # The amendment is read through the copy link, with the plan store's `task show`.
+    assert board.verbs["task show"] == 1, board.verbs
+
+
+def test_the_engine_refuses_an_empty_amendment_before_any_judge(sequence: Sequence) -> None:
+    refused = sequence.empty_refused
+    said = refused.ran.stdout + refused.ran.stderr
+    assert refused.ran.returncode == 2, said
+    assert "`amendment` is present and says nothing" in said, said
+    assert refused.turns == [], refused.turns
+
+
+def _hooked_route(hooked: Traced) -> str:
+    assert hooked.ran.returncode == 0, hooked.ran.stdout + hooked.ran.stderr
+    assert len(hooked.turns) == 1, [str(turn["prompt"])[-300:] for turn in hooked.turns]
+    prompt = str(_turn_of(hooked.turns, "route")["prompt"])
+    assert "on its one listener" in prompt, prompt[-800:]
+    return prompt
+
+
+def test_a_tasks_own_empty_amendment_binds_over_its_board_copys(sequence: Sequence) -> None:
+    """`""` is the task's own amendment, cleared: the board copy's is neither read nor
+    rendered."""
+    prompt = _hooked_route(sequence.hooked_empty)
+    assert BOARD_AMENDMENT not in prompt, prompt[-800:]
+    assert AMENDMENT_HEADING not in prompt, prompt[-800:]
+    assert sequence.hooked_empty.verbs["task show"] == 0, sequence.hooked_empty.verbs
+
+
+def test_a_task_holding_no_amendment_reads_its_board_copys(sequence: Sequence) -> None:
+    """`null` is no amendment of the task's own: the board copy's is read and rendered."""
+    prompt = _hooked_route(sequence.hooked_null)
+    assert (
+        prompt.index("WHAT-route)")
+        < prompt.index(AMENDMENT_HEADING)
+        < prompt.index(BOARD_AMENDMENT)
+    ), prompt[-800:]
+    assert sequence.hooked_null.verbs["task show"] == 1, sequence.hooked_null.verbs
+
+
+def test_a_refused_task_exits_one_attesting_nothing_for_it(sequence: Sequence) -> None:
+    refused = sequence.refused
+    assert refused.ran.returncode == 1, refused.ran.stdout + refused.ran.stderr
+    docs = str(_by_node(sequence.bench, sequence.plan)["docs"]["id"])
+    assert f"refused {docs}: the plan reviewer refused 'feat: docs': " in refused.ran.stdout, (
+        refused.ran.stdout
+    )
+    assert REFUSED_RULE in refused.ran.stdout + refused.ran.stderr
+    assert sequence.refused_states["docs"] != "valid", sequence.refused_states
+    assert not [turn for turn in refused.turns if "WHAT-" not in str(turn["prompt"])], (
+        "the description was judged beside a refused task"
+    )
+
+
+def test_a_judge_that_cannot_judge_exits_two_attesting_nothing(sequence: Sequence) -> None:
+    down = sequence.down
+    assert down.ran.returncode == 2, down.ran.stdout + down.ran.stderr
+    assert "could not judge" in down.ran.stdout + down.ran.stderr, down.ran.stdout
+    assert sequence.down_states == sequence.refused_states
+
+
+def test_once_the_judge_can_judge_the_review_exits_zero_with_everything_valid(
     sequence: Sequence,
 ) -> None:
-    hooked = sequence.hooked
-    assert hooked.returncode == 0, hooked.stdout + hooked.stderr
-    assert len(sequence.hook_turns) == 1, sequence.hook_turns
-    turn = sequence.hook_turns[0]
-    prompt = str(turn["prompt"])
-    assert HOOK_MARKER in prompt, prompt[-600:]
-    assert "WHAT-docs)" not in prompt, prompt[-600:]
-    _assert_named_the_plan(
-        turn,
-        "docs",
-        sequence.hook_tasks,
-        sequence.edges,
-        sequence.plan,
-        others=("route", "probe"),
-    )
-    assert not [text for text in turn["artifacts"].values() if "WHAT-docs)" in text]
-
-
-def test_a_hook_naming_a_plan_the_store_cannot_read_judges_nothing(sequence: Sequence) -> None:
-    unreadable = sequence.unreadable
-    assert unreadable.returncode == 2, unreadable.stdout + unreadable.stderr
-    assert "nothing was judged" in unreadable.stderr, unreadable.stderr
-    assert sequence.unreadable_inputs == 0
+    recovered = sequence.recovered
+    assert recovered.ran.returncode == 0, recovered.ran.stdout + recovered.ran.stderr
+    assert sequence.recovered_states == {
+        **dict.fromkeys(OPEN, "valid"),
+        "base": "absent",
+        GONE: "absent",
+        "project": "valid",
+    }
