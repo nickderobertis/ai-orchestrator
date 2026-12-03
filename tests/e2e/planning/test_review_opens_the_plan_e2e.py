@@ -36,7 +36,8 @@ installed engine's `onepipeline plan review`, this host's plan-edit hook, the pl
   and of the description, is named the `publication_checkout` `onevcs resolve` answers for
   each, beside the plan's own files, and told they are the current code of the repositories
   the plan changes, to open. A third plan, whose `route` names a repository the registry does
-  not hold, exits 2 naming it, judging and attesting nothing.
+  not hold, exits 2 naming it, judging and attesting nothing, and so does it once `route`
+  names a registered repository whose checkout cannot be read.
 
 Every per-task judge's `--task` tells it to open the tasks that could affect, or be affected
 by, the one it judges, to refuse that task when another provides, duplicates or contradicts
@@ -111,6 +112,8 @@ DEPENDS = {"base": None, "route": "base", "docs": "route", "probe": "route"}
 #: The two repositories the second plan changes, and which of them each node names: the
 #: delivered `base` alone names `ELSEWHERE`, and `probe` and `gone` name none.
 CHANGED, ELSEWHERE = "code-changed", "code-elsewhere"
+#: A third registered repository, whose checkout the journey makes unreadable.
+UNREADABLE = "code-unreadable"
 REPOS = {"base": ELSEWHERE, "route": CHANGED, "docs": CHANGED}
 #: What the hook tells every judge of the checkouts it is named.
 CODE_FRAMING = "are the current code of the repositories this plan changes"
@@ -375,6 +378,10 @@ class Sequence(NamedTuple):
     unregistered: str
     unresolved: Traced
     unresolved_states: dict[str, str]
+    #: The same plan once its `route` names a registered repository whose checkout cannot be
+    #: read.
+    unreadable: Traced
+    unreadable_states: dict[str, str]
 
 
 def _traced_store(bench_: Bench) -> None:
@@ -562,7 +569,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     flow_tasks = _by_node(bench_, flow_plan)
     flow_edges = _edges(bench_, flow_plan)
     # The repositories the second plan changes, in the registry every later step reads.
-    code_ = code(bench_, CHANGED, ELSEWHERE)
+    code_ = code(bench_, CHANGED, ELSEWHERE, UNREADABLE)
     bench_ = code_.bench
 
     # `just review-plan` over a second plan, holding a withdrawn task and an amended one, then
@@ -643,6 +650,21 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         _sh(bench_, line)
     unresolved = _review(bench_, third, tmp / "store-unresolved.trace")
     unresolved_states = _states(bench_, third)
+    third_route = str(_by_node(bench_, third)["route"]["id"])
+    named_unreadable = json.dumps(code_.names[UNREADABLE])
+    _sh(
+        bench_,
+        f"{STORE} task update {third_route} "
+        f"--metadata {shlex.quote('onepipeline.repo=' + named_unreadable)} "
+        "--no-interactive >/dev/null",
+    )
+    hidden = Path(code_.checkouts[UNREADABLE])
+    hidden.chmod(0)
+    try:
+        unreadable = _review(bench_, third, tmp / "store-unreadable.trace")
+    finally:
+        hidden.chmod(0o755)
+    unreadable_states = _states(bench_, third)
     yield Sequence(
         bench_,
         flow_plan,
@@ -673,6 +695,8 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         unregistered,
         unresolved,
         unresolved_states,
+        unreadable,
+        unreadable_states,
     )
     for one in runs_of(bench_):
         if not one.startswith("."):
@@ -903,3 +927,14 @@ def test_an_unregistered_repository_is_judged_by_nothing(sequence: Sequence) -> 
     assert "just repos-apply" in said, said
     assert unresolved.turns == [], [str(turn["prompt"])[-300:] for turn in unresolved.turns]
     assert set(sequence.unresolved_states.values()) == {"absent"}, sequence.unresolved_states
+
+
+def test_a_registered_repository_whose_checkout_cannot_be_read_is_judged_by_nothing(
+    sequence: Sequence,
+) -> None:
+    unreadable = sequence.unreadable
+    said = unreadable.ran.stdout + unreadable.ran.stderr
+    assert unreadable.ran.returncode == 2, said
+    assert f"the plan changes {sequence.code.names[UNREADABLE]}" in said, said
+    assert unreadable.turns == [], [str(turn["prompt"])[-300:] for turn in unreadable.turns]
+    assert set(sequence.unreadable_states.values()) == {"absent"}, sequence.unreadable_states

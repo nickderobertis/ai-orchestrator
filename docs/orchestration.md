@@ -408,7 +408,8 @@ plan changes — the document's `node.repo` and every task's `repo`, each the
 `publication_checkout` `onevcs resolve` answers — and told to open it under the bar; a plan
 naming none names none, and one naming a repository this host has not registered, or whose
 checkout is not a readable directory, is judged by nothing, at exit 2 naming it, until it is
-registered (`just repos-apply`, [host setup](host-setup.md), section 7). Which
+registered (`just repos-apply`, [host setup](host-setup.md), section 7) or its checkout
+restored. Which
 copy's amendment that is turns on the review's `destination`, which `just
 review-plan-records` hands the hook as `ORCHESTRATOR_REVIEW_DESTINATION`, the key of the
 task's `onetaskgraph.copies` that `just refresh-plan` reads: a link naming one copy is read

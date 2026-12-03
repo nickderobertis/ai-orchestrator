@@ -156,7 +156,8 @@ read_doc() { jq -r "$1" "$document"; }
 
 # The current code of every repository the plan changes, each named once by the checkout
 # `onevcs resolve` answers for it, and resolved before anything is judged, so a plan naming a
-# repository this host cannot open is judged by no judge at all.
+# repository this host cannot open is judged by no judge at all. `onevcs` itself refuses a
+# repository it has not registered and one whose publication checkout it cannot read.
 code=()
 read_code=""
 repositories=$(jq -r '[.node.repo // empty, (.context.tasks[].repo // empty)] | unique | .[]' "$document") || {
@@ -166,9 +167,8 @@ repositories=$(jq -r '[.node.repo // empty, (.context.tasks[].repo // empty)] | 
 while IFS= read -r repository; do
     [ -n "$repository" ] || continue
     if ! resolved=$("$root/.venv/bin/onevcs" resolve "$repository") ||
-        ! checkout=$(jq -er '.publication_checkout | select(type == "string" and . != "")' <<<"$resolved" 2>/dev/null) ||
-        [ ! -d "$checkout" ] || [ ! -r "$checkout" ] || [ ! -x "$checkout" ]; then
-        echo "review-plan-item: the plan changes $repository, which this host could not resolve to a readable publication checkout (onevcs's answer is above), so no judge could read its code and nothing was judged; register it on this host — add its checkout to the host checkout list and run 'just repos-apply' (docs/host-setup.md, section 7) — then retry" >&2
+        ! checkout=$(jq -er '.publication_checkout | select(type == "string" and . != "")' <<<"$resolved" 2>/dev/null); then
+        echo "review-plan-item: the plan changes $repository, which this host could not resolve to a readable publication checkout (onevcs's answer is above), so no judge could read its code and nothing was judged; register it on this host — add its checkout to the host checkout list and run 'just repos-apply' (docs/host-setup.md, section 7) — or, for a registered checkout that is gone or unreadable, restore it with 'just bootstrap', then retry" >&2
         exit 2
     fi
     code+=(--artifact "$checkout")
