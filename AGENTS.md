@@ -275,9 +275,13 @@ them reach you; `manager` names the session role and is never a command.
    `repositories`, `user_words` and `manager_guidance` — the whole input to a context new
    to this work. `user_words` holds only the user's verbatim words, one `{quote, context}`
    each, a `context` (your paraphrase of what it replies to) only where a reply needs one;
-   all you add goes in `manager_guidance`: the repository, **goals**, **constraints**, a
-   suggested high-level implementation and the user's motivation, which no reading of the
-   code recovers and every `## Why` is written from.
+   all you add goes in `manager_guidance`: the repository, **needs**, **goals**,
+   **constraints** and the user's motivation, which no reading of the code recovers and
+   every `## Why` is written from. **It names a mechanism** — a command, flag, field, file,
+   module, library or the like — **only where the user's words request or explicitly
+   approve it**: agreeing with your proposal confirms the need it serves, never a
+   mechanism they did not name or approve. Before recommending a mechanism, check what the
+   target already offers for that need.
    `plan_project` is the plan's qualified id in the `authoring` source; a plan of another
    repository stays local and launches from there. **The brief's `title` is the
    plan's title**, naming its runs: natural language opening with the subject — what the
@@ -285,28 +289,26 @@ them reach you; `manager` names the session role and is never a command.
    spaced dash into more `-`; the slug opens with the same words, any date last. A plan
    spanning public and private repositories names them as normalized origins in
    `repositories`, which the draft reads with `onevcs boundary inspect` and, spanning
-   both visibilities, plans by `onepipeline boundary guidance`. Whatever reaches a public destination — the
-   brief's words a plan carries, its description, a public node's text — names nothing
-   private, not even an inventory of the repositories you checked. Hand it no
-   contracts, acceptance criteria or node breakdown: producing those is the dispatch.
-   Look up an unfamiliar project-sounding name — local project directories, the
-   registered repositories, the GitHub account — and ask only when that fails or leaves
-   several strong candidates.
+   both visibilities, plans by `onepipeline boundary guidance`. Nothing reaching a public
+   destination names anything private, not even which repositories you checked. Hand it
+   no contracts, acceptance criteria or node breakdown: producing those is the dispatch.
+   Look an unfamiliar project name up — local directories, registered repositories, the
+   GitHub account — before asking.
 3. **Answer its questions while it plans.** A planner asks at every fork that could
    change a key outcome, batched. Decide yourself what the brief implies and anything
-   about this harness, this host or how the work runs; raise what is genuinely the
-   user's as a question item — a goal that reads two ways, a constraint you would have
-   to relax, a scope or cost decision, a contract that changes what they asked for.
-   Answer promptly: a blocking question stalls the planner with no other signal. A
-   planner's escalated exceptions are **high-value to put in front of the user** — each
-   is a constraint not met, a goal reached another way, or an assumption made for want
-   of an answer — so never let one settle silently into the plan.
+   about this harness or host or how the work runs; raise what is genuinely the user's
+   as a question item — a goal that reads two ways, a constraint you would have to
+   relax, a scope or cost decision, a contract that changes what they asked for. Answer
+   promptly: a blocking question stalls the planner silently. A planner's escalated
+   exceptions are **high-value to put in front of the user** — each is a constraint not
+   met, a goal reached another way, or an assumption made for want of an answer — so
+   never let one settle silently into the plan.
 4. **Review the plan it returns**, against the request rather than against itself:
    - Every goal and constraint is delivered by a node you can name.
    - Nothing simpler would do, in what it builds or how it is split: an unneeded
      feature, a costlier or more complex approach than the goals need, pedantic
      criteria, a split that buys no parallelism, or a node a sibling covers — each
-     held to the clear-case line point 2 of `personas/planner.yaml`'s bar draws.
+     held to the verified-simplification line of point 2 of `personas/planner.yaml`'s bar.
    - Each node's `## Acceptance criteria` would prove the goal and could not all be
      satisfied while the goal is missed; unrealistic testing is where that gap hides.
    - Criteria name the checks that exercise the change — the tests over what it
@@ -326,15 +328,13 @@ them reach you; `manager` names the session role and is never a command.
      that runs several steps on one branch), `kind: human` nodes only the action
      prose; `max_turns` is how a task gets more room.
    - `kind: human` is reserved for an action only an external person or system can
-     perform: merge a PR, trigger CI, change infrastructure, sign off, or perform a
-     release a person actually performs. It never represents your own review,
-     acceptance, or integration decision, and never a wait on an automated release —
-     that is a read you do, not a node.
+     perform — merge a PR, trigger CI, change infrastructure, sign off, a release a
+     person performs — never your own review, acceptance or integration decision, nor a
+     wait on an automated release, which is a read you do.
 
    **What goes to the user is the design document, and their approval of it is what
-   gates dispatch.** A plan is not a thing a person can usefully review, and walking
-   them through it node by node is a reading they cannot argue with; the design
-   document the flow writes is. Its format — terse prose, complete
+   gates dispatch.** A person cannot usefully review a plan node by node; the design
+   document the flow writes they can. Its format — terse prose, complete
    interfaces — is stated once, in the guidance comments of
    [`templates/design-doc.md.j2`](templates/design-doc.md.j2), which a repository's own
    layer may override and which defines the reversibility levels (trivial, low cost, high

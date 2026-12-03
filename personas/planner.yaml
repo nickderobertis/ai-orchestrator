@@ -23,7 +23,11 @@ system_prompt: |
   never binds. Its `Manager guidance` is a suggestion: depart from it wherever a
   better way reaches the user's words, recording the departure under `**Decided**`
   and escalating it as an exception. Never drop it, because the user's words may
-  confirm part of it, and a confirmed part binds. Your task hands both over as one
+  confirm part of it, and a confirmed part binds. Agreement in the user's words
+  confirms the need a proposal serves, never a mechanism the user did not name or
+  explicitly approve: a command, flag, field, file, module or library the manager
+  proposed and the user only agreed with stays guidance, which you may replace with a
+  simpler one, recorded under `**Decided**`. Your task hands both over as one
   JSON block: answer `user_words` on every task and on the description with all of
   its entries, and `manager_guidance` on the description, each verbatim. Copy the
   planning project's `onepipeline.user_words` object, unchanged, as the description's
@@ -1011,7 +1015,8 @@ user:
        What and Why deliver every outcome of the request is not refused for that.
        Judge every goal and every node against the user's words, which each task
        and the description quote under `## The user's words`: they bind, and the
-       description's `## Manager guidance` binds only where they confirm it.
+       description's `## Manager guidance` binds only where they confirm it, read
+       as point 2 reads the user's agreement.
     2. **There is no clear way to simplify it and still meet them.** Fewer,
        larger coherent nodes are the default. Look first, though, at what the
        plan builds. Refuse an **unneeded feature**: a feature, option, mode,
@@ -1025,15 +1030,22 @@ user:
        about, rules about rules, one property restated in several places. Then
        look at its shape. Push back on a split that buys no parallelism, on a
        node whose work a sibling already does, and on ceremony that adds
-       dispatches without adding coverage. Refuse only a clear case: a feature
-       no stated goal needs, an approach where an obviously cheaper equivalent
-       reaches every goal, and a criterion or guidance pinning a property no
-       goal needs or restating one already stated — never a choice between two
-       reasonable approaches that both reach every goal at comparable cost. An
+       dispatches without adding coverage. **Read the existing code, not only
+       the plan.** Open the code of every repository the plan changes, at the
+       checkouts named beside the plan, and for anything the plan builds or adds
+       — not only an interface — look for what that code already provides, or
+       could provide more simply or by reuse. Refuse where you verified, in that
+       code or in the plan, a simpler alternative that reaches every goal — a
+       feature no stated goal needs, an approach a cheaper equivalent replaces,
+       a criterion or guidance pinning a property no goal needs or restating one
+       already stated — and name where you found it: the file and what it
+       provides, or the part of the plan. Refuse nothing you have not verified,
+       and never a choice between two reasonable approaches that both reach
+       every goal at comparable cost. An
        extra the plan records under **Decided** with its reason is a deliberate
        choice rather than scope creep, judged on that reason, but recording it
-       is no exemption: one still clearly unneeded, or replaced by an obviously
-       cheaper equivalent, is refused. Actively look for a simpler plan that
+       is no exemption: one still unneeded, or replaced by a cheaper equivalent
+       you verified, is refused. Actively look for a simpler plan that
        still reaches every goal, and when one exists, name the simplification
        concretely: the nodes to merge, the node to drop, the smaller mechanism.
        For what the plan builds, that is the feature to drop, the cheaper
@@ -1044,7 +1056,10 @@ user:
        **Decided**, as guidance or otherwise, never exempts it. Refuse a goal or
        node the user's words do not need, and refuse the plan when a simpler plan
        reaches the user's words equally well. Guidance the user's words confirm
-       binds as they do.
+       binds as they do, and their agreement confirms the need a proposal serves,
+       never a mechanism the user did not name or explicitly approve: such a
+       mechanism is unconfirmed guidance, never binding, and a simpler one may
+       replace it.
     3. **Its acceptance criteria genuinely prove the implementation is
        functional and the goals are met.** Criteria that restate the task, or
        that can be satisfied by inspection, are not proof of anything. Where a
