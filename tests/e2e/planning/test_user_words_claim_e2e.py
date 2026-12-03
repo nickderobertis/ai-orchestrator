@@ -11,10 +11,12 @@ Each plan is drafted as the doubled planner drafts one (`drafting.plan_commands`
 planning project `just plan` records, and is checked by `just check-plan` and by the launch
 gate, `just orchestrate` of its reviewed, design-approved board copy. The same plan is accepted
 by both once its words are recorded and its records agree — launched by the manager's session
-and by another session alike — and a plan whose description was rendered under the
-`plan-description` this host had before it asked for the claim
-(`tests/fixtures/pre-claim-templates/`) is accepted with none. Only the paid model is doubled,
-as `planning_bench` doubles it; every words record is written by the committed recording hook.
+and by another session alike. The claim rules hold every description alike: one rendered under
+the `plan-description` from before it asked for the claim, read from this repository's history,
+whose claim's quotes or session differ from its planning project's, is refused as on a current
+rendering. Only the paid model is
+doubled, as `planning_bench` doubles it; every words record is written by the committed
+recording hook.
 """
 
 from __future__ import annotations
@@ -29,11 +31,16 @@ from typing import NamedTuple
 import plan_words
 import pytest
 import user_turns
-from drafting import BRIEF_GUIDANCE, RESOLVE, STORE, claim, claim_record, plan_commands
-from planning_bench import Bench, bench, just, run, shown_metadata, store_json
-from test_user_words_check_e2e import EARLIER, _launchable_copy, _record_brief
-
-from orchestrator.root import REPO_ROOT
+from drafting import BRIEF_GUIDANCE, STORE, claim, claim_record, plan_commands
+from planning_bench import Bench, bench, just, run
+from test_user_words_check_e2e import (
+    BEFORE_CLAIM,
+    EARLIER,
+    _checked,
+    _launchable_copy,
+    _record_brief,
+    _render_historical,
+)
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("words-claim")]
 
@@ -47,9 +54,6 @@ WORDS = [
     {"quote": "Claim the words the user typed, and nothing else."},
     {"quote": "An excerpt recorded only once the journey types it."},
 ]
-#: The `plan-description` this host had before it asked for the claim, and its digest.
-PRE_CLAIM = REPO_ROOT / "tests/fixtures/pre-claim-templates"
-PRE_CLAIM_DIGEST = "sha256:a6e316526e7b58de3719707482743ec0af1391730388aa564a300969eeb1765a"
 
 
 def _sh(host: Bench, script: str) -> str:
@@ -84,30 +88,6 @@ def _plan(host: Bench, native: str, claimed: plan_words.UserWordsClaim | None) -
     for line in plan_commands(native, block):
         _sh(host, line)
     return f"authoring:{native}"
-
-
-def _pre_claim_description(host: Bench, plan: str) -> str:
-    """Re-render ``plan``'s description under the pre-claim `plan-description`, with no claim;
-    answers the digest it records."""
-    native = plan.split(":", 1)[1]
-    templates = shlex.quote(str(PRE_CLAIM))
-    relocate = (
-        f"jq --arg d {templates} "
-        '\'.search_path = [$d] | .path = ($d + "/" + .entry) '
-        '| .chain |= map(if .path then .path = ($d + "/" + .name) else . end) | del(.digest)\''
-    )
-    block = shlex.quote(str(host.tmp / f"words-{native}.json"))
-    _sh(
-        host,
-        f"{RESOLVE} plan-description --json | {relocate} | {STORE} project create authoring "
-        f"--id {native} --title {shlex.quote('Health route ' + native)} --template-loader - "
-        f"--answers {block} --var 'overview=Add a health route and document it.' "
-        "--no-interactive >/dev/null",
-    )
-    shown = store_json(host, "project", "show", plan)
-    template = shown_metadata(shown)["onetaskgraph.template"]
-    assert isinstance(template, dict), shown
-    return str(template["digest"])
 
 
 class Gated(NamedTuple):
@@ -169,8 +149,9 @@ class Journey(NamedTuple):
     accepted: Gated
     in_dispatch: subprocess.CompletedProcess[str]
     accepted_elsewhere: Gated
-    pre_claim: Gated
-    pre_claim_digest: str
+    #: The engine's `plan check`, the user-words check registered, of plans whose description
+    #: is rendered under the `plan-description` before the claim, by the claim's defect.
+    pre_claim: dict[str, subprocess.CompletedProcess[str]]
 
 
 @pytest.fixture(scope="module")
@@ -202,11 +183,17 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         _plan(host, "claim-elsewhere", claim(SESSION, WORDS)),
         CLAUDE_CODE_SESSION_ID=ANOTHER,
     )
-    pre_plan = _plan(host, "claim-pre", None)
-    digest = _pre_claim_description(host, pre_plan)
-    pre_claim = _gate(host, pre_plan)
+    pre_claim: dict[str, subprocess.CompletedProcess[str]] = {}
+    disagreeing: dict[str, plan_words.UserWordsClaim] = {
+        "quotes-differ": {"session": SESSION, "quotes": [first]},
+        "session-differs": {"session": ANOTHER, "quotes": quotes},
+    }
+    for case, claimed in disagreeing.items():
+        plan = _plan(host, f"claim-pre-{case}", claimed)
+        _render_historical(host, "project", plan, BEFORE_CLAIM)
+        pre_claim[case] = _checked(host, plan)
     try:
-        yield Journey(refused, accepted, in_dispatch, elsewhere, pre_claim, digest)
+        yield Journey(refused, accepted, in_dispatch, elsewhere, pre_claim)
     finally:
         for one in sorted(path.name for path in host.runs.iterdir()) if host.runs.is_dir() else []:
             if not one.startswith("."):
@@ -261,14 +248,19 @@ def test_the_plan_is_accepted_once_its_words_are_recorded_and_its_records_agree(
         assert CHECK not in _said(done), _said(done)
 
 
-@pytest.mark.parametrize("where", ["checked", "launched"])
-def test_a_description_rendered_before_the_claim_is_accepted_without_one(
-    journey: Journey, where: str
+@pytest.mark.parametrize(
+    ("case", "defect"),
+    [
+        ("quotes-differ", "onepipeline.user_words quotes differ from the quotes of its user_words"),
+        ("session-differs", f"onepipeline.user_words session {json.dumps(ANOTHER)} differs"),
+    ],
+)
+def test_a_claim_that_disagrees_is_refused_whatever_version_the_description_names(
+    journey: Journey, case: str, defect: str
 ) -> None:
-    assert journey.pre_claim_digest == PRE_CLAIM_DIGEST
-    done = getattr(journey.pre_claim, where)
-    assert done.returncode == 0, _said(done)
-    assert CHECK not in _said(done), _said(done)
+    """A description rendered under the `plan-description` before the claim is held to the
+    claim rules as a current rendering is."""
+    _refused_by_check(journey.pre_claim[case], f"authoring:claim-pre-{case}", defect)
 
 
 def test_a_dispatchs_own_check_reads_the_history_the_managers_session_wrote(

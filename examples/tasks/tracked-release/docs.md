@@ -9,12 +9,22 @@ metadata:
   "orchestrator.unit": "Documentation"
   "onepipeline.repo_type": "team"
   "onepipeline.persona": "docs-writer"
-  "onetaskgraph.template": {"template":"onepipeline:plan-task","digest":"sha256:a2700ca249859f4340489892643243847ab60e00f9846dbe60af8a336ee3e158","body_digest":"sha256:02603e8aeecf39771eb079b80d79c1e077e2b952cf4f5847bbc9f39c3bd39dec","answers_digest":"sha256:3edbd971292c119da012c1d5f13319e4a0723042efb33660b7663395cc166bfd"}
+  "onetaskgraph.template": {"template":"onepipeline:plan-task","digest":"sha256:3cce1e5c04ca1a3f73c470fbd89e73a84b7ca24ae7b710456f01dd6000200f67","body_digest":"sha256:3347c1e74c2fb941d49349d7cf523beffe6f93879384e5284333e34c9a204870","answers_digest":"sha256:07322c83ea9a9de332a33c86a25e8f836164f8a5e621b1fcad1a5059368ea74a"}
   "orchestrator.budgets": []
 ---
 ## What
 
 Document the approved API and rollout.
+
+## The user's words
+
+These quotes are the user's own words, and they bind absolutely. A context line is the
+manager's paraphrase of what the user was replying to, there only so the reply can be
+understood, and it never binds. The rest of this document restates the user's words and the
+manager's guidance; that guidance is a strong default that yields wherever it conflicts with
+the user's words. Raise such a conflict to the manager, and never settle it silently.
+
+> Ship the release safely: approve its design first, and announce it only once I approve publication.
 
 ## Why
 
@@ -28,6 +38,10 @@ Enable users to adopt the release confidently with accurate operating instructio
 ## Additional info
 
 ### Operational notes for this host
+
+These notes are guidance on how to work, and never acceptance criteria: a judge holds a
+dispatch to its task's `## Acceptance criteria` alone, and never fails one for a note it
+did not follow.
 
 **Run only the checks that exercise what you changed.** The tests that cover the code
 you touched, the lint that reads your diff — and nothing wider. The repository's own
@@ -228,7 +242,7 @@ runner; it announces itself as an unrelated test failing. One command rules it o
 **One suppression policy, and this is the whole of it.** A site-scoped `ignore` directive
 is permitted where the rule is genuinely misapplied at that site **and** the directive
 carries a substantive reason saying why. What is forbidden is silencing a finding you
-have not answered so that a count moves. What you owe an account of is **every
+have not answered so that a count moves. What to give an account of is **every
 suppression your own diff writes — added, moved or rewritten — and every one already
 standing over a line that diff changes** — each with its site and its reason, in your
 completion report, so the manager reads what you left rather than discovering it. Both
@@ -384,7 +398,7 @@ keep every other entry's answers and images exactly as they are: render the whol
 answers with `onetaskgraph document render`, giving only changed images with `--asset`.
 
 **Every claim you make about the finished work is true of the tree as it finally
-stands.** That is the property you are held to, and it says nothing about where your
+stands.** That is the property to keep, and it says nothing about where your
 report sits. This conversation does not end when you report — your supervisor keeps
 asking, and answering well means running things — so a report required to be this
 dispatch's literal final output is one no correct worker can give. What is required
@@ -398,9 +412,9 @@ what the finished tree contains and what was verified about it, whether that com
 one report or from a report plus the deltas after it.
 
 **A claim about a check, a test, a lint run, or a commit that was not run or was not made
-is false, and fails on its merits.** A report asserting a check passed on a commit where
-no such run occurred is that case, and one node of this host's history was correctly
-failed for it. So do not carry a claim forward across a change that could have invalidated
+is false, and is no evidence for any criterion.** A report asserting a check passed on a
+commit where no such run occurred is that case, and one node of this host's history was
+correctly failed for it: the criterion that claim stood for was left unproven. So do not carry a claim forward across a change that could have invalidated
 it — re-run what the change could have broken, or say which claims you have not re-checked.
 
 **Evidence deliberately about an earlier or induced state is not a false claim.** Proving
@@ -434,11 +448,13 @@ escalated warning about it in their own task and failed anyway. A bar finished w
 cannot clear teaches everyone to route around the thing that enforces quality; the
 property above is what that demand was serving, and it is what survives.
 
-### These notes are part of the bar, and proof is proportionate
+### The bar is the criteria alone, and proof is proportionate
 
-These notes are part of every task's bar as written: a judge holds the dispatch to them
-whether or not its `## Acceptance criteria` repeat them, so a plan never restates them as
-criteria, and the criteria add only the proof specific to that node.
+These notes are guidance and never part of any task's bar: a judge holds the dispatch to
+its `## Acceptance criteria` alone, so a plan never restates them as criteria, and the
+criteria add only the proof specific to that node. A judge-verified criterion is held to
+the proportionate proof below. A merge-path-verified criterion is held to its committed
+check, wired into the merge-path check it names, and never to anyone having run it here.
 
 **Prove a change by what it leaves behind, and never by inspection alone.** Durable
 behaviour — anything that runs again, or that something relies on after the change lands,
@@ -461,6 +477,8 @@ boundary: {}
 budgets: []
 goals: []
 spikes: []
+user_words:
+- quote: 'Ship the release safely: approve its design first, and announce it only once I approve publication.'
 what: Document the approved API and rollout.
 why: Enable users to adopt the release confidently with accurate operating instructions.
 -->

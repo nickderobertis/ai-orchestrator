@@ -459,6 +459,12 @@ def _environment(
     return environment
 
 
+def _history(environment: dict[str, str]) -> Path:
+    """The history store a launch under ``environment`` reads the user's words from, which
+    the examples' claimed words are said into so the launch finds them there."""
+    return Path(environment[user_turns.HISTORY_DIR])
+
+
 def _just(
     *args: str, environment: dict[str, str], seconds: float = 300
 ) -> subprocess.CompletedProcess[str]:
@@ -484,7 +490,7 @@ def launched(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     environment = _environment(tmp_path, oneharness_bin)
     # The run writes its settlements back to the project it was launched from, so it is
     # launched from a copy, and the block's exit holds the tracked records unchanged.
-    with isolated_examples(tmp_path) as examples:
+    with isolated_examples(tmp_path, _history(environment)) as examples:
         environment.update(examples.environment)
         prompt_log = tmp_path / "prompts.jsonl"
         environment[PROMPT_LOG_ENV] = str(prompt_log)
@@ -1175,7 +1181,7 @@ def test_a_launch_reports_a_missing_dag_scope_graph(tmp_path: Path, oneharness_b
     # From a copy of the examples, as every launch of one is: the launch gate refuses an
     # example whose approval the design-doc chain has left stale before the engine is asked,
     # and what this journey reads is the engine's refusal of the graph.
-    with isolated_examples(tmp_path) as examples:
+    with isolated_examples(tmp_path, _history(environment)) as examples:
         refused = attached(
             [
                 "just",
@@ -3840,10 +3846,11 @@ def test_every_plan_this_repository_ships_is_one_the_published_crate_accepts(
     if shutil.which("just") is None:
         pytest.skip("just is not installed")
     # Refused before it dispatches, but a launch all the same: from a copy, like every other.
-    with isolated_examples(tmp_path) as examples:
+    launching = _environment(tmp_path, oneharness_bin)
+    with isolated_examples(tmp_path, _history(launching)) as examples:
         plans = _plans_in_the_repository(examples.root)
         assert plans, "no plan documents were found to check"
-        environment = {**_environment(tmp_path, oneharness_bin), **examples.environment}
+        environment = {**launching, **examples.environment}
         absent_graph = str(tmp_path / "absent" / "dag-scope.yaml")
         for project in plans:
             # A plan whose tasks all name one repository has its design-doc chain resolved

@@ -15,10 +15,9 @@
 #     recent `templates/planning/planning.md.j2` project whose `plan` answer names
 #     the plan, or names the authoring plan a copy was copied from — a description whose
 #     `user_words` or `manager_guidance` differ from that planning project's;
-#   * a description rendered under a `plan-description` naming none of the `legacy` or
-#     `unclaimed` digests below whose `onepipeline.user_words` metadata is missing, whose
-#     `quotes` differ from the quotes of its `user_words` answer, or whose `session` differs
-#     from that planning project's. Whether those words are the user's is the engine's to say,
+#   * a description whose `onepipeline.user_words` metadata is missing, whose `quotes` differ
+#     from the quotes of its `user_words` answer, or whose `session` differs from that planning
+#     project's. Whether those words are the user's is the engine's to say,
 #     against oneharness's history at `plan check` and launch, so this check calls no
 #     verifier.
 #
@@ -34,52 +33,10 @@
 # `onetaskgraph.copies` link names it, found by the store's own metadata match on that link
 # (`project list --metadata onetaskgraph.copies/<copy's source>=<copy>`, and `task list
 # --metadata` the same way for each task). A project rendered from neither plan template, such as a
-# spikes project, is outside the check. A record whose provenance digest is one of the
-# `legacy` digests below, rendered under a `plan-task` or `plan-description` from before those
-# templates declared `user_words`, is exempt, so legacy and in-flight plans are not refused
-# here; every other record, a regenerated one or one naming a digest nobody listed, is held to
-# every rule. Any read that fails exits non-zero, which the engine reports as a check that
-# could not run.
+# spikes project, is outside the check; every record rendered from one, under whichever version
+# of it, is held to every rule. Any read that fails exits non-zero, which the engine reports as
+# a check that could not run.
 set -euo pipefail
-
-# Every digest `plan-task` and `plan-description` resolved to before they declared `user_words`:
-# each version of either template this checkout's history holds, resolved by the pinned
-# engine. Every plan record on this host names one of them (or a current one), which
-# `tests/e2e/planning/test_user_words_check_e2e.py` holds for the committed records. The list
-# is closed: a template change adds nothing here.
-#
-# `unclaimed` is every digest `plan-description` resolved to after it declared `user_words` and
-# before it asked for the planning project's `onepipeline.user_words` claim, held to the words
-# and exempt from the claim alone. It is closed the same way.
-unclaimed='["sha256:a6e316526e7b58de3719707482743ec0af1391730388aa564a300969eeb1765a"]'
-legacy='["sha256:166fa0864a2296b149f185d5d30cda189bf4bc73808e201e3bc17bf532297df2",
-"sha256:20634261d034e324c57eb40f6f07e9f4346638500fa74e1e07f84a7ae6b61b6f",
-"sha256:2ca618926e4574104170f9d04b18c8f837a2d7ec0fe683538a6cd599cfa33822",
-"sha256:399a9cd3cc0b524a23666593f7f1c446dc1b25928587dc08f384bfc31c3c60cc",
-"sha256:78047ed4c04a33e3775b7a0573631864896e20d52a069b00e76ece50065d0464",
-"sha256:9cb68d3bd24e2adf219a55245c91d457a6ed8760e9d754a36c0428ae3e1da007",
-"sha256:f06000650b079fef3e2586ce346781db0d2a73aa0cda518fc827d41a8404fd3e",
-"sha256:00c53acf60517fac913d233714f2c0241c535a3502e3391bbf38d908a16cdf30",
-"sha256:017d2847cd9e9c40a717d7718bbb5215459c9a8cbb818e5d7a154dcfc732de35",
-"sha256:02c4dffa2f5b549c69f5f1d78d6f19a934c864bcffc64548ba4051bc31086e94",
-"sha256:094afa20a55d0b9740923d270cdb02667b834b6b43c1b2c59f9e38b68c8e7325",
-"sha256:29fe35439d201fb417c9ca362dd7764d107bfb0c6e063301ad2d38b9387da46d",
-"sha256:2b9a5855d9a64466bf9c0bd5843e0b8d79f1055e8187d7526c045a2253f22ff3",
-"sha256:2ce72cf011b457a75dd854fd458976930f28f25dd1c3720e5992d1f2058d4db0",
-"sha256:3549cbc3b9e8c87a1a2abb5afb069ff465627437da387318146d37d20392e1b9",
-"sha256:3aa0b10cef465f7f3aec19d71a71bd1510f11ec0e4abb6c2c33db3e690095715",
-"sha256:3ad3814d294c7e78a9895d70d4007a528b97fe3a7949ff08ec1a5daf1d56b0fd",
-"sha256:46185997cd0d41c74164ff8bc53d2554d279b25293d681b4d31d0a762be351cb",
-"sha256:5839c2551180e40b54ce7bf8c98b2406452ee3f43ccf9e99a7b9e76ce0899d1d",
-"sha256:5e7430331b1c0f097b329ab7a8866f92ad8f0248ed461ac9683df4fd58ec710c",
-"sha256:83400bf2c4f337646840286b9087e7fb8cfc59960802cd9a40f51ee367442817",
-"sha256:842cac48fe22081bfd9a2bd1d985ca89e57d99eb56ea85d48b113ab7c1d6e186",
-"sha256:8ed7345f5707ac64de6e7d53bafa3a77ef8f5be8e7592d159e33a4d15e682453",
-"sha256:97a570e9b14a360440261d52d3f55f098ef8c8c706c80547ae49b13071f54ef7",
-"sha256:982143dceb20652173c283d4c6a23d533069366fe76b2c5e0ce065809f503993",
-"sha256:a2700ca249859f4340489892643243847ab60e00f9846dbe60af8a336ee3e158",
-"sha256:a38f379f547dbf3a903caeb1e60b17c5ab8a4ce293bfab4bf6c861e067086df1",
-"sha256:ffdea433a9a5ef8e32c5c0d93ff980b893c7e9d12a0bfd949900264a82ad2b9d"]'
 
 if ! script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) ||
     ! root=$(dirname -- "$script_dir") || ! cd -- "$root"; then
@@ -201,14 +158,8 @@ else
     described=$(answers_of project answers "$source_plan") || exit 2
 fi
 described=$(shaped "$described") || exit 2
-held=$(jq --argjson legacy "$legacy" \
-    '.["onetaskgraph.template"].digest as $digest | $legacy | index($digest) | not' <<<"$description") ||
-    read_failed "read whether $plan's description is a legacy rendering"
 # The claim the description carries, read from the record it was copied from when the copy
-# keeps none, and whether its rendering is held to carrying one.
-claimed=$(jq --argjson unclaimed "$unclaimed" \
-    '.["onetaskgraph.template"].digest as $digest | $unclaimed | index($digest) | not' <<<"$description") ||
-    read_failed "read whether $plan's description is rendered before the user-words claim"
+# keeps none.
 claim=$(jq -c '.["onepipeline.user_words"] // null' <<<"$description") || read_failed "read $plan's onepipeline.user_words"
 if [ "$claim" = null ] && [ "$source_plan" != "$plan" ]; then
     if ! origin=$("$store" project show "$source_plan" --json --no-interactive) ||
@@ -223,9 +174,8 @@ if ! tasks=$("$store" task list --source "${plan%%:*}" --project "$plan" --not-s
         and all(.items[]; (.id | type == "string") and (.item.metadata | type == "object"))' >/dev/null <<<"$tasks"; then
     read_failed "list $plan's open tasks whole" "${tasks:-}"
 fi
-if ! held_tasks=$(jq -r --argjson legacy "$legacy" '.items[]
+if ! held_tasks=$(jq -r '.items[]
     | select(.item.metadata["onetaskgraph.template"].template == "onepipeline:plan-task")
-    | select(.item.metadata["onetaskgraph.template"].digest as $digest | $legacy | index($digest) | not)
     | [.id, (.item.metadata["onetaskgraph.origin"] // "")]
     | if (.[0] | test("^[^:\\s]+:\\S+$")) and (.[1] | type == "string") then @tsv else error("\(.[0]) names no qualified id") end' <<<"$tasks"); then
     read_failed "read, as qualified ids, which of $plan's open tasks are rendered from plan-task and where each was copied from"
@@ -258,7 +208,7 @@ done <<<"$held_tasks"
 brief='null'
 authoring="$scratch/authoring.jsonl"
 : >"$authoring" || read_failed "write the authoring source's projects to $authoring"
-if [ "$held" = true ] && grep -qx authoring <<<"$local_sources"; then
+if grep -qx authoring <<<"$local_sources"; then
     page=()
     while :; do
         if ! listed=$("$store" project list --source authoring ${page[@]+"${page[@]}"} --json --no-interactive) ||
@@ -273,44 +223,38 @@ if [ "$held" = true ] && grep -qx authoring <<<"$local_sources"; then
         page=(--page "$next")
     done
 fi
-if [ "$held" = true ]; then
-    native=${source_plan#*:}
-    if ! candidates=$(jq -rs --arg prefix "authoring:$native-planning-" '[.[]
-        | select(.id | startswith($prefix))
-        | select((.item.metadata["onetaskgraph.template"].template // "") | endswith("templates/planning/planning.md.j2"))]
-        | sort_by(.id) | reverse | .[].id' "$authoring"); then
-        read_failed "find the planning projects of $source_plan"
-    fi
-    while IFS= read -r candidate; do
-        [ -n "$candidate" ] || continue
-        answer=$(answers_of project answers "$candidate") || exit 2
-        if jq -e --arg plan "$source_plan" '.plan == $plan and has("user_words")' >/dev/null <<<"$answer"; then
-            brief=$(jq -c --arg id "$candidate" --slurpfile listed "$authoring" '{id: $id, user_words, manager_guidance,
-                session: ([$listed[] | select(.id == $id) | .item.metadata["onepipeline.user_words"].session] | first)}' <<<"$answer") ||
-                read_failed "read the brief answers $candidate records"
-            break
-        fi
-    done <<<"$candidates"
+native=${source_plan#*:}
+if ! candidates=$(jq -rs --arg prefix "authoring:$native-planning-" '[.[]
+    | select(.id | startswith($prefix))
+    | select((.item.metadata["onetaskgraph.template"].template // "") | endswith("templates/planning/planning.md.j2"))]
+    | sort_by(.id) | reverse | .[].id' "$authoring"); then
+    read_failed "find the planning projects of $source_plan"
 fi
+while IFS= read -r candidate; do
+    [ -n "$candidate" ] || continue
+    answer=$(answers_of project answers "$candidate") || exit 2
+    if jq -e --arg plan "$source_plan" '.plan == $plan and has("user_words")' >/dev/null <<<"$answer"; then
+        brief=$(jq -c --arg id "$candidate" --slurpfile listed "$authoring" '{id: $id, user_words, manager_guidance,
+            session: ([$listed[] | select(.id == $id) | .item.metadata["onepipeline.user_words"].session] | first)}' <<<"$answer") ||
+            read_failed "read the brief answers $candidate records"
+        break
+    fi
+done <<<"$candidates"
 
 # shellcheck disable=SC2016 # A jq program, whose `$` names are jq's own.
 program='
     def refuse($item; $defect): {node: null, field: null, reason: "\($item): \($defect)"};
     def empty_words: (.user_words | type) != "array" or (.user_words | length) == 0 or (.shaped | not);
     [
-      if $held then
-        ($described | if empty_words then refuse($plan; "the description answers no user_words, an empty list, or entries not of the brief`s shape; answer it with every entry of the brief`s user_words, verbatim and in order") else empty end),
-        ($described | if (.manager_guidance | type) != "string" then refuse($plan; "the description answers no manager_guidance; answer it with the brief`s manager_guidance, verbatim") else empty end),
-        (if $brief != null and ($described | has("user_words")) and $described.user_words != $brief.user_words then refuse($plan; "the description`s user_words differ from the brief answers \($brief.id) records; answer it with that list exactly, every entry in order") else empty end),
-        (if $brief != null and ($described | has("manager_guidance")) and $described.manager_guidance != $brief.manager_guidance then refuse($plan; "the description`s manager_guidance differs from the brief answers \($brief.id) records; answer it with that text exactly") else empty end),
-        if $claimed then
-          if ($claim | type) != "object" then refuse($plan; "the description holds no onepipeline.user_words claim of whose session its user_words are; copy the planning project`s onepipeline.user_words object, unchanged, as the description`s metadata")
-          else
-            (if $claim.quotes != [($described.user_words // [])[] | .quote?] then refuse($plan; "the description`s onepipeline.user_words quotes differ from the quotes of its user_words answer; copy the planning project`s onepipeline.user_words object, unchanged, beside that answer") else empty end),
-            (if $brief != null and $brief.session != null and $claim.session != $brief.session then refuse($plan; "the description`s onepipeline.user_words session \($claim.session | tojson) differs from the session \($brief.session | tojson) planning project \($brief.id) records; copy that project`s onepipeline.user_words object, unchanged") else empty end)
-          end
-        else empty end
-      else empty end,
+      ($described | if empty_words then refuse($plan; "the description answers no user_words, an empty list, or entries not of the brief`s shape; answer it with every entry of the brief`s user_words, verbatim and in order") else empty end),
+      ($described | if (.manager_guidance | type) != "string" then refuse($plan; "the description answers no manager_guidance; answer it with the brief`s manager_guidance, verbatim") else empty end),
+      (if $brief != null and ($described | has("user_words")) and $described.user_words != $brief.user_words then refuse($plan; "the description`s user_words differ from the brief answers \($brief.id) records; answer it with that list exactly, every entry in order") else empty end),
+      (if $brief != null and ($described | has("manager_guidance")) and $described.manager_guidance != $brief.manager_guidance then refuse($plan; "the description`s manager_guidance differs from the brief answers \($brief.id) records; answer it with that text exactly") else empty end),
+      if ($claim | type) != "object" then refuse($plan; "the description holds no onepipeline.user_words claim of whose session its user_words are; copy the planning project`s onepipeline.user_words object, unchanged, as the description`s metadata")
+      else
+        (if $claim.quotes != [($described.user_words // [])[] | .quote?] then refuse($plan; "the description`s onepipeline.user_words quotes differ from the quotes of its user_words answer; copy the planning project`s onepipeline.user_words object, unchanged, beside that answer") else empty end),
+        (if $brief != null and $brief.session != null and $claim.session != $brief.session then refuse($plan; "the description`s onepipeline.user_words session \($claim.session | tojson) differs from the session \($brief.session | tojson) planning project \($brief.id) records; copy that project`s onepipeline.user_words object, unchanged") else empty end)
+      end,
       ($tasks[] | .id as $id | .answers |
         if empty_words then refuse($id; "the task answers no user_words, an empty list, or entries not of the brief`s shape; answer it with the description`s user_words, verbatim and in order")
         elif .user_words != $described.user_words then refuse($id; "the task`s user_words differ from the description`s; answer it with the description`s list exactly, every entry in order")
@@ -319,7 +263,7 @@ program='
 if ! printf '%s\n' "$described" >"$scratch/described.json" || ! printf '%s\n' "$brief" >"$scratch/brief.json"; then
     read_failed "write the plan's answers under $scratch"
 fi
-jq -cn --arg plan "$plan" --argjson held "$held" --argjson claimed "$claimed" --argjson claim "$claim" \
+jq -cn --arg plan "$plan" --argjson claim "$claim" \
     --slurpfile described "$scratch/described.json" \
     --slurpfile tasks "$task_answers" --slurpfile brief "$scratch/brief.json" \
     "\$described[0] as \$described | \$brief[0] as \$brief | ${program//\`/\'}" ||

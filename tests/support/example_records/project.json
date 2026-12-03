@@ -7,7 +7,8 @@
   ],
   "implicitDependencies": [
     "support-plan-sources",
-    "support-project-fixtures"
+    "support-project-fixtures",
+    "support-user-turns"
   ],
   "namedInputs": {
     "testSupport": [

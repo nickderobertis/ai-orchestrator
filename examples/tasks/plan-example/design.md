@@ -6,12 +6,22 @@ metadata:
   "onepipeline.id": "design"
   "orchestrator.unit": "Design notes"
   "onepipeline.persona": "planner"
-  "onetaskgraph.template": {"template":"onepipeline:plan-task","digest":"sha256:a2700ca249859f4340489892643243847ab60e00f9846dbe60af8a336ee3e158","body_digest":"sha256:f6a2ea46e421b99450db72705d5eac4206a4552b6d88c47d01af146e1a960eb6","answers_digest":"sha256:090f3a6e1f026f97a5c376ce9c5ef6850180ffd515b6f47f18200402397d061b"}
+  "onetaskgraph.template": {"template":"onepipeline:plan-task","digest":"sha256:3cce1e5c04ca1a3f73c470fbd89e73a84b7ca24ae7b710456f01dd6000200f67","body_digest":"sha256:018970ca17d51db4ba5e1f4f4b7ba7f9cc189cf1c10ae0f4392869c253960060","answers_digest":"sha256:b9d397b84bf7a2b5c21f491e81d076db5e1f4ab9da6cfc563bf27c2892bd5f6c"}
   "orchestrator.budgets": []
 ---
 ## What
 
 Design a URL-shortener service and write the design to `docs/design.md`: the HTTP API (create + resolve), the storage schema, and the module boundaries the api and ui subtasks build against.
+
+## The user's words
+
+These quotes are the user's own words, and they bind absolutely. A context line is the
+manager's paraphrase of what the user was replying to, there only so the reply can be
+understood, and it never binds. The rest of this document restates the user's words and the
+manager's guidance; that guidance is a strong default that yields wherever it conflicts with
+the user's words. Raise such a conflict to the manager, and never settle it silently.
+
+> Build a small URL shortener: a design, an API, a web form, a README, and a review of the whole.
 
 ## Why
 
@@ -27,6 +37,10 @@ The api and ui subtasks are meant to run in parallel, and without one written co
 ## Additional info
 
 ### Operational notes for this host
+
+These notes are guidance on how to work, and never acceptance criteria: a judge holds a
+dispatch to its task's `## Acceptance criteria` alone, and never fails one for a note it
+did not follow.
 
 **Run only the checks that exercise what you changed.** The tests that cover the code
 you touched, the lint that reads your diff — and nothing wider. The repository's own
@@ -227,7 +241,7 @@ runner; it announces itself as an unrelated test failing. One command rules it o
 **One suppression policy, and this is the whole of it.** A site-scoped `ignore` directive
 is permitted where the rule is genuinely misapplied at that site **and** the directive
 carries a substantive reason saying why. What is forbidden is silencing a finding you
-have not answered so that a count moves. What you owe an account of is **every
+have not answered so that a count moves. What to give an account of is **every
 suppression your own diff writes — added, moved or rewritten — and every one already
 standing over a line that diff changes** — each with its site and its reason, in your
 completion report, so the manager reads what you left rather than discovering it. Both
@@ -383,7 +397,7 @@ keep every other entry's answers and images exactly as they are: render the whol
 answers with `onetaskgraph document render`, giving only changed images with `--asset`.
 
 **Every claim you make about the finished work is true of the tree as it finally
-stands.** That is the property you are held to, and it says nothing about where your
+stands.** That is the property to keep, and it says nothing about where your
 report sits. This conversation does not end when you report — your supervisor keeps
 asking, and answering well means running things — so a report required to be this
 dispatch's literal final output is one no correct worker can give. What is required
@@ -397,9 +411,9 @@ what the finished tree contains and what was verified about it, whether that com
 one report or from a report plus the deltas after it.
 
 **A claim about a check, a test, a lint run, or a commit that was not run or was not made
-is false, and fails on its merits.** A report asserting a check passed on a commit where
-no such run occurred is that case, and one node of this host's history was correctly
-failed for it. So do not carry a claim forward across a change that could have invalidated
+is false, and is no evidence for any criterion.** A report asserting a check passed on a
+commit where no such run occurred is that case, and one node of this host's history was
+correctly failed for it: the criterion that claim stood for was left unproven. So do not carry a claim forward across a change that could have invalidated
 it — re-run what the change could have broken, or say which claims you have not re-checked.
 
 **Evidence deliberately about an earlier or induced state is not a false claim.** Proving
@@ -433,11 +447,13 @@ escalated warning about it in their own task and failed anyway. A bar finished w
 cannot clear teaches everyone to route around the thing that enforces quality; the
 property above is what that demand was serving, and it is what survives.
 
-### These notes are part of the bar, and proof is proportionate
+### The bar is the criteria alone, and proof is proportionate
 
-These notes are part of every task's bar as written: a judge holds the dispatch to them
-whether or not its `## Acceptance criteria` repeat them, so a plan never restates them as
-criteria, and the criteria add only the proof specific to that node.
+These notes are guidance and never part of any task's bar: a judge holds the dispatch to
+its `## Acceptance criteria` alone, so a plan never restates them as criteria, and the
+criteria add only the proof specific to that node. A judge-verified criterion is held to
+the proportionate proof below. A merge-path-verified criterion is held to its committed
+check, wired into the merge-path check it names, and never to anyone having run it here.
 
 **Prove a change by what it leaves behind, and never by inspection alone.** Durable
 behaviour — anything that runs again, or that something relies on after the change lands,
@@ -462,6 +478,8 @@ boundary: {}
 budgets: []
 goals: []
 spikes: []
+user_words:
+- quote: 'Build a small URL shortener: a design, an API, a web form, a README, and a review of the whole.'
 what: 'Design a URL-shortener service and write the design to `docs/design.md`: the HTTP API (create + resolve), the storage schema, and the module boundaries the api and ui subtasks build against.'
 why: The api and ui subtasks are meant to run in parallel, and without one written contract between them each would invent its own and the two would have to be reconciled afterwards.
 -->

@@ -21,13 +21,13 @@ answering no words is accepted, and an open one refused. Two planning projects r
 different answers hold the plan to the more recent. At the launch gate, a copy of the plan in
 a second source is held to the brief answers of the authoring plan it was copied from.
 
-A plan rendered under the templates as they stood before `user_words` (the committed
-`tests/fixtures/legacy-user-words-plan/`) passes the check, and the engine's own load refuses
-it only as a rendering to regenerate, never for the user's words; regenerated with its
-`user_words` supplied, it passes `just check-plan` and starts under `just orchestrate`. A
-shipped example plan, rendered under a template older still, passes the check too: it exempts
-exactly the digests those templates resolved to before `user_words`, and a record naming any
-other digest, one nobody listed included, is held to every rule.
+Every record rendered from `plan-description` or `plan-task` is held to every rule, whichever
+version of the template it names. A plan whose description and open task are rendered under the
+templates as they stood before `user_words`, their answers carrying none, is refused naming
+each; so is a task of the version that first declared them whose words are altered, and a
+description of the `plan-description` before the claim that carries no `onepipeline.user_words`
+claim. Each older version is read from this repository's own history. A shipped example plan,
+rendered under the current templates with its user's words and its claim, passes.
 
 A `user_words` answer not of the brief template's shape — an entry carrying a key the
 schema does not declare — is refused at every place the check runs, held to that schema by the
@@ -49,7 +49,6 @@ as `planning_bench` doubles it.
 from __future__ import annotations
 
 import json
-import os
 import shlex
 import shutil
 import subprocess
@@ -71,6 +70,7 @@ from drafting import (
     plan_commands,
     plan_title,
 )
+from example_records import said_in
 from planning_bench import BOARD, Bench, bench, just, local_source, run, store_json, store_setting
 from project_fixtures import attested_reviewed, designed
 
@@ -88,19 +88,12 @@ EARLIER, LATER = "20261129000001", "20261129000002"
 OTHER_WORDS = [{"quote": "Give the service a readiness route instead."}]
 #: The manager session every brief of this journey was written in, which said its words.
 SESSION = "e2e-user-words-check"
-#: The legacy fixture plan, rendered under the templates before `user_words`.
-LEGACY = REPO_ROOT / "tests/fixtures/legacy-user-words-plan"
-#: A shipped example plan, whose description names a digest older than the legacy fixture's.
+#: A shipped example plan, rendered under the current templates with its user's words.
 EXAMPLE = "examples:scheduler-research"
 #: The local source a plan drafted in `board` is copied into with its origin withheld.
 RELAY = "relay"
 #: The user-words check, as a launch config's `checks` registers it.
 CHECK_SCRIPT = "scripts/plan-user-words-check.sh"
-#: That example's records: its description and its tasks.
-EXAMPLE_RECORDS = (
-    REPO_ROOT / "examples/projects/scheduler-research.md",
-    REPO_ROOT / "examples/tasks/scheduler-research",
-)
 
 
 def _sh(bench_: Bench, script: str) -> str:
@@ -148,16 +141,20 @@ def _draft(
     words: list[dict[str, str]],
     guidance: str,
     source: str = "authoring",
+    *,
+    claimed: bool = True,
 ) -> str:
     """`<source>:<native>`, its description and two tasks answering ``words`` and
     ``guidance`` exactly as the doubled planner answers its draft task's block; drafted in
-    ``source`` by the same commands, so its original record may live outside `authoring`."""
+    ``source`` by the same commands, so its original record may live outside `authoring`.
+    Unless ``claimed`` is false, the description carries the planning project's claim."""
     block = bench_.tmp / f"words-{native}.json"
     block.write_text(
         json.dumps({"user_words": words, "manager_guidance": guidance}), encoding="utf-8"
     )
     # The planning project's claim, which the draft copies onto the description unchanged.
-    claim_record(block).write_text(json.dumps(claim(SESSION, words)), encoding="utf-8")
+    if claimed:
+        claim_record(block).write_text(json.dumps(claim(SESSION, words)), encoding="utf-8")
     _sh(
         bench_,
         f"jq -e '{{user_words}}' {shlex.quote(str(block))} > "
@@ -384,15 +381,13 @@ class Journey(NamedTuple):
     later_matches: Checked
     copy_differs: subprocess.CompletedProcess[str]
     copy_matches: subprocess.CompletedProcess[str]
-    legacy_checked: subprocess.CompletedProcess[str]
-    legacy_loaded: subprocess.CompletedProcess[str]
-    legacy_launched: subprocess.CompletedProcess[str]
-    regenerated_checked: subprocess.CompletedProcess[str]
-    regenerated_launched: subprocess.CompletedProcess[str]
-    unknown_stripped: Checked
-    unknown_altered: Checked
-    unknown_altered_task: str
-    unknown_digests: set[str]
+    #: Plans whose records are rendered under an older template version: answering no
+    #: `user_words`, with one task's words altered, and with no claim on the description.
+    older_stripped: Checked
+    older_stripped_task: str
+    older_altered: Checked
+    older_altered_task: str
+    older_unclaimed: Checked
     example_checked: subprocess.CompletedProcess[str]
     relayed: subprocess.CompletedProcess[str]
     relayed_differs: subprocess.CompletedProcess[str]
@@ -460,36 +455,67 @@ def _relayed_copy(bench_: Bench, plan: str) -> str:
 # llmlint: ignore-end[tests_mirror_real_usage]
 
 
-#: The comment a later template version adds, so its chain resolves to a digest nobody listed.
-LATER_VERSION = "{# a later template version, whose digest the legacy list never names #}\n"
+#: The commit before `plan-task` and `plan-description` declared `user_words`, the commit that
+#: first declared them, and the commit before `plan-description` asked for the planning
+#: project's `onepipeline.user_words` claim: each a tree of this repository's own history,
+#: whose templates a record of its time names.
+BEFORE_USER_WORDS = "0f4b42ba54ed383892f47629360ea293a750c171"
+FIRST_USER_WORDS = "a4bdd1feae0995f05aa52f1f81fc1d2efa9b3fd7"
+BEFORE_CLAIM = "3ffc5e08a0d52a4da61df4664d0dd92720e847cc"
 
 
-def _later_templates(bench_: Bench) -> Path:
-    """A copy of the bench's templates whose `plan-task` and `plan-description` each end in
-    one more comment: a template version the legacy list cannot have named."""
-    later = bench_.tmp / "later-templates"
-    if not later.is_dir():
-        shutil.copytree(bench_.checkout / "templates", later)
-        for name in ("plan-task.md.j2", "plan-description.md.j2"):
-            with (later / name).open("a", encoding="utf-8") as template:
-                template.write(LATER_VERSION)
-    return later
+def _historical_templates(bench_: Bench, revision: str) -> Path:
+    """This repository's `templates/` as it stood at ``revision``, read from its history."""
+    root = bench_.tmp / f"templates-{revision[:12]}"
+    if not root.is_dir():
+        root.mkdir()
+        archive = subprocess.run(  # noqa: S603 - this checkout's own history
+            ["git", "-C", str(REPO_ROOT), "archive", revision, "templates"],  # noqa: S607
+            capture_output=True,
+            check=True,
+            timeout=120,
+        )
+        subprocess.run(  # noqa: S603 - the archive just read
+            ["tar", "-x", "-C", str(root)],  # noqa: S607
+            input=archive.stdout,
+            check=True,
+            timeout=120,
+        )
+    return root / "templates"
 
 
-def _render_later(bench_: Bench, kind: str, record: str, *answers: str) -> str:
-    """Regenerate ``record`` through the later template version, ``answers`` its `--var`
-    words and its other answers kept, as the store renders any template a loader states;
-    answers the digest it records."""
+def _render_historical(
+    bench_: Bench,
+    kind: str,
+    record: str,
+    revision: str,
+    *answers: str,
+    without: tuple[str, ...] = (),
+) -> str:
+    """Regenerate ``record`` through its template as it stood at ``revision``, ``answers`` its
+    `--var` words and its other answers kept, as the store renders any template a loader
+    states; answers the digest it records, which is not the current template's.
+
+    ``without`` names answers that version never declared: they are dropped from the record,
+    which is then answered whole with the rest of what it stored, and every unset one left
+    unanswered, as a record of that version carries them."""
     template = "plan-task" if kind == "task" else "plan-description"
-    later = shlex.quote(str(_later_templates(bench_)))
-    relocate = (
-        "jq --arg d " + later + ' \'.search_path = [$d] | .path = ($d + "/" + .entry) '
-        '| .chain |= map(if .path then .path = ($d + "/" + .name) else . end) | del(.digest)\''
-    )
+    older = shlex.quote(str(_historical_templates(bench_, revision)))
     words = " ".join(f"--var {shlex.quote(one)}" for one in answers)
+    if without:
+        stored = store_json(bench_, kind, "answers", record)
+        kept = {name: value for name, value in stored.items() if name not in without}
+        whole = bench_.tmp / f"older-{record.replace(':', '-').replace('/', '-')}.json"
+        whole.write_text(
+            json.dumps({name: value for name, value in kept.items() if value is not None}),
+            encoding="utf-8",
+        )
+        for name in without:
+            _strip(bench_, kind, record, name)
+        words = f"{words} --answers {shlex.quote(str(whole))}"
     _sh(
         bench_,
-        f"{RESOLVE} {template} --json | {relocate} | {STORE} {kind} render {record} "
+        f"{RESOLVE} {template} --template-root {older} --json | {STORE} {kind} render {record} "
         f"--template-loader - {words} --no-interactive >/dev/null",
     )
     recorded = _listed(store_json(bench_, kind, "show", record))[0]["item"]["metadata"]
@@ -569,60 +595,30 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
     copied = _launchable_copy(bench_, planned("words-copy-matches")[0])
     copy_matches = just(bench_, "orchestrate", copied, "--dag-graph", "off", seconds=900)
 
-    for kind in ("projects", "tasks"):
-        shutil.copytree(LEGACY / kind, bench_.checkout / ".plans" / kind, dirs_exist_ok=True)
-    legacy = "authoring:legacy-health"
-    legacy_checked = run(
-        bench_,
-        *("scripts/onepipeline.sh", "plan", "check", legacy, "--require-rendered", "false"),
-        *("--check", "scripts/plan-user-words-check.sh"),
-        seconds=300,
+    # Records rendered under an older template version are held to every rule. A description
+    # and an open task of the templates before `user_words`, answering none, are refused; so
+    # are a task of the version that first declared them answering altered words, and a
+    # description of the version before the claim that carries none.
+    plan, _ = planned("words-older-stripped")
+    stripped_task = str(_tasks(bench_, plan)["route"]["id"])
+    _render_historical(
+        bench_, "project", plan, BEFORE_USER_WORDS, without=("user_words", "manager_guidance")
     )
-    legacy_loaded = just(bench_, "check-plan", legacy, seconds=300)
-    legacy_launched = just(bench_, "orchestrate", legacy, "--dag-graph", "off", seconds=300)
-    # Regenerated as the refusal says, with the user's words supplied, and then reviewed and
-    # designed as any plan is before its launch.
-    for record in _tasks(bench_, legacy).values():
-        _render_task(bench_, str(record["id"]), BRIEF_WORDS)
-    _sh(
-        bench_,
-        f"{RESOLVE} plan-description --json | {STORE} project render {legacy} "
-        "--template-loader - "
-        f"--var {shlex.quote('user_words=' + json.dumps(BRIEF_WORDS))} "
-        f"--var {shlex.quote('manager_guidance=' + BRIEF_GUIDANCE)} --no-interactive >/dev/null; "
-        f"{STORE} project metadata set {legacy} onepipeline.user_words "
-        f"{shlex.quote(json.dumps(claim(SESSION, BRIEF_WORDS)))} --no-interactive >/dev/null",
-    )
-    rows = [
-        {
-            "task": str(one["item"]["title"]),
-            "delivers": node,
-            "depends_on": "none",
-            "location": str(one["item"]["location"]["path"]),
-        }
-        for node, one in _tasks(bench_, legacy).items()
-    ]
-    designed("authoring", "legacy-health", rows, {**bench_.environment})
-    approved = just(bench_, "approve-design", legacy, seconds=300)
-    assert approved.returncode == 0, approved.stdout + approved.stderr
-    attested_reviewed(legacy, {**bench_.environment})
-    regenerated_checked = just(bench_, "check-plan", legacy, seconds=300)
-    regenerated_launched = just(bench_, "orchestrate", legacy, "--dag-graph", "off", seconds=900)
-
-    # Records naming a digest nobody listed are held, so missing or altered words are refused.
-    plan, planning = planned("words-unknown-stripped")
-    unknown_digests = {_render_later(bench_, "project", plan)}
-    for record in _tasks(bench_, plan).values():
-        unknown_digests.add(_render_later(bench_, "task", str(record["id"])))
-    _strip(bench_, "project", plan, "user_words")
-    unknown_stripped = Checked(plan, {"plan-check": _checked(bench_, plan)})
-    plan, planning = planned("words-unknown-altered")
+    _render_historical(bench_, "task", stripped_task, BEFORE_USER_WORDS, without=("user_words",))
+    older_stripped = Checked(plan, {"plan-check": _checked(bench_, plan)})
+    plan, _ = planned("words-older-altered")
     altered_task = str(_tasks(bench_, plan)["route"]["id"])
-    unknown_digests.add(_render_later(bench_, "project", plan))
-    unknown_digests.add(
-        _render_later(bench_, "task", altered_task, "user_words=" + json.dumps(BRIEF_WORDS[1:]))
+    _render_historical(
+        bench_, "task", altered_task, FIRST_USER_WORDS, "user_words=" + json.dumps(BRIEF_WORDS[1:])
     )
-    unknown_altered = Checked(plan, {"plan-check": _checked(bench_, plan)})
+    older_altered = Checked(plan, {"plan-check": _checked(bench_, plan)})
+    native = "words-older-unclaimed"
+    _record_brief(bench_, native, EARLIER, BRIEF_WORDS, BRIEF_GUIDANCE)
+    plan = _draft(bench_, native, BRIEF_WORDS, BRIEF_GUIDANCE, claimed=False)
+    _render_historical(bench_, "project", plan, BEFORE_CLAIM)
+    older_unclaimed = Checked(plan, {"plan-check": _checked(bench_, plan)})
+    # The shipped example's user said its words, into the history its check reads.
+    said_in(EXAMPLE, bench_.environment)
     example_checked = run(
         bench_,
         *("scripts/onepipeline.sh", "plan", "check", EXAMPLE, "--require-rendered", "false"),
@@ -681,15 +677,11 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         later_matches,
         copy_differs,
         copy_matches,
-        legacy_checked,
-        legacy_loaded,
-        legacy_launched,
-        regenerated_checked,
-        regenerated_launched,
-        unknown_stripped,
-        unknown_altered,
+        older_stripped,
+        stripped_task,
+        older_altered,
         altered_task,
-        unknown_digests,
+        older_unclaimed,
         example_checked,
         relayed,
         relayed_differs,
@@ -779,59 +771,54 @@ def test_the_launch_gate_refuses_a_copy_whose_words_differ_from_its_authoring_br
     ], refused.stdout + refused.stderr
 
 
-def test_a_legacy_plan_passes_the_check_and_is_refused_only_as_a_stale_rendering(
+def test_a_plan_rendered_under_an_older_template_version_without_its_words_is_refused(
     journey: Journey,
 ) -> None:
-    """Rendered before `user_words`, the plan passes the user-words check; the engine's own
-    load, at `just check-plan` and at the launch, refuses it only as a rendering of a template
-    that has changed since, naming the command that regenerates it."""
-    _accepted(journey.legacy_checked)
-    for refused in (journey.legacy_loaded, journey.legacy_launched):
-        said = refused.stdout + refused.stderr
-        assert refused.returncode != 0, said
-        assert "template changed since rendering" in said, said
-        assert "onetaskgraph task render" in said, said
-        assert not _refusals(refused), said
-        assert "user_words" not in said, said
+    """A description and an open task rendered under the templates before `user_words`, their
+    answers carrying none, are each refused, as on a current rendering."""
+    stripped = journey.older_stripped
+    done = stripped.at["plan-check"]
+    assert done.returncode != 0, done.stdout + done.stderr
+    for record, defect in (
+        (stripped.plan, "the description answers no user_words"),
+        (journey.older_stripped_task, "the task answers no user_words"),
+    ):
+        assert [
+            one for one in _refusals(done) if one.startswith(f"{record}: ") and defect in one
+        ], f"{record} not refused for {defect!r}: {done.stdout}{done.stderr}"
 
 
-def test_a_legacy_plan_regenerated_with_its_words_passes_check_plan_and_starts(
+def test_a_task_rendered_under_an_older_template_version_is_held_to_its_words(
     journey: Journey,
 ) -> None:
-    """Re-rendered as the stale-rendering refusal names, its `user_words` supplied, the plan
-    passes `just check-plan` and its launch starts and settles."""
-    _accepted(journey.regenerated_checked)
-    _accepted(journey.regenerated_launched)
-
-
-def test_a_record_naming_an_unlisted_digest_is_held_to_its_words(journey: Journey) -> None:
-    """A digest the legacy list does not name exempts nothing: stripped words and altered
-    words are refused as on a current rendering."""
-    assert len(journey.unknown_digests) == 2, journey.unknown_digests
-    assert not journey.unknown_digests & set(_legacy()), journey.unknown_digests
-    stripped = journey.unknown_stripped.at["plan-check"]
-    assert stripped.returncode != 0, stripped.stdout + stripped.stderr
-    assert [
-        one
-        for one in _refusals(stripped)
-        if one.startswith(f"{journey.unknown_stripped.plan}: ")
-        and "the description answers no user_words" in one
-    ], stripped.stdout + stripped.stderr
-    altered = journey.unknown_altered.at["plan-check"]
+    """Altered words on a task rendered under an older version are refused naming the task."""
+    altered = journey.older_altered.at["plan-check"]
     assert altered.returncode != 0, altered.stdout + altered.stderr
     assert [
         one
         for one in _refusals(altered)
-        if one.startswith(f"{journey.unknown_altered_task}: ")
+        if one.startswith(f"{journey.older_altered_task}: ")
         and "user_words differ from the description" in one
     ], altered.stdout + altered.stderr
 
 
-def test_a_shipped_example_rendered_before_user_words_passes_the_check(
+def test_a_description_without_its_claim_is_refused_whatever_version_it_names(
     journey: Journey,
 ) -> None:
-    """Its description names a `plan-description` digest from before the legacy fixture's, so
-    it is legacy too, and the launch of every shipped example stays open."""
+    """A description rendered under the `plan-description` before the claim, carrying no
+    `onepipeline.user_words` claim, is refused for the missing claim."""
+    unclaimed = journey.older_unclaimed
+    done = unclaimed.at["plan-check"]
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert [
+        one
+        for one in _refusals(done)
+        if one.startswith(f"{unclaimed.plan}: ") and "holds no onepipeline.user_words claim" in one
+    ], done.stdout + done.stderr
+
+
+def test_a_shipped_example_rendered_with_its_words_passes_the_check(journey: Journey) -> None:
+    """The shipped example is held to every rule like any plan, and meets them."""
     _accepted(journey.example_checked)
 
 
@@ -883,46 +870,6 @@ def test_a_local_source_unreadable_or_unlisted_stops_the_check_naming_what_it_co
         said = done.stdout + done.stderr
         assert done.returncode != 0, said
         assert named in said, said
-
-
-def _digests(*roots: Path) -> set[str]:
-    return {
-        line.split("digest: ", 1)[1].strip()
-        for root in roots
-        for record in ([root] if root.is_file() else sorted(root.rglob("*.md")))
-        for line in record.read_text(encoding="utf-8").splitlines()
-        if line.strip().startswith("digest: ")
-    }
-
-
-def _legacy() -> list[str]:
-    script = (REPO_ROOT / "scripts/plan-user-words-check.sh").read_text(encoding="utf-8")
-    listed = script.split("legacy='", 1)[1].split("'", 1)[0]
-    return list(json.loads(listed))
-
-
-def test_the_check_exempts_no_digest_the_current_templates_resolve_to() -> None:
-    """The current renderings declare `user_words`, so the legacy list never names them."""
-    for name in ("plan-task", "plan-description"):
-        resolved = subprocess.run(  # noqa: S603 - this checkout's own engine wrapper
-            [*shlex.split(RESOLVE), name, "--json"],
-            cwd=REPO_ROOT,
-            env={**os.environ, "ONEPIPELINE_TEMPLATE_ROOT": str(REPO_ROOT / "templates")},
-            text=True,
-            capture_output=True,
-            timeout=120,
-            check=True,
-        )
-        assert json.loads(resolved.stdout)["digest"] not in _legacy(), resolved.stdout
-
-
-def test_the_legacy_records_name_only_digests_the_check_exempts() -> None:
-    """The legacy fixture and the shipped example are rendered under listed earlier digests,
-    the example's older than the fixture's."""
-    earlier = _digests(LEGACY) | _digests(*EXAMPLE_RECORDS)
-    assert len(_digests(LEGACY)) == 2, earlier
-    assert _digests(*EXAMPLE_RECORDS) - _digests(LEGACY), earlier
-    assert earlier <= set(_legacy()), earlier - set(_legacy())
 
 
 def test_a_plan_whose_answers_pass_the_argument_limit_is_judged_as_the_same_plan_small(

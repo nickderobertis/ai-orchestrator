@@ -6,11 +6,7 @@ metadata:
   onepipeline.goal:
     text: Deliver the tracked release safely across its target projects
   onepipeline.schema_version: 3
-  onetaskgraph.template:
-    answers_digest: sha256:dbb5a93cd43bb7be7ecfed5fd59dc54a0bffa38b9410a6029def692816c41530
-    body_digest: sha256:44b1016b10f11be1ad98b778d269fa32eb6073cb23a98fe68485629d13337508
-    digest: sha256:f06000650b079fef3e2586ce346781db0d2a73aa0cda518fc827d41a8404fd3e
-    template: onepipeline:plan-description
+  "onetaskgraph.template": {"template":"onepipeline:plan-description","digest":"sha256:3b1e513429270ca53b2f2723c3eefcfd70c701d93f35f624a1ab110414b6f824","body_digest":"sha256:d289d3e59f508b90abc0cbdb35ab42be029ec44808b1b38f3aee1968be9b5f00","answers_digest":"sha256:54ba69492859233c94f5e790c28d54483977ef0d642fe5dfef54b21ff93ce873"}
   orchestrator.plan-budgets:
     checklist:
     - budget: ''
@@ -47,8 +43,27 @@ metadata:
     ten_x: At 10x, 12,000 requests a minute, the first thing the product owner notices is how many users a bad rollout step reaches before it is stopped. That is bounded by the staged rollout and the two approvals the plan already carries rather than by a measured threshold, so no budget covers it; the service's request cost does not change with this release.
     ten_x_summary: A slow step would hold more users on a bad version, so the staged steps, not a budget, are what bounds it at 12,000 requests a minute.
     workload: The service runs 3 replicas serving about 1,200 requests a minute at peak. The rollout moves 10%, then 50%, then 100% of traffic to the new behaviour, with a staging approval before it starts and about 40 minutes at each step. The docs site gains about 3 pages, read by the service's roughly 300 API users.
+  "onepipeline.user_words": {"session":"example-manager-session","quotes":["Ship the release safely: approve its design first, and announce it only once I approve publication."]}
 ---
 Design a release and its rollout, have the design approved, implement it in the service behind a staged approval, document it in the docs site, and announce it once a person approves publication.
+
+## The user's words
+
+These quotes are the user's own words, and they bind absolutely. A context line is the
+manager's paraphrase of what the user was replying to, there only so the reply can be
+understood, and it never binds. The rest of this document restates the user's words and the
+manager's guidance; that guidance is a strong default that yields wherever it conflicts with
+the user's words. Raise such a conflict to the manager, and never settle it silently.
+
+> Ship the release safely: approve its design first, and announce it only once I approve publication.
+
+## Manager guidance
+
+This is the manager's guidance, verbatim. It is a suggestion only: it yields wherever a
+better way reaches the user's words, except for any part the user's words confirm, which
+binds.
+
+Implement in the service behind a staged approval, document it in the docs site, and announce last.
 
 ## Budgets
 
@@ -85,6 +100,7 @@ No spike finding changed this plan.
 
 
 <!-- onetaskgraph:template-answers
+check_runtime_summary: null
 checklist:
 - budget: ''
   concern: latency
@@ -111,6 +127,7 @@ checklist:
   in_scope: false
   not_applicable: n/a because both behaviours run on the same replicas during the rollout and neither does more work per request.
   summary: Both behaviours share the existing replicas and neither does more per request.
+manager_guidance: Implement in the service behind a staged approval, document it in the docs site, and announce last.
 overview: Design a release and its rollout, have the design approved, implement it in the service behind a staged approval, document it in the docs site, and announce it once a person approves publication.
 realistic_data: []
 repo_wide_effects: []
@@ -119,5 +136,7 @@ sizing: A rollout across 3 service replicas serving about 1,200 requests a minut
 spike_findings: []
 ten_x: At 10x, 12,000 requests a minute, the first thing the product owner notices is how many users a bad rollout step reaches before it is stopped. That is bounded by the staged rollout and the two approvals the plan already carries rather than by a measured threshold, so no budget covers it; the service's request cost does not change with this release.
 ten_x_summary: A slow step would hold more users on a bad version, so the staged steps, not a budget, are what bounds it at 12,000 requests a minute.
+user_words:
+- quote: 'Ship the release safely: approve its design first, and announce it only once I approve publication.'
 workload: The service runs 3 replicas serving about 1,200 requests a minute at peak. The rollout moves 10%, then 50%, then 100% of traffic to the new behaviour, with a staging approval before it starts and about 40 minutes at each step. The docs site gains about 3 pages, read by the service's roughly 300 API users.
 -->

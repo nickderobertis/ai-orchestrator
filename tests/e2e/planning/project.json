@@ -12,6 +12,7 @@
     "support-conftest",
     "support-delegation-checkout",
     "support-engine-writeback-keys",
+    "support-example-records",
     "support-fake-backend",
     "support-fake-codex",
     "support-fake-codex-untrusted-directory",
@@ -49,8 +50,6 @@
       "{workspaceRoot}/templates/**/*",
       "{workspaceRoot}/scripts/**/*",
       "{workspaceRoot}/orchestrator/**/*",
-      "{workspaceRoot}/tests/fixtures/legacy-user-words-plan/**/*",
-      "{workspaceRoot}/tests/fixtures/pre-claim-templates/**/*",
       "{workspaceRoot}/examples/projects/scheduler-research.md",
       "{workspaceRoot}/examples/tasks/scheduler-research/**/*",
       "{projectRoot}/**/*"

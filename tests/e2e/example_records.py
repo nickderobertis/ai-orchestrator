@@ -11,6 +11,7 @@ the tracked records to byte-for-byte what they were before it ran.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+import user_turns
 from plan_sources import read_plan_sources
 from project_fixtures import attested_reviewed, resolving
 
@@ -76,8 +78,11 @@ class ExampleCopy:
 
 
 @contextmanager
-def isolated_examples(directory: Path) -> Iterator[ExampleCopy]:
+def isolated_examples(directory: Path, history: Path | None = None) -> Iterator[ExampleCopy]:
     """Copy the shipped examples under `directory`, and on exit prove the originals intact.
+
+    Each example's claimed user words are said into ``history``, the store the journey's
+    launch reads, or into the one this process names when the journey names none.
 
     The check runs only when the block exits normally, so a journey that already failed
     reports its own failure rather than this one. Exit the block after the launch has
@@ -87,13 +92,14 @@ def isolated_examples(directory: Path) -> Iterator[ExampleCopy]:
     tracked = tracked_root()
     copy = ExampleCopy(root=directory / SOURCE, tracked=_snapshot(tracked))
     shutil.copytree(tracked, copy.root)
-    _approved_in_the_copy(copy.root)
+    _approved_in_the_copy(copy.root, history)
     yield copy
     copy.assert_tracked_untouched()
 
 
-def _approved_in_the_copy(root: Path) -> None:
-    """Make each example in the copy launchable: reviewed, and its design document approved.
+def _approved_in_the_copy(root: Path, history: Path | None) -> None:
+    """Make each example in the copy launchable: its user's words said, reviewed, and its
+    design document approved.
 
     Reviewing a plan and approving its design document are a person's acts, and a template or
     judge-bar change leaves the tracked examples' attestations void until somebody re-earns
@@ -102,10 +108,45 @@ def _approved_in_the_copy(root: Path) -> None:
     each example's records are attested as a passing review leaves them and its document is
     approved through the real `just approve-design`; `ExampleCopy.assert_tracked_untouched`
     proves the tracked records were not touched.
+
+    Each example's description claims, as `onepipeline.user_words`, the session whose user
+    said its quotes, and the launch refuses a claim the history it reads does not bear out.
+    The user's typing is a person's act too, so each claimed quote is said into that history
+    — the suite's own store, never this host's — through the committed recording hooks.
     """
     base = {**os.environ, ROOT_VARIABLE: str(root)}
+    if history is not None:
+        base[user_turns.HISTORY_DIR] = str(history)
     for record in sorted((root / "projects").glob("*.md")):
+        said_in(f"{SOURCE}:{record.stem}", base)
         approved_in(f"{SOURCE}:{record.stem}", base)
+
+
+def said_in(project: str, base: dict[str, str]) -> None:
+    """Have the session ``project``'s description claims say each of its quotes, into the
+    history store ``base`` names; a project claiming none is left alone."""
+    shown = subprocess.run(
+        [str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph"), "project", "show", project]
+        + ["--json", "--no-interactive"],
+        cwd=REPO_ROOT,
+        env=base,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if shown.returncode != 0:
+        raise AssertionError(f"the copy of {project} could not be read: {shown.stderr}")
+    claim = json.loads(shown.stdout)["items"][0]["item"]["metadata"].get("onepipeline.user_words")
+    if claim is None:
+        return
+    history = base.get(user_turns.HISTORY_DIR)
+    if not history:
+        raise AssertionError(
+            f"{project} claims its user's words, and no {user_turns.HISTORY_DIR} names the "
+            "history store a launch would read them from"
+        )
+    # llmlint: ignore[tests_mirror_real_usage] A person alone types; this runs the real hook.
+    user_turns.say(str(claim["session"]), Path(history), *claim["quotes"], base=base)
 
 
 def approved_in(project: str, base: dict[str, str]) -> None:
