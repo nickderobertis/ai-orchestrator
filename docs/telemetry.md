@@ -480,7 +480,7 @@ correctly role-labelled, out of 12,387 runs. Nothing served them.
    `just telemetry-server` — or by `just dag-ui`, which is the same published server
    with the browser view built into it answering on the same origin) is the structured
    view. Measured against real runs on
-   **`onepipeline-api` 0.95.0**, the release `config/onepipeline-ui.version` pins —
+   **`onepipeline-api` 0.95.2**, the release `config/onepipeline-ui.version` pins —
    a measurement rather than a reading, because its CLI dumps no schema, so a bump is
    what re-opens this paragraph: `telemetry_schema_version` 32 on the envelope, as 0.94.0 first served, where 0.93.0 and earlier back to 0.84.1 served 30 and 0.84.0, 0.82.0 and 0.81.2 served 29 and 0.81.1, 0.81.0, 0.80.0 and 0.79.0
    served 28, 0.78.0 served 27, 0.55.0, 0.52.0 and 0.51.0 served 26 and

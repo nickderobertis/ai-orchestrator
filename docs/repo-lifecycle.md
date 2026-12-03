@@ -322,6 +322,8 @@ in place, its worker continuing its earlier conversation, as [Updating a finishe
 drafts](#updating-a-finished-plans-drafts) says.
 The adoption after that moves the engine to 0.124.1, which retitles a node that has no change
 request on record and resolves a run's recorded public id in its read commands.
+The adoption after that moves the read API to 0.95.2, which links that engine and opens a
+worker's conversation in the DAG view at less rendering, layout and parsing cost.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

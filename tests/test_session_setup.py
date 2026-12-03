@@ -1594,8 +1594,10 @@ def test_a_credential_a_detached_start_echoes_is_recorded_redacted(tmp_path: Pat
     _write_bun(tmp_path / ".local" / "node" / "bin" / "bun")
     secret = "s3cr3t-value-for-the-record"
     echoed = tmp_path / secret
-    # A path a record line cannot hold whole: an escape byte, and longer than a line.
-    unruly = tmp_path / ("a" * 200) / ("b" * 200) / "esc\x1b[31mape"
+    # A path a record line cannot hold whole: an escape byte, and longer than a line. It
+    # is rooted outside `tmp_path`, whose length varies with the host's temporary root,
+    # so its run of `a`s always falls inside the cut line rather than past its end.
+    unruly = Path("/") / ("a" * 200) / ("b" * 200) / "esc\x1b[31mape"
 
     proc = _run_full_setup_without_bun(
         tmp_path,
