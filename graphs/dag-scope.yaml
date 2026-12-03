@@ -17,19 +17,18 @@
 # directory: `oneagentgraph` resolves a relative ref against the directory the
 # document it appears in was read from.
 #
-# Schema 11, the first version that admits every field the member below carries: the
-# `monitor` member's `background` requires 8, a `schedule` on a two-party member 9, and
-# its `scheduled_notes` — with the `reset_on` that restarts the note's clock — 11. 11 is
-# declared because the progress report moved from a separate scheduled member, a fresh
-# paid turn every half hour that read only the run's status and draft list, into the
-# monitor's own conversation, timed by a note: the monitor already reads the detailed
-# stream with its history intact, and a note costs one message rather than a turn of a
-# second member that starts with none of that context. None of it is remembered:
-# tests/e2e/launch_monitor_observer/test_observer_graph_liveness_e2e.py reads the paced
-# fields and the note back off a real launch, and the range is re-read off the pinned
-# binary at each adoption, which refuses 0 and 12 by naming it. oneagentgraph 0.14.0
-# reads 1 through 11.
-version: 11
+# Schema 12, the first version that admits every field the member below carries: the
+# `monitor` member's `background` requires 8, a `schedule` on a two-party member 9, its
+# `scheduled_notes` — with the `reset_on` that restarts the note's clock — 11, and its
+# `idle_compact` 12. The progress report lives in the monitor's own conversation, timed
+# by a note, rather than in a separate scheduled member: the monitor already reads the
+# detailed stream with its history intact, and a note costs one message rather than a
+# turn of a second member that starts with none of that context. None of it is
+# remembered: tests/e2e/launch_monitor_observer/test_observer_graph_liveness_e2e.py reads
+# the paced fields, the note and `idle_compact` back off a real launch, and the range is
+# re-read off the pinned binary at each adoption, which refuses 0 and 13 by naming it.
+# oneagentgraph 0.15.0 reads 1 through 12.
+version: 12
 name: dag-scope
 members:
   # The run's active monitor. It drives nothing — there are no engine verbs left to
@@ -59,7 +58,7 @@ members:
     # The channel directory is the run's own, and an argv cannot name a run it is not
     # told: the engine exports `ONEPIPELINE_RUNS_DIR` and `ONEPIPELINE_RUN_ID` to both
     # sides of an observer member —
-    # measured against onepipeline 0.124.1 on both of that member's sides, by dumping
+    # measured against onepipeline 0.125.0 on both of that member's sides, by dumping
     # each one's whole environment on the suite's real launches with their paid model
     # doubled (tests/e2e/launch_monitor_observer/test_orchestrate_launch_e2e.py re-takes
     # it every gate run) — so the command composes the directory from those and nothing
@@ -104,6 +103,20 @@ members:
     # conversation to be offered into. Liveness is a property this document declares;
     # tests/e2e/launch_monitor_observer/test_observer_graph_liveness_e2e.py reads it back off a real launch.
     background: false
+    # Compacts the monitor's agent conversation while it sits paused between its
+    # scheduled turns, once that conversation's context exceeds 200,000 tokens; the next
+    # turn resumes the compacted conversation and never opens while a compaction runs. A
+    # compaction that fails is published as a `conversation-compacted` event with status
+    # `failed`, `cancelled` or `unread` and never fails the monitor. The monitor holds one
+    # conversation for a whole run, growing by a turn every five minutes, so late in a
+    # long run every turn would carry a very large context — slower, costlier, and liable
+    # to the harness's own compaction landing inside a turn; 200,000 tokens compacts
+    # well before that while leaving the recent run history the monitor judges against
+    # intact. Only the agent side is named: this member's judge is a command
+    # (`onemessagebus serve`), which has no harness conversation to compact.
+    # tests/e2e/launch_monitor_observer/test_observer_graph_liveness_e2e.py reads this
+    # value back off a real launch.
+    idle_compact: {agent_above_tokens: 200000}
     # WHEN the progress report is written; `../personas/orchestrator.yaml` says WHAT it
     # is. The note is offered into this conversation — one more message, not a fresh paid
     # turn — after `start_after` and then every `every` seconds, addressed to the agent

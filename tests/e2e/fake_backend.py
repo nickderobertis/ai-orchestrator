@@ -92,7 +92,12 @@ REAL_BINARY_ENV = "REAL_ONEHARNESS_BIN"
 #: linked `oneagentgraph` spawns `interrupt --session … --cwd … --format json --compact
 #: --input …` through the same binary variable as every turn, and refusing it here made
 #: the lever read as *failed* rather than as the real control socket's own answer.
-PASSED_THROUGH_VERBS = frozenset({"interrupt"})
+#: `session` is the read the linked `oneagentgraph` makes of a paused member's stored
+#: conversation before deciding whether to compact it — `session context --session …
+#: --cwd … --format json` for the monitor's `idle_compact` in graphs/dag-scope.yaml — and
+#: refusing it here published every hold as an `unread` compaction rather than as the real
+#: CLI's answer about the stand-in's own conversation.
+PASSED_THROUGH_VERBS = frozenset({"interrupt", "session"})
 
 #: The one identity every delegated turn is pinned to, and mocked at.
 #:
