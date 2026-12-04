@@ -626,6 +626,15 @@ class _Issue:
             "pageInfo": {"hasNextPage": False},
         }
 
+    def field_text(self, filter_name: str) -> str | None:
+        """The text this row's projected field holds, the field named as a board filter names
+        it: lowercased, each space a hyphen."""
+        held = {HOST_FIELD_NAME: self.host, ORIGIN_FIELD_NAME: self.origin, **self.texts}
+        return next(
+            (text for name, text in held.items() if name.lower().replace(" ", "-") == filter_name),
+            None,
+        )
+
     def content(self) -> dict[str, object]:
         """The issue itself, as every document that reaches it selects it."""
         self._observed()
@@ -1082,6 +1091,48 @@ class _Board:
                             "pageInfo": {
                                 "hasNextPage": end < len(closed),
                                 "endCursor": str(end) if end < len(closed) else None,
+                            },
+                        },
+                    }
+                }
+            }
+        }
+
+    def field_items_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """The board's rows a projected text field narrows to, as a `fieldItems` read asks.
+
+        The store lists the items whose field holds one value, then those whose field holds
+        none, as `<field>:"<value>"` and `no:<field>`, the field named lowercased with each
+        space a hyphen. Only those two filters are understood, and any other is refused rather
+        than answered with every row, for the reason `closed_items_response` gives. Paged as
+        `search_response` pages.
+        """
+        read = re.fullmatch(
+            r'(?:no:(?P<empty>[a-z0-9-]+))|(?:(?P<name>[a-z0-9-]+):"(?P<value>[^"]*)")',
+            str(variables.get("filter")),
+        )
+        if read is None:
+            raise ValueError(f"the field-items read sent another filter: {variables!r}")
+        name, wanted = read["empty"] or read["name"], read["value"]
+        rows = [
+            issue
+            for issue in self.issues
+            if issue.placed and (issue.field_text(name) or None) == wanted
+        ]
+        after, first = variables.get("after"), variables.get("first")
+        start = int(after) if isinstance(after, str) else 0
+        end = start + first if isinstance(first, int) else len(rows)
+        return {
+            "data": {
+                "fieldItems": {
+                    "projectV2": {
+                        "id": self.node_id,
+                        "fields": self._fields(),
+                        "items": {
+                            "nodes": [issue.item() for issue in rows[start:end]],
+                            "pageInfo": {
+                                "hasNextPage": end < len(rows),
+                                "endCursor": str(end) if end < len(rows) else None,
                             },
                         },
                     }
@@ -2447,6 +2498,7 @@ class _Operation(StrEnum):
     WRITE_FIELDS_AND_EDGES = "writeFieldsAndEdges"
     DELETE_ISSUES = "deleteIssues"
     CLOSED_ITEMS = "closedItems"
+    FIELD_ITEMS = "fieldItems"
     ISSUES_BY_REFERENCE = "issuesByReference"
     ISSUES_BY_CREATION = "issuesByCreation"
     USER_IDS = "userIds"
@@ -2499,6 +2551,8 @@ _OPERATIONS: dict[str, _Operation] = {
     # own fragment.
     "fragment HeldIssue on Issue{": _Operation.ISSUES_BY_REFERENCE,
     "closedItems:repositoryOwner": _Operation.CLOSED_ITEMS,
+    # The store's read of the rows one projected text field narrows to, by its filter.
+    "fieldItems:repositoryOwner": _Operation.FIELD_ITEMS,
     # Before the board read's own marker and the search's, both of which this document
     # also contains: it narrows the board's items by a field filter and searches beside it.
     "originItems:repositoryOwner": _Operation.ORIGIN_LOOKUP,
@@ -2978,6 +3032,8 @@ class _GitHubFixture(BaseHTTPRequestHandler):
                 return self.board.board_response()
             case _Operation.CLOSED_ITEMS:
                 return self.board.closed_items_response(request.variables)
+            case _Operation.FIELD_ITEMS:
+                return self.board.field_items_response(request.variables)
             case _Operation.BOARD_FIELDS:
                 return self.board.board_fields_response()
             case _Operation.PROJECT_VISIBILITY:

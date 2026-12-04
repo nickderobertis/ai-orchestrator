@@ -244,15 +244,26 @@ def test_only_the_named_wrappers_touch_the_follow_up_loop() -> None:
     assert "recipe:follow-ups-answer-comments" in touching
 
 
-#: The one helper a wrapper may source: the definition of which manager session is acting,
-#: whose answer names the owner `onefollowup.yaml`'s review sink hands the engine.
-SOURCED = re.compile(r'^\s*\. "[^"]*/scripts/launcher-session\.sh"$')
+#: The helpers a wrapper may source: the definition of which manager session is acting,
+#: whose answer names the owner `onefollowup.yaml`'s review sink hands the engine, and the
+#: one source of the checkout's `.env` credentials, which a wrapper running onefollowup
+#: outside `scripts/onepipeline.sh` loads through the resolver a launch runs. Neither
+#: decides anything about follow-ups.
+SOURCED = re.compile(r'^\s*\. "[^"]*/scripts/(?:launcher-session|credentials-env)\.sh"$')
+#: The one function the credentials helper defines that a wrapper may call.
+CREDENTIALS_RESOLVER = "export_host_credentials"
 
 
-def _sources_only_the_session_helper(text: str) -> bool:
-    """Whether every line of ``text`` that sources a file sources the session helper."""
+def _sources_only_the_allowed_helpers(text: str) -> bool:
+    """Whether every line of ``text`` that sources a file sources an allowed helper."""
     sourcing = [line for line in _code_lines(text) if re.match(r"^\s*\.\s", line)]
     return all(SOURCED.match(line) for line in sourcing)
+
+
+def _sources_the_credentials_helper(text: str) -> bool:
+    return any(
+        re.match(r'^\s*\. "[^"]*/scripts/credentials-env\.sh"$', line) for line in _code_lines(text)
+    )
 
 
 @pytest.mark.parametrize("wrapper", sorted(WRAPPERS))
@@ -260,8 +271,10 @@ def test_each_wrapper_runs_only_the_verbs_it_composes(wrapper: str) -> None:
     text = _subjects()[wrapper]
     allowed = WRAPPERS[wrapper] | PLUMBING | {"just", "./scripts/follow-up-draft.sh"}
     allowed |= {"$draft", "$engine", "$onefollowup"} | defined(text)
-    if _sources_only_the_session_helper(text):
+    if _sources_only_the_allowed_helpers(text):
         allowed |= {"."}
+        if _sources_the_credentials_helper(text):
+            allowed |= {CREDENTIALS_RESOLVER}
 
     ran = commands(text)
 
@@ -270,11 +283,13 @@ def test_each_wrapper_runs_only_the_verbs_it_composes(wrapper: str) -> None:
     assert "orchestrator." not in text
 
 
-def test_a_wrapper_sourcing_anything_but_the_session_helper_is_not_composing() -> None:
-    """Sourcing runs another file's code in the wrapper, so only the session helper may be."""
-    assert _sources_only_the_session_helper('    . "$checkout/scripts/launcher-session.sh"\n')
-    assert not _sources_only_the_session_helper('. "$checkout/scripts/follow-up-logic.sh"\n')
-    assert not _sources_only_the_session_helper(". ./launcher-session.sh\n")
+def test_a_wrapper_sourcing_anything_but_the_allowed_helpers_is_not_composing() -> None:
+    """Sourcing runs another file's code in the wrapper, so only the session and credentials
+    helpers may be."""
+    assert _sources_only_the_allowed_helpers('    . "$checkout/scripts/launcher-session.sh"\n')
+    assert not _sources_only_the_allowed_helpers('. "$checkout/scripts/follow-up-logic.sh"\n')
+    assert not _sources_only_the_allowed_helpers(". ./launcher-session.sh\n")
+    assert _sources_only_the_allowed_helpers('    . "$checkout/scripts/credentials-env.sh"\n')
 
 
 def test_the_success_branch_of_the_run_end_hook_only_launches_the_follow_ups_recipe() -> None:

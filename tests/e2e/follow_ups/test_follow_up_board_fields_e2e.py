@@ -95,7 +95,10 @@ NEW_NODE = "paging"
 ABOUT = _hosted(SIBLING_REPOSITORY)
 PLAN_STORE = _hosted(PLAN_STORE_REPOSITORY)
 LATER = "board-fields-later-run"
-HOST = "verifier-board-fields"
+#: The host #4039's record and Host field name, which this journey runs as: onefollowup owns a
+#: card by its board Host field, so its owning run's re-copy and a later run's re-estimate
+#: reach it only from that host. `_as_the_board_holds_it` holds the record to it.
+HOST = "shulgin"
 SESSION = "e2e-board-fields"
 DRAFT_BODY = (
     "## What happened\nA reader missed results.\n\n## Where\n`src/cursor.py`.\n\n"
@@ -626,6 +629,7 @@ def _as_the_board_holds_it(wired: Wired, item: str) -> None:
     """Write ``item``'s body and record, through the store, to #4039's as the board holds them:
     the record at schema 14 with every other key as it stands there, `draft_sources`,
     `transcripts` and the estimates included."""
+    assert _board_record()["host"] == HOST, _board_record()
     _, body = _front(BOARD_TICKET)
     content = wired.store.directory / "onetaskgraph-4039.body.md"
     content.write_text(body, encoding="utf-8")

@@ -829,36 +829,59 @@ follow-ups run:
     printf 'follow-up run: %s; watch it with: just watch %s\n' "$project" "$project"
 
 # Answer people's comments on follow-up tickets through onefollowup:
-# `just follow-ups-answer-comments [--dry-run]`.
+# `just follow-ups-answer-comments [--dry-run] [--since <RFC3339>]`.
 #
 # `onefollowup comments answer` in a flow: it gathers the comments to answer, runs the
 # `comments.launch_command` `onefollowup.yaml` configures — `just follow-ups-answer-batch` —
-# once per owning batch, each feedback run joining this flow, and settles only when every
-# batch succeeded; otherwise it exits 1 naming the failed batches. `--dry-run` is
-# `onefollowup comments answer --dry-run`, which prints what `comments gather --dry-run` does.
-[doc("Answer people's comments on follow-up tickets through onefollowup; `--dry-run` reports only.")]
+# once per owning batch, each feedback run joining this flow, and settles every batch whose
+# run succeeded. It exits 1 naming the failed batches and each person's comment left
+# unanswered, which the next pass gathers again. `--dry-run` prints the
+# selection, the exclusions and the comments the pass would leave unanswered, and writes no
+# file. `--since` starts the gathering at that instant in place of the stored watermark, which
+# is how comments a watermark has already passed are gathered again. Both paths see the
+# checkout's `.env` credentials, a name already exported winning: the flow through
+# `scripts/onepipeline.sh`, the dry run through the same resolver here.
+[doc("Answer people's comments on follow-up tickets through onefollowup; `--dry-run` reports only, `--since` re-gathers from an instant.")]
 follow-ups-answer-comments *args:
     #!/usr/bin/env bash
     set -euo pipefail
     export PATH="{{repo_root}}/node_modules/.bin:{{repo_root}}/.venv/bin:$PATH"
+    usage="usage: just follow-ups-answer-comments [--dry-run] [--since <RFC3339>]"
+    dry_run=false
+    since=()
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --dry-run)
+                dry_run=true
+                shift
+                ;;
+            --since)
+                if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+                    echo "follow-ups-answer-comments: '--since' needs an RFC 3339 instant; $usage" >&2
+                    exit 2
+                fi
+                since=(--since "$2")
+                shift 2
+                ;;
+            *)
+                echo "follow-ups-answer-comments: '$1' is not an option; $usage" >&2
+                exit 2
+                ;;
+        esac
+    done
     # The owner `onefollowup.yaml`'s review sink names: a launch's, else this manager session's.
     if [ -z "${ONEFOLLOWUP_HOOKS__OWNER__SESSION:-}" ]; then
         . "{{repo_root}}/scripts/launcher-session.sh"
         export ONEFOLLOWUP_HOOKS__OWNER__SESSION="${ONEPIPELINE_LAUNCHER_SESSION:-}"
     fi
-    case "${1:-}" in
-        --dry-run)
-            onefollowup comments answer --dry-run
-            ;;
-        "")
-            exec ./scripts/onepipeline.sh flow run --name "follow-up-comments-$(date -u +%Y%m%dt%H%M%Sz)" -- \
-                onefollowup comments answer
-            ;;
-        *)
-            echo "follow-ups-answer-comments: '$1' is not an option; usage: just follow-ups-answer-comments [--dry-run]" >&2
-            exit 2
-            ;;
-    esac
+    if [ "$dry_run" = true ]; then
+        . "{{repo_root}}/scripts/credentials-env.sh"
+        export_host_credentials follow-ups-answer-comments
+        onefollowup comments answer --dry-run "${since[@]}"
+    else
+        exec ./scripts/onepipeline.sh flow run --name "follow-up-comments-$(date -u +%Y%m%dt%H%M%Sz)" -- \
+            onefollowup comments answer "${since[@]}"
+    fi
 
 # Groom the follow-ups board through onefollowup: `just groom [--dry-run]`.
 #

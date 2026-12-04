@@ -142,8 +142,14 @@ esac
 # that pushes through that same lock, and that dispatches the draft's own worker where
 # the merge conflicts — so on a run nothing drives they do in this process what a driver
 # would do with a launch's environment.
+#
+# A `flow run` carries the same resolvers so its program sees every credential the
+# checkout's `.env` defines, a name already exported winning, as a launch's driver does:
+# a flow's program is itself a launcher — `onefollowup comments answer` among them — that
+# would otherwise refuse on a board credential nobody loaded by hand. It builds no launch
+# environment, as the landing verbs build none: the PATH and the rest are the caller's.
 if [ "${1:-}" = publish-branch ] || [ "${1:-}" = repo-recover ] \
-    || [ "${1:-}" = review ] || [ "${1:-}" = readjust ]; then
+    || [ "${1:-}" = review ] || [ "${1:-}" = readjust ] || [ "${1:-} ${2:-}" = "flow run" ]; then
     # shellcheck source=scripts/dispatch-env.sh
     # llmlint: ignore[boundary_inputs_validated, robust_shell, tool_output_is_signal] A tracked sibling is a checkout invariant, not an input at a trust boundary: one that is missing or will not load is a broken checkout, and the shell says so on the line it fails the source at.
     . "$script_dir/dispatch-env.sh"

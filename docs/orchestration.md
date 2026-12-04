@@ -2142,14 +2142,20 @@ launch and the drafting command export at onefollowup's environment layer,
 item's title and body in `.onepipeline/config.yaml` expand only what that context supplies.
 `tests/e2e/follow_ups/` holds settle running the hook and the engine raising the item.
 
-**Answering comments.** `just follow-ups-answer-comments` runs `onefollowup comments
-answer` in a flow: it gathers each person's comment for the batch owning its ticket, runs the
-`comments.launch_command` `onefollowup.yaml` configures, `just follow-ups-answer-batch
-<batch> <feedback>`, once per batch, and settles only when every batch succeeded, exiting 1
-naming any batch that failed. That recipe creates the batch's one-node feedback plan from
-`templates/follow-up-feedback.md.j2` — the follow-up agent pointed at that batch's feedback
-file — and runs it attached, joining the same flow. A run of each feedback plan is
-supervised like any run, its questions on its own channel. `--dry-run` prints what `onefollowup comments gather --dry-run` prints.
+**Answering comments.** `just follow-ups-answer-comments [--dry-run] [--since <RFC3339>]`
+runs `onefollowup comments answer` in a flow: it gathers each person's comment for the batch
+its ticket's board Host and Owning runs fields name, runs the `comments.launch_command`
+`onefollowup.yaml` configures, `just follow-ups-answer-batch <batch> <feedback>`, once per
+batch, and settles every batch that succeeded, exiting 1 naming each failed batch and each
+comment left unanswered, which the next pass gathers again. That recipe creates the batch's
+one-node feedback plan from `templates/follow-up-feedback.md.j2` — the follow-up agent pointed
+at that batch's feedback file — and runs it attached, joining the same flow. A run of each
+feedback plan is supervised like any run, its questions on its own channel. `--dry-run` prints
+the selection, the exclusions and the comments that would be left unanswered, and writes no
+file. `--since` starts the gathering at that instant in place of the stored watermark, so
+comments a watermark already passed are gathered again with no state file edited. Both paths
+read the checkout's `.env` credentials, a name already exported winning, through the resolver
+a launch runs.
 
 **Grooming the board.** `just groom` runs `templates/follow-up-groom.md.j2` in a flow —
 `onefollowup groom prepare`, one attached verifying run per shard, `groom check`, then `groom

@@ -30,6 +30,7 @@ from typing import NamedTuple
 
 import pytest
 
+from orchestrator import npm_installs
 from orchestrator.root import REPO_ROOT
 
 HOOK = REPO_ROOT / "scripts" / "dispatch-env-hook.sh"
@@ -275,6 +276,60 @@ def test_the_environment_wins_over_the_credentials_file_as_it_does_at_driver_sta
 
     assert env["GH_PROJECTS_OWNER"] == "from-the-environment"
     assert env["ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR"] == str(tmp_path / "an-override")
+
+
+def _flow_program_environment(checkout: Path, environment: dict[str, str]) -> dict[str, str]:
+    """What a program `scripts/onepipeline.sh flow run` starts is handed, as `env` prints it.
+
+    The wrapper and every script it sources are the checkout's real ones; only the engine is
+    doubled, at its installed binary, by one that runs the flow's program as `flow run` does.
+    """
+    for name in ("onepipeline.sh", "launcher-session.sh"):
+        copied = checkout / "scripts" / name
+        copied.write_bytes((REPO_ROOT / "scripts" / name).read_bytes())
+        copied.chmod(0o755)
+    engine = checkout / "node_modules" / npm_installs.ENGINE.relative_to(npm_installs.NODE_MODULES)
+    engine.parent.mkdir(parents=True, exist_ok=True)
+    engine.write_text(
+        '#!/usr/bin/env bash\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n',
+        encoding="utf-8",
+    )
+    engine.chmod(0o755)
+    Path(environment["HOME"]).mkdir(exist_ok=True)
+    printed = checkout / "flow-program.env"
+    completed = subprocess.run(
+        [str(checkout / "scripts" / "onepipeline.sh"), "flow", "run", "--name", "f", "--"]
+        + ["bash", "-c", 'env -0 >"$0"', str(printed)],
+        env={"PATH": "/usr/bin:/bin", "CLAUDE_CODE_SESSION_ID": "hook-test", **environment},
+        cwd=checkout,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    pairs = printed.read_text("utf-8").split("\0")
+    return dict(pair.split("=", 1) for pair in pairs if pair)
+
+
+def test_a_flow_hands_its_program_what_a_launch_establishes(tmp_path: Path) -> None:
+    """A `flow run` runs the definition a `start` does, so its program carries the `.env`
+    credentials — an exported name winning — beside everything else the hook documents.
+
+    Without it a flow's own launcher, `onefollowup comments answer` among them, refuses on a
+    board credential the operator did not load by hand.
+    """
+    checkout = _checkout(tmp_path / "checkout")
+    (checkout / ".env").write_text(
+        "GH_PROJECTS_TOKEN=only-in-the-file\nGH_PROJECTS_OWNER=from-the-file\n", encoding="utf-8"
+    )
+    environment = {"HOME": str(tmp_path / "home"), "GH_PROJECTS_OWNER": "from-the-environment"}
+
+    documented = _env(_run(checkout, dict(environment)))
+    program = _flow_program_environment(checkout, dict(environment))
+
+    assert program["GH_PROJECTS_TOKEN"] == "only-in-the-file"
+    assert program["GH_PROJECTS_OWNER"] == "from-the-environment"
+    assert {name: program.get(name) for name in documented} == documented
 
 
 def test_a_value_json_reserves_round_trips_and_a_name_is_printed_once(tmp_path: Path) -> None:

@@ -42,15 +42,14 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
     # onefollowup links its own plan store rather than the engine's: keyed by the linking
     # tool and the family, so `tests/test_linked_libraries.py`'s onefollowup gate reads it.
     ONEFOLLOWUP_PLAN_STORE: Divergence(
-        linked="0.17.5",
+        linked="0.18.0",
         pinned="0.17.6",
         because=(
-            "the host's planning wrappers run the onetaskgraph CLI's `document list "
-            "--metadata`, `project list --metadata` and `template validate`, which 0.17.6 "
-            "first carries, while the newest onefollowup-cli, 0.17.0, links onetaskgraph "
-            "0.17.5, which carries every store access a follow-up batch makes; an "
-            "onefollowup release linking onetaskgraph 0.17.6 or later, adopted between runs, "
-            "retires it"
+            "onefollowup-cli 0.18.0, adopted so each ticket's owner is read from its board "
+            "Host and Owning runs fields, links onetaskgraph 0.18.0, while this host pins "
+            "0.17.6 beside the adopted engine, which links 0.17.4; that adoption moved no "
+            "other pin, so the host's onetaskgraph CLI stays where the engine's plan reads "
+            "were proven, and a host adopting onetaskgraph 0.18.0 between runs retires it"
         ),
     ),
     "onetaskgraph": Divergence(

@@ -2,11 +2,12 @@
 
 `onefollowup comments answer` owns the pass: it gathers each person's comment for the batch
 that filed its ticket, runs the `comments.launch_command` `onefollowup.yaml` configures —
-`just follow-ups-answer-batch <batch> <feedback>` — once per batch, and settles only when
-every batch succeeded. This module holds this host's half: that the recipe runs that verb in
-a flow, that each batch's feedback plan is rendered from `templates/follow-up-feedback.md.j2`
-with its answering task through the host's `follow-up-task` template layer and joins the
-flow, and what a manager sees when one batch's run fails.
+`just follow-ups-answer-batch <batch> <feedback>` — once per batch, settles every batch that
+succeeded and names each comment left unanswered. This module holds this host's half: that the
+recipe runs that verb in a flow, that each batch's feedback plan is rendered from
+`templates/follow-up-feedback.md.j2` with its answering task through the host's
+`follow-up-task` template layer and joins the flow, and what a manager sees when one batch's
+run fails.
 
 Each case files two tickets on a local destination standing in for the board, one per
 batch, through onefollowup's own verbs — `draft`, `prepare` with the configured
@@ -18,6 +19,14 @@ doubled**: `tests/e2e/fake_codex.py` runs the follow-up agent's turn as
 each comment. In the failing case the provider dies on one batch's every turn, the way
 `FAKE_CODEX_UNAVAILABLE_ATTEMPTS` kills a launch, so that batch's feedback run fails while
 the other's runs.
+
+The recipe's own arguments and environment are held in a throwaway checkout of the real
+`justfile` and the scripts the recipe and `scripts/onepipeline.sh flow run` read, where the
+published onefollowup and engine are doubled at their installed binaries and record what they
+were handed: `--since` reaches `onefollowup
+comments answer` on the dry run and through the flow, in either order, anything else is
+refused with the usage line before anything runs, and a credential the checkout's root `.env`
+alone defines reaches onefollowup on both paths, a name already exported winning.
 
 llmlint: ignore-file[test_tiers_split_by_project_not_by_marker] `xdist_group` selects an xdist
 worker under this project's `--dist loadgroup`, keeping each module-scoped pass on one
@@ -44,6 +53,7 @@ from harness_indirections import established_indirections
 from project_fixtures import helper, project_from_plan
 from waits import timeout as e2e_timeout
 
+from orchestrator import npm_installs
 from orchestrator.root import REPO_ROOT
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir")]
@@ -377,12 +387,15 @@ def test_dry_run_reports_exactly_what_onefollowups_dry_gathering_reports(tmp_pat
 
     assert recipe.returncode == gathered.returncode == 0, recipe.stderr + gathered.stderr
     ours, theirs = json.loads(recipe.stdout), json.loads(gathered.stdout)
-    # Each dry gathering names the snapshot directory it wrote, stamped with its own second.
+    # The recipe's dry run writes no file, so it names no snapshot; a dry gathering names the
+    # one it wrote, stamped with its own second.
+    assert ours.pop("snapshot") is None, recipe.stdout
+    theirs.pop("snapshot")
     for answer in (ours, theirs):
-        answer.pop("snapshot")
-        answer.pop("launch_command")
+        answer.pop("launch_command", None)
     assert ours == theirs
     assert ours["items"] == len(BATCHES), ours
+    assert ours["unanswered"] == [], ours
     assert not list((tmp_path / "runs").glob("*-answers-*"))
 
 
@@ -417,7 +430,7 @@ def test_every_comment_is_answered_once_and_then_settled(answered: Pass) -> None
 
 
 @pytest.mark.xdist_group("follow-up-comments")
-def test_a_failed_batch_leaves_the_other_batch_answered_nothing_settled_and_names_it(
+def test_a_failed_batch_leaves_the_other_batch_answered_and_settled_and_its_own_to_retry(
     one_failed: Pass,
 ) -> None:
     result = one_failed.answered
@@ -429,7 +442,191 @@ def test_a_failed_batch_leaves_the_other_batch_answered_nothing_settled_and_name
     assert _nodes(one_failed, runs[ALPHA]) != {"answer": "done"}
     assert _replies(one_failed.tickets[BETA]) == 1
     assert _replies(one_failed.tickets[ALPHA]) == 0
-    # Nothing settled: no watermark was written, and the failed batch's comment is still
-    # gathered to answer.
-    assert _starts_from(one_failed) == UNSETTLED, _after(one_failed)
+    # The batch that succeeded settled, moving the watermark, while the failed batch's comment,
+    # named unanswered, is still gathered to answer on the next pass.
+    assert _starts_from(one_failed) != UNSETTLED, _after(one_failed)
     assert _still_selected(one_failed) == {one_failed.tickets[ALPHA].comment}, _after(one_failed)
+
+
+#: The instant a re-gathering starts from, as a manager types it.
+SINCE = "2026-11-01T00:00:00Z"
+#: The board credential `onefollowup.yaml`'s destination reads, which a manager's shell never
+#: loads by hand: only the checkout's root `.env` defines it.
+CREDENTIAL = "GH_PROJECTS_TOKEN"
+USAGE = "usage: just follow-ups-answer-comments [--dry-run] [--since <RFC3339>]"
+#: What the recipe and `scripts/onepipeline.sh flow run` source, each the checkout's real one:
+#: the session ladder, the template root and the dispatch-environment definition with every
+#: resolver it names.
+RECIPE_SCRIPTS = (
+    "launcher-session.sh",
+    "onepipeline.sh",
+    "template-env.sh",
+    "dispatch-env.sh",
+    "credentials-env.sh",
+    "claude-alt-config-dir.sh",
+    "codex-alt-home.sh",
+    "decline-ruling-env.sh",
+    "decline-ruling.sh",
+)
+
+
+class Checkout(NamedTuple):
+    """A throwaway checkout the real recipe runs in, and the file its doubles record into."""
+
+    root: Path
+    trace: Path
+    #: The doubled engine's path, as it records itself.
+    engine: Path
+
+
+def _executable(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _recipe_checkout(tmp_path: Path) -> Checkout:
+    """The real `justfile` and scripts, with the engine and onefollowup doubled.
+
+    Copied rather than run in place, so the `.env` the credentials resolver reads beside
+    `scripts/` is the case's own and never the tree's.
+    """
+    root = tmp_path / "checkout"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy2(REPO_ROOT / "justfile", root / "justfile")
+    for name in RECIPE_SCRIPTS:
+        shutil.copy2(REPO_ROOT / "scripts" / name, root / "scripts" / name)
+    (root / "templates").mkdir()
+    shutil.copy2(REPO_ROOT / "templates" / "templates.yaml", root / "templates" / "templates.yaml")
+    engine = root / "node_modules" / npm_installs.ENGINE.relative_to(npm_installs.NODE_MODULES)
+    # llmlint: ignore[e2e_not_mocked] The engine is a published CLI, doubled at its installed binary as this host's invariant allows: it records the flow it was asked for and runs the flow's program, as `flow run` does, so the recipe, the wrapper and the resolvers above it run for real.  # noqa: E501
+    _executable(
+        engine,
+        '#!/usr/bin/env bash\nprintf "%s %s\\n" "$0" "$*" >>"$TRACE_FILE"\n'
+        '[ "${1:-} ${2:-}" = "flow run" ] || exit 0\n'
+        'while [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n',
+    )
+    # llmlint: ignore[e2e_not_mocked] onefollowup is a published CLI, doubled at the binary the recipe runs: what this host decides is the arguments and the credential it hands it, which the double records; what onefollowup does with them is held in its own repository and by the comment-pass journeys above.  # noqa: E501
+    _executable(
+        root / ".venv" / "bin" / "onefollowup",
+        '#!/usr/bin/env bash\nprintf "onefollowup %s\\n" "$*" >>"$TRACE_FILE"\n'
+        f'printf "credential %s\\n" "${{{CREDENTIAL}-<unset>}}" >>"$TRACE_FILE"\n',
+    )
+    return Checkout(root, root / "trace", engine)
+
+
+def _recipe(
+    checkout: Checkout, tmp_path: Path, *args: str, **env: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run the recipe as a manager does, answering what it ran: each traced line."""
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in INHERITED and not name.startswith(INHERITED_PREFIXES) and name != CREDENTIAL
+    }
+    (tmp_path / "home").mkdir(exist_ok=True)
+    environment.update(
+        HOME=str(tmp_path / "home"),
+        TRACE_FILE=str(checkout.trace),
+        CLAUDE_CODE_SESSION_ID=SESSION,
+        ONEFOLLOWUP_HOOKS__OWNER__SESSION=SESSION,
+        **env,
+    )
+    ran = subprocess.run(  # noqa: S603 - this checkout's own recipe
+        ["just", "follow-ups-answer-comments", *args],
+        cwd=checkout.root,
+        env=environment,
+        text=True,
+        capture_output=True,
+        stdin=subprocess.DEVNULL,
+        timeout=e2e_timeout(60),
+        check=False,
+    )
+    traced = checkout.trace.read_text("utf-8").splitlines() if checkout.trace.exists() else []
+    return ran, traced
+
+
+class Invocation(NamedTuple):
+    """One way a manager types the recipe's arguments, and what it must start."""
+
+    args: tuple[str, ...]
+    #: Whether it runs onefollowup in a flow, rather than directly as a dry run.
+    flows: bool
+    #: The arguments onefollowup is handed.
+    handed: str
+
+
+INVOCATIONS = {
+    "flow": Invocation((), True, "comments answer"),
+    "flow-since": Invocation(("--since", SINCE), True, f"comments answer --since {SINCE}"),
+    "dry-run": Invocation(("--dry-run",), False, "comments answer --dry-run"),
+    "dry-run-then-since": Invocation(
+        ("--dry-run", "--since", SINCE), False, f"comments answer --dry-run --since {SINCE}"
+    ),
+    "since-then-dry-run": Invocation(
+        ("--since", SINCE, "--dry-run"), False, f"comments answer --dry-run --since {SINCE}"
+    ),
+}
+
+
+@pytest.mark.parametrize("invocation", list(INVOCATIONS))
+def test_since_reaches_comments_answer_on_both_paths_in_either_order(
+    invocation: str, tmp_path: Path
+) -> None:
+    case = INVOCATIONS[invocation]
+    checkout = _recipe_checkout(tmp_path)
+
+    ran, traced = _recipe(checkout, tmp_path, *case.args)
+
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    ran_onefollowup = [line for line in traced if line.startswith("onefollowup ")]
+    assert ran_onefollowup == [f"onefollowup {case.handed}"], traced
+    flow_runs = [line for line in traced if line.startswith(f"{checkout.engine} flow run ")]
+    if case.flows:
+        (flow_run,) = flow_runs
+        assert flow_run.endswith(f" -- onefollowup {case.handed}"), flow_run
+    else:
+        assert flow_runs == [], traced
+
+
+@pytest.mark.parametrize(
+    "args",
+    [("--force",), ("--since",), ("--dry-run", "--all"), ("--since", SINCE, "extra")],
+    ids=["unknown", "since-without-instant", "unknown-after-dry-run", "trailing-word"],
+)
+def test_any_other_argument_is_refused_with_the_usage_line_and_nothing_run(
+    args: tuple[str, ...], tmp_path: Path
+) -> None:
+    checkout = _recipe_checkout(tmp_path)
+
+    ran, traced = _recipe(checkout, tmp_path, *args)
+
+    assert ran.returncode == 2, ran.stdout + ran.stderr
+    assert USAGE in ran.stderr, ran.stderr
+    assert traced == []
+
+
+@pytest.mark.parametrize("args", [(), ("--dry-run",)], ids=["flow", "dry-run"])
+def test_a_credential_only_the_checkouts_env_defines_reaches_onefollowup(
+    args: tuple[str, ...], tmp_path: Path
+) -> None:
+    checkout = _recipe_checkout(tmp_path)
+    (checkout.root / ".env").write_text(f"{CREDENTIAL}=from-the-checkout-env\n", encoding="utf-8")
+
+    ran, traced = _recipe(checkout, tmp_path, *args)
+
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert "credential from-the-checkout-env" in traced, traced
+
+
+@pytest.mark.parametrize("args", [(), ("--dry-run",)], ids=["flow", "dry-run"])
+def test_an_exported_credential_wins_over_the_checkouts_env(
+    args: tuple[str, ...], tmp_path: Path
+) -> None:
+    checkout = _recipe_checkout(tmp_path)
+    (checkout.root / ".env").write_text(f"{CREDENTIAL}=from-the-checkout-env\n", encoding="utf-8")
+
+    ran, traced = _recipe(checkout, tmp_path, *args, **{CREDENTIAL: "exported"})
+
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert "credential exported" in traced, traced
