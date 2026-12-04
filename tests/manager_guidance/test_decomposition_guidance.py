@@ -62,6 +62,21 @@ USER_COMMUNICATION = (
     "at least every thirty minutes while work runs",
 )
 
+#: How the planner and its reviewer read the user's agreement, in the words both state it in.
+AGREEMENT = (
+    "confirms the need a proposal serves, never a mechanism the user did not name or "
+    "explicitly approve"
+)
+#: The reviewer's verified-simplification line.
+VERIFIED_SIMPLER = (
+    "Refuse where you verified, in that code or in the plan, a simpler alternative that "
+    "reaches every goal"
+)
+#: The reviewer's line that keeps a review from flipping between designs of equal cost.
+COMPARABLE_COST = (
+    "never a choice between two reasonable approaches that both reach every goal at comparable cost"
+)
+
 #: Every statement must appear in its own document and in neither of the other two.
 OWNED_STATEMENTS = (
     # The planner's judgment: how big a node is, where to cut it, what one node
@@ -77,12 +92,15 @@ OWNED_STATEMENTS = (
         "Record each deliberate extra beyond what the goals need in the plan description's "
         "**Decided** part, with its reason",
     ),
-    Owned(
-        PLANNER.document,
-        "never a choice between two reasonable approaches that both reach every goal at "
-        "comparable cost",
-    ),
+    Owned(PLANNER.document, COMPARABLE_COST),
     Owned(PLANNER.document, "but recording it is no exemption"),
+    # The reviewer's line on what it may refuse as simpler: a simpler alternative it verified
+    # in the code the plan changes or in the plan, and where it found it.
+    Owned(PLANNER.document, VERIFIED_SIMPLER),
+    # How the user's agreement is read, by the planner and its reviewer alike: it confirms a
+    # need, never a mechanism the user did not name or approve. Held in each half's own text
+    # by `test_the_planner_and_its_reviewer_read_the_users_agreement_alike`.
+    Owned(PLANNER.document, AGREEMENT),
     Owned(PLANNER.document, "where to cut is a contract"),
     Owned(PLANNER.document, "a shared interface is never changed unilaterally"),
     Owned(PLANNER.document, "Never split implementation and those tests"),
@@ -116,6 +134,10 @@ OWNED_STATEMENTS = (
     # to escalate — and the two rules a top-level session breaks most expensively.
     Owned(MANAGER.document, "Decide whether to dispatch a planner at all"),
     Owned(MANAGER.document, "no direct large operations"),
+    # What a brief may name: a mechanism only on the user's word, and only after looking at
+    # what the target already offers.
+    Owned(MANAGER.document, "only where the user's words request or explicitly approve it"),
+    Owned(MANAGER.document, "check what the target already offers for that need"),
     Owned(MANAGER.document, "their approval of it is what gates dispatch"),
     Owned(MANAGER.document, "high-value to put in front of the user"),
     Owned(MANAGER.document, "A watch is armed before you turn to anything else"),
@@ -259,6 +281,41 @@ def _planner_instructions() -> str:
     role = persona.split(INSTRUCTIONS_OPEN, 1)[1]
     assert INSTRUCTIONS_CLOSE in role, f"{PLANNER.document} no longer carries a `user` block"
     return role.split(INSTRUCTIONS_CLOSE, 1)[0]
+
+
+def _reviewer_bar() -> str:
+    """The plan reviewer's bar: the persona's `user.persona`, after its `system_prompt`."""
+    persona = _text(PLANNER.document)
+    assert INSTRUCTIONS_CLOSE in persona, f"{PLANNER.document} no longer carries a `user` block"
+    user = persona.split(INSTRUCTIONS_CLOSE, 1)[1]
+    assert user.startswith("  persona: |\n"), f"{PLANNER.document}'s `user` opens no `persona`"
+    return user
+
+
+def _bar_point(number: int) -> str:
+    """Point ``number`` of the reviewer's bar, up to the next."""
+    bar = _reviewer_bar()
+    opening = f"\n    {number}. **"
+    assert opening in bar, f"{PLANNER.document}'s bar no longer has a point {number}"
+    return bar.split(opening, 1)[1].split(f"\n    {number + 1}. **", 1)[0]
+
+
+def test_the_planner_and_its_reviewer_read_the_users_agreement_alike() -> None:
+    """Agreement confirms a need, never an unnamed mechanism, in each half's own text.
+
+    The planner's `system_prompt` and the reviewer's `user.persona` are separate prompts given
+    to separate parties, so the rule stated in only one of them leaves the other reading the
+    user's agreement as approval of whatever the manager proposed.
+    """
+    assert _flat(AGREEMENT) in _flat(_planner_instructions()), (
+        f"{PLANNER.document}'s `system_prompt` no longer states how the user's agreement reads"
+    )
+    point = _flat(_bar_point(2))
+    assert _flat(AGREEMENT) in point, (
+        f"{PLANNER.document}'s reviewer bar no longer reads the user's agreement by that rule "
+        "beside its verified-simplification line"
+    )
+    assert _flat(VERIFIED_SIMPLER) in point and _flat(COMPARABLE_COST) in point, point
 
 
 @pytest.mark.parametrize("owned", OWNED_STATEMENTS, ids=lambda owned: owned.statement)

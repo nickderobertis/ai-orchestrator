@@ -44,8 +44,9 @@ variables:
           context: {type: string}
   manager_guidance:
     description: >-
-      Everything the manager adds to the user's words, verbatim: goals, constraints and a
-      suggested implementation. Empty when the manager adds nothing.
+      Everything the manager adds to the user's words, verbatim: needs, goals, constraints
+      and the user's motivation, naming a specific mechanism only where the user's words
+      request or explicitly approve it. Empty when the manager adds nothing.
     type: text
     required: true
 ---

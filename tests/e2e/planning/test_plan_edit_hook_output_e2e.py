@@ -10,6 +10,11 @@ Then, through `just channel-reply` exactly as a manager sends them, three `add`s
 * one sent while the judge cannot answer; and
 * one passing, which the engine applies.
 
+The plan also holds a task waiting behind the approval that names one scratch-registered
+repository, and the passing `add` names another: its judge is named, beside the plan, the
+`publication_checkout` `onevcs resolve` answers for each, and told that they are the current
+code of the repositories the plan changes, to open.
+
 Everything is real — the recipes, the engine, the hook and the `oneagentgraph` and
 `llmlint` it judges through, which state their verdict as the `judge-verdict` envelope. Only
 the paid model is doubled: the checklist's batches by `judging_codex.py`, the reviewer's turn
@@ -23,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from collections.abc import Iterator
@@ -32,8 +38,8 @@ from typing import Any, NamedTuple
 import pytest
 import yaml
 from fake_backend import JUDGE_REFUSAL, JUDGE_REFUSES_ENV
-from judging_codex import DOWN_ENV, REFUSES_ENV
-from planning_bench import Bench, bench, run, runs_of
+from judging_codex import DOWN_ENV, REFUSES_ENV, JudgeInput
+from planning_bench import REVIEW_FRAMING, Bench, Code, bench, code, judge_inputs, run, runs_of
 
 pytestmark = [
     pytest.mark.usefixtures("module_tmpdir"),
@@ -50,6 +56,12 @@ BAR = "You are a principal engineer reviewing a plan before anyone builds from i
 EVENT_RENDERING = ("graph-started", "member-started", "turn-started", "judge-verdict", BAR)
 #: The waiting approval every added node follows.
 APPROVAL = "approve"
+#: The task waiting behind it that names a repository of its own, and that repository's name.
+SIBLING = "sibling"
+#: The repository the passing `add` names.
+EDITED = "edited"
+#: What the hook tells a judge of the checkouts it is named.
+CODE_FRAMING = "are the current code of the repositories this plan changes"
 #: `just channel-reply`'s exit status for a reply refused with nothing appended.
 REFUSED = 2
 
@@ -70,12 +82,15 @@ class Sent(NamedTuple):
     done: subprocess.CompletedProcess[str]
     #: `Any`: journal records, read by key and never typed.
     records: list[dict[str, Any]]
+    #: Each turn the doubled judge provider was handed while it was judged.
+    turns: list[JudgeInput]
 
 
 class Journey(NamedTuple):
     refused: Sent
     unjudged: Sent
     passed: Sent
+    code: Code
 
 
 def _journal(bench_: Bench, run_id: str) -> list[dict[str, Any]]:
@@ -83,14 +98,17 @@ def _journal(bench_: Bench, run_id: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in journal.read_text("utf-8").splitlines() if line.strip()]
 
 
-def _send(bench_: Bench, run_id: str, node: str, task: str) -> Sent:
+def _send(bench_: Bench, run_id: str, node: str, task: str, repo: str | None = None) -> Sent:
     before = len(_journal(bench_, run_id))
+    judged = len(judge_inputs(bench_))
     added = {"id": node, "persona": "engineer", "task": task, "deps": [APPROVAL]}
+    if repo is not None:
+        added["repo"] = repo
     envelope = {"version": 4, "author": "planner", "commands": [{"op": "add", "node": added}]}
     done = run(
         bench_, "just", "channel-reply", run_id, input_text=json.dumps(envelope), seconds=600
     )
-    return Sent(done, _journal(bench_, run_id)[before:])
+    return Sent(done, _journal(bench_, run_id)[before:], judge_inputs(bench_)[judged:])
 
 
 def _sh(bench_: Bench, script: str) -> str:
@@ -105,7 +123,7 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         pytest.skip("just is not installed")
     tmp = tmp_path_factory.mktemp("plan-edit-hook-output")
     down = tmp / "judge-down"
-    bench_ = bench(
+    plain = bench(
         tmp,
         oneharness_bin,
         "e2e-plan-edit-hook-output",
@@ -115,6 +133,8 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
             JUDGE_REFUSES_ENV: json.dumps([DEFECT, BAR]),
         },
     )
+    code_ = code(plain, EDITED, SIBLING)
+    bench_ = code_.bench
     # This host's launch config, its plan-edit hook as configured, without the launch
     # checks a reviewed and approved plan passes: what is judged here is the live edit.
     launch = yaml.safe_load((bench_.checkout / "config/onepipeline.launch.yaml").read_text())
@@ -131,7 +151,14 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         f">/dev/null; {STORE} task create authoring --project {project} "
         "--title 'Approve the probe' --body-file .step.md "
         f"--metadata 'onepipeline.id=\"{APPROVAL}\"' --metadata 'onepipeline.kind=\"human\"' "
-        "--no-interactive >/dev/null; rm -f .step.md",
+        "--no-interactive --json | jq -r '.items[0].id' > .approve.id; "
+        f"printf '## What\\n\\nThe sibling work.\\n\\n## Acceptance criteria\\n\\n- It works.\\n' "
+        f"> .step.md; {STORE} task create authoring --project {project} "
+        "--title 'feat: the sibling work' --body-file .step.md "
+        f"--metadata 'onepipeline.id=\"{SIBLING}\"' --metadata 'onepipeline.persona=\"engineer\"' "
+        f"--metadata {shlex.quote('onepipeline.repo=' + json.dumps(code_.names[SIBLING]))} "
+        '--depends-on "$(cat .approve.id)" --no-interactive >/dev/null; '
+        "rm -f .step.md .approve.id",
     )
     before = set(runs_of(bench_))
     launched = run(
@@ -149,8 +176,10 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
             unjudged = _send(bench_, run_id, "probe-b", _task("The route answers its JSON."))
         finally:
             down.unlink()
-        passed = _send(bench_, run_id, "probe-c", _task("The route answers its JSON."))
-        yield Journey(refused, unjudged, passed)
+        passed = _send(
+            bench_, run_id, "probe-c", _task("The route answers its JSON."), code_.names[EDITED]
+        )
+        yield Journey(refused, unjudged, passed, code_)
     finally:
         run(bench_, "just", "stop", run_id, seconds=120)
 
@@ -222,3 +251,26 @@ def test_nothing_refused_is_committed_and_a_passing_edit_is(journey: Journey) ->
     passed = journey.passed
     assert passed.done.returncode == 0, passed.done.stdout + passed.done.stderr
     assert _committed(passed) == 1, passed.records
+
+
+def test_a_live_edits_judge_is_named_the_code_of_every_repository_the_plan_changes(
+    journey: Journey,
+) -> None:
+    """The judge of the passing `add` is named the checkout of the node's own repository and of
+    the one the plan's other task names, beside the plan, and told to open them."""
+    turns = [
+        turn
+        for turn in journey.passed.turns
+        if not turn["llmlint"] and REVIEW_FRAMING in str(turn["prompt"])
+    ]
+    assert turns, [str(turn["prompt"])[-400:] for turn in journey.passed.turns]
+    expected = {journey.code.checkouts[EDITED], journey.code.checkouts[SIBLING]}
+    for turn in turns:
+        named = turn["named"]
+        assert expected <= set(named), named
+        # Beside the plan: the description and the graph are still named.
+        assert [path for path in named if Path(path).name == "graph.json"], named
+        prompt = str(turn["prompt"])
+        assert CODE_FRAMING in prompt and "open them" in prompt, prompt[:2000]
+        for checkout in expected:
+            assert checkout in prompt.split(CODE_FRAMING, 1)[1], prompt[:2000]

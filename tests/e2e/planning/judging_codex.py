@@ -132,7 +132,8 @@ def _artifacts(prompt: str | None) -> tuple[list[str], dict[str, str]]:
         if top:
             named.append(path)
         if Path(path).is_file():
-            files[path] = Path(path).read_text(encoding="utf-8")
+            # A named repository checkout lists binary files too, such as git's own.
+            files[path] = Path(path).read_text(encoding="utf-8", errors="replace")
     return named, files
 
 

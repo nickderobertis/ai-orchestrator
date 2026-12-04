@@ -30,10 +30,11 @@ the tree:
   board-copy amendment's `task show` and the engine for nothing at all: every store and engine
   invocation it makes, however the binary is spelled — by path, by name, through a variable
   or a wrapper naming it — is found and held to that, so its plan context is the hook
-  document's alone. And no tracked script or recipe parses a judge's `failed its bar` stderr,
-  filters documents on the design-doc template with jq, or renders the brief template to
-  validate an answer: the judge's `judge-verdict` envelope, `document list --metadata` and
-  `template validate` are those.
+  document's alone. Of `onevcs` it calls `resolve` alone, which answers the checkout of each
+  repository the document names, so a judge reads that code. And no tracked script or
+  recipe parses a judge's `failed its bar` stderr, filters documents on the design-doc
+  template with jq, or renders the brief template to validate an answer: the judge's
+  `judge-verdict` envelope, `document list --metadata` and `template validate` are those.
 * **`AGENTS.md` says so.** It names each residue file with what it computes and each
   wrapper with the verbs it calls, every verb named being one its file calls, and it no
   longer says a correction to a node a review cleared is checked deterministically only.
@@ -223,7 +224,7 @@ FOREIGN = re.compile(
 )
 #: Every path a thin wrapper may run, besides the named wrappers and `SHARED` helpers: the
 #: locked library CLIs.
-LIBRARY_PATHS = frozenset({".venv/bin/onetaskgraph", ".venv/bin/oneagentgraph"})
+LIBRARY_PATHS = frozenset({".venv/bin/onetaskgraph", ".venv/bin/oneagentgraph", ".venv/bin/onevcs"})
 
 
 def _tracked() -> list[str]:
@@ -559,7 +560,8 @@ def test_agents_md_names_each_wrapper_with_verbs_it_calls() -> None:
     assert set(bullets) == {*RESIDUE, *WRAPPERS}, sorted(bullets)
     for path in WRAPPERS:
         named = re.findall(
-            r"`((?:onetaskgraph|onepipeline|oneagentgraph|llmlint|just) [^`]+)`", bullets[path]
+            r"`((?:onetaskgraph|onepipeline|oneagentgraph|onevcs|llmlint|just) [^`]+)`",
+            bullets[path],
         )
         assert named, f"AGENTS.md names no verb for {path}"
         code = _code(path) if path != "justfile" else "\n".join(_recipe(one) for one in RECIPES)
@@ -595,6 +597,7 @@ HOOK_BINARIES = {
     "onetaskgraph": re.compile(r"(?:.*/)?onetaskgraph"),
     "onepipeline": re.compile(r"(?:.*/)?onepipeline(?:\.sh)?"),
     "oneagentgraph": re.compile(r"(?:.*/)?oneagentgraph"),
+    "onevcs": re.compile(r"(?:.*/)?onevcs"),
 }
 #: The plan-store and engine verbs the hook may no longer call: its context is the document's.
 HOOK_FORBIDDEN = frozenset(
@@ -610,6 +613,8 @@ HOOK_FORBIDDEN = frozenset(
 )
 #: The one plan-store call the hook keeps: the board copy's amendment.
 HOOK_STORE_ADMITTED = frozenset({"onetaskgraph task show"})
+#: The one `onevcs` call the hook makes: each repository the plan changes, to its checkout.
+HOOK_ONEVCS_ADMITTED = frozenset({"onevcs resolve"})
 #: A shell word: a quoted string or a run of non-space characters.
 _WORD = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'|[^\s;|&)]+')
 
@@ -699,6 +704,9 @@ def test_the_hook_scan_finds_a_call_however_the_binary_is_spelled(snippet: str, 
 def test_the_review_hook_reads_its_plan_from_the_hook_document_alone() -> None:
     invoked = hook_invocations(_code("scripts/review-plan-item.sh"))
     assert "oneagentgraph run" in invoked and "onetaskgraph task show" in invoked, invoked
+    assert {one for one in invoked if one.startswith("onevcs")} == HOOK_ONEVCS_ADMITTED, invoked
+    named = _bullets()["scripts/review-plan-item.sh"]
+    assert all(f"`{verb}" in named for verb in HOOK_ONEVCS_ADMITTED), named
     forbidden = sorted(invoked & HOOK_FORBIDDEN)
     assert not forbidden, f"scripts/review-plan-item.sh still calls {forbidden}"
     store = sorted(
