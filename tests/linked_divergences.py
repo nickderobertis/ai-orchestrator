@@ -60,7 +60,7 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
             "the host's planning wrappers run the onetaskgraph CLI's `document list "
             "--metadata`, `project list --metadata` and `template validate`, which 0.17.6 "
             "first carries, and render plan and follow-up tasks with the `items: any` criteria "
-            "list the adopted engine 0.126.0's built-in plan-task declares, which only 0.17.5 "
+            "list the adopted engine 0.127.1's built-in plan-task declares, which only 0.17.5 "
             "and later read; that engine links 0.17.4, which carries everything a dispatch "
             "reads; an onepipeline release linking onetaskgraph 0.17.6 or later, adopted "
             "between runs, retires it"

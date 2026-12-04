@@ -37,7 +37,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "oneagentgraph-cli", specifier = "==0.15.0" },
+    { name = "oneagentgraph-cli", specifier = "==0.16.0" },
     { name = "onebudgetspec-cli", specifier = "==0.2.2" },
     { name = "onefollowup-cli", specifier = "==0.17.0" },
     { name = "oneharness-cli", specifier = "==0.33.0" },
@@ -326,13 +326,13 @@ wheels = [
 
 [[package]]
 name = "oneagentgraph-cli"
-version = "0.15.0"
+version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bf/e4/6a0395cb13c95f74763fb6147ec755c3af0f248ed6f31198cbb137293f49/oneagentgraph_cli-0.15.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:cfb19ca94a36b6d52e163d5098bbd54060ce605a96375065d13ef46eecd37e37", size = 12081452, upload-time = "2026-12-02T23:46:24.247Z" },
-    { url = "https://files.pythonhosted.org/packages/b8/b5/e0cd939da281dfa2d41a48589520fa5a755a1f3e2798c4d5291166a61840/oneagentgraph_cli-0.15.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:68ae394de890dd1682394acba083e65c9fb11396bdcc70bb283f4763030d38ec", size = 6130112, upload-time = "2026-12-02T23:46:26.35Z" },
-    { url = "https://files.pythonhosted.org/packages/82/d3/f8b219e64a1e87352dbb0f37e4db7660a1e6f28cf12eea595b5e4df24a38/oneagentgraph_cli-0.15.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4af14496d6c57b11b22ff832ff7c1a9e222235b5360c7e5b9089af2ddcddb8ae", size = 6558812, upload-time = "2026-12-02T23:46:27.673Z" },
-    { url = "https://files.pythonhosted.org/packages/57/62/3d3359bf4ae2475812640c49086055aeef2f41cd0b14acf80cc200480765/oneagentgraph_cli-0.15.0-py3-none-win_amd64.whl", hash = "sha256:afb2c83072ee87648a17c0edfaa6125c72c126a67c93b52b1dea671a87a3edd3", size = 6750011, upload-time = "2026-12-02T23:46:28.905Z" },
+    { url = "https://files.pythonhosted.org/packages/96/43/4cf1bf9cbc6402c9403a5e266a4c736bd577a38e2a230c2de7cd31020990/oneagentgraph_cli-0.16.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:4b78f4c7d1e688f2dadccf1645b27b81ff0a8cce9b49a15bb83790962572399b", size = 12098252, upload-time = "2026-12-04T03:27:45.511Z" },
+    { url = "https://files.pythonhosted.org/packages/93/a0/819cae1bdef1464a53510e707c57e0b060542aa5fe12cb4e866dba138fe7/oneagentgraph_cli-0.16.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:2d04e324d5d61ceae25d344ab3e101ade79873626e162adab902221af5cf3cd5", size = 6137135, upload-time = "2026-12-04T03:27:47.368Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/6f/e36e2164716f230499676b7b41c70e276d580058cf2b1a44fe5e91cbb639/oneagentgraph_cli-0.16.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:0e7bcfac29895dd77594325ad95b001a6ca7902f59a2dfe3e1610b5025fbdf26", size = 6565525, upload-time = "2026-12-04T03:27:48.983Z" },
+    { url = "https://files.pythonhosted.org/packages/69/56/fcb51ca6e7b840ae935a4872ba9acbb268155a73aca48b195314c8f00fad/oneagentgraph_cli-0.16.0-py3-none-win_amd64.whl", hash = "sha256:ac00a2d4d98cbfd003cf122cdae2b46c9fd7a8bbf4a4821c79e46b3dc30254e5", size = 6760002, upload-time = "2026-12-04T03:27:50.482Z" },
 ]
 
 [[package]]

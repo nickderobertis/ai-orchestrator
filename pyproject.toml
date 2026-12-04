@@ -9,7 +9,7 @@ classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     "onetaskgraph-sdk==0.17.6",
     "onebudgetspec-cli==0.2.2",
-    "oneagentgraph-cli==0.15.0",
+    "oneagentgraph-cli==0.16.0",
     "oneharness-cli==0.33.0",
     "onejudge==0.25.0",
     "onemessagebus-cli==0.11.2",

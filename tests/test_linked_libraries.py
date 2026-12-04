@@ -878,9 +878,9 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 #: third dependent appears — and it is the shape that survived the split collapsing,
 #: because it never counted the cores in the first place.
 LINKED_HARNESS_CORES = (
-    LinkedCore(dependent="oneagentgraph", dependent_version="0.15.0", core="0.36.0"),
+    LinkedCore(dependent="oneagentgraph", dependent_version="0.16.0", core="0.36.0"),
     LinkedCore(dependent="onejudge", dependent_version="0.25.0", core="0.36.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.126.0", core="0.36.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.127.1", core="0.36.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1043,14 +1043,16 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
     linked="0.124.1",
-    pinned="0.126.0",
+    pinned="0.127.1",
     because=(
         "no onepipeline-api-cli release links onepipeline 0.125.0 or later yet; between "
-        "0.124.1 and 0.126.0 the engine adds the plan-edit hook document's task repository, "
+        "0.124.1 and 0.127.1 the engine adds the plan-edit hook document's task repository, "
         "links the oneagentgraph and onejudge that compact a paused member's conversation, "
-        "and carries a retained dispatch's task in a file, none of which changes a run "
-        "record the read API parses; an onepipeline-api-cli release linking engine 0.126.0 "
-        "or later, adopted through "
+        "carries a retained dispatch's task in a file and links the oneagentgraph whose "
+        "cancel takes a mode, none of which changes a run record the read API parses, and "
+        "adds a `hook-migrated` record that only `onepipeline hook migrate` writes, a "
+        "recovery verb this host runs nowhere; an onepipeline-api-cli release linking "
+        "engine 0.127.1 or later, adopted through "
         "config/onepipeline-ui.version, retires it"
     ),
 )
