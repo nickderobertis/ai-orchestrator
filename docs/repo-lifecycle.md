@@ -335,7 +335,10 @@ per-argument limit starts like any other.
 The adoption after that moves the engine to 0.127.1 and the `oneagentgraph` CLI to 0.16.0,
 the release that engine links, whose `oneagentgraph cancel --help` states how a cancel may
 stop a run, and a cooperatively cancelled dispatch finishes its conversation once its worker
-stops rather than waiting out the kill deadline.
+stops rather than waiting out the kill deadline. The same engine's plan-edit hook names the
+node a retry replaces and leaves it out of the plan context, so a retried step is no longer
+refused as a duplicate of the task it replaces, and it leaves no retained-launch task file
+under the temporary directory.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

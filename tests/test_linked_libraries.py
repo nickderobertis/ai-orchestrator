@@ -1046,13 +1046,13 @@ DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
     pinned="0.127.1",
     because=(
         "no onepipeline-api-cli release links onepipeline 0.125.0 or later yet; between "
-        "0.124.1 and 0.127.1 the engine adds the plan-edit hook document's task repository, "
-        "links the oneagentgraph and onejudge that compact a paused member's conversation, "
-        "carries a retained dispatch's task in a file and links the oneagentgraph whose "
-        "cancel takes a mode, none of which changes a run record the read API parses, and "
-        "adds a `hook-migrated` record that only `onepipeline hook migrate` writes, a "
-        "recovery verb this host runs nowhere; an onepipeline-api-cli release linking "
-        "engine 0.127.1 or later, adopted through "
+        "0.124.1 and 0.127.1 the engine adds the plan-edit hook document's task repository "
+        "and names the node a retry replaces in it, links the oneagentgraph and onejudge that "
+        "compact a paused member's conversation, carries a retained dispatch's task in a file "
+        "and links the oneagentgraph whose cancel takes a mode, none of which changes a run "
+        "record the read API parses, and adds a `hook-migrated` record that only "
+        "`onepipeline hook migrate` writes, a recovery verb this host runs nowhere; an "
+        "onepipeline-api-cli release linking engine 0.127.1 or later, adopted through "
         "config/onepipeline-ui.version, retires it"
     ),
 )
