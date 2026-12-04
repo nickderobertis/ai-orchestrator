@@ -1042,7 +1042,9 @@ def test_the_verifying_agent_is_pointed_at_the_task_prepare_wrote(verified: Veri
     """
     follow_up = Path(verified.environment["ONEPIPELINE_RUNS_DIR"]) / verified.follow_up
     log = (follow_up / "commands" / "prepare.log").read_text("utf-8")
-    prepared = json.loads(log[log.index("{") :])
+    # The log captures prepare's stderr beside its JSON, and onefollowup may write a governor
+    # line after the document, so read the first JSON document and nothing that follows it.
+    prepared, _ = json.JSONDecoder().raw_decode(log, log.index("{"))
     task_template = Path(prepared["task_template"])
 
     plan = json.loads((follow_up / "plan.json").read_text("utf-8"))

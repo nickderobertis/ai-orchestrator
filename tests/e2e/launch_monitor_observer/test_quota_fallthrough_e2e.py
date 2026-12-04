@@ -290,7 +290,9 @@ def _chain_turn(tmp_path: Path, oneharness_bin: str, selection: Mapping[str, str
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     oneharness = bin_dir / "oneharness"
-    if not oneharness.exists():
+    # A dangling link still occupies the name; this guard's behaviour is proven once, by
+    # the session-setup regression over a repeated PATH directory holding one.
+    if not (oneharness.is_symlink() or oneharness.exists()):
         oneharness.symlink_to(MOCK_ONEHARNESS)
     # One store per turn, so a journey that spends two of them reads each one's own
     # records rather than whichever wrote last — and so no journey here touches the

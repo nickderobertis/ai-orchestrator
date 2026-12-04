@@ -297,7 +297,9 @@ def _prepare_full_setup(  # noqa: PLR0913 - each is one way a journey shapes the
         assert just is not None, "these journeys need `just` on PATH"
         just_bin = tmp_path / "just-bin"
         just_bin.mkdir(exist_ok=True)
-        if not (just_bin / "just").exists():
+        # A dangling link still occupies the name; this guard's behaviour is proven once, by
+        # the session-setup regression over a repeated PATH directory holding one.
+        if not ((just_bin / "just").is_symlink() or (just_bin / "just").exists()):
             (just_bin / "just").symlink_to(Path(just).resolve())
         path = f"{just_bin}:{path}"
     # llmlint: ignore-end[shell_test_tiers_stay_split]

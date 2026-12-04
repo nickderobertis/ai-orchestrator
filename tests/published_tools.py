@@ -130,7 +130,9 @@ def interpreter_directory(root: Path) -> Path:
     directory = root / "interpreter"
     directory.mkdir(parents=True, exist_ok=True)
     node = directory / "node"
-    if not node.exists():
+    # A dangling link still occupies the name; this guard's behaviour is proven once, by
+    # the session-setup regression over a repeated PATH directory holding one.
+    if not (node.is_symlink() or node.exists()):
         node.symlink_to(node_interpreter())
     return directory
 

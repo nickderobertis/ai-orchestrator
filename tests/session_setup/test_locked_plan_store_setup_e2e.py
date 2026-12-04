@@ -706,10 +706,51 @@ def _path_lacking(shims: Path, *missing: str) -> str:
             kept.append(directory)
             continue
         for entry in sorted(held.iterdir()) if held.is_dir() else ():
-            if entry.name not in missing and not (shims / entry.name).exists():
-                (shims / entry.name).symlink_to(entry)
+            # A link names its shim even when its target is gone, so a directory PATH
+            # repeats keeps the first entry for every name rather than linking it twice.
+            shim = shims / entry.name
+            if entry.name not in missing and not (shim.is_symlink() or shim.exists()):
+                shim.symlink_to(entry)
     # Last, so a tool a kept directory provides is still found there first, as it was.
     return os.pathsep.join([*kept, str(shims)])
+
+
+def test_a_repeated_path_directory_holding_a_dangling_link_keeps_its_first_shim(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A PATH naming a dropped directory twice, which holds a link to nothing, still reduces.
+
+    Hosts carry stale interpreter links in a tool directory and repeat it on PATH; the
+    second visit found the first visit's shim to that link and, reading it as absent
+    because its target is, linked the same name again and crashed the fixture. The PATH
+    is built here alone, so nothing on this host's own can hide that.
+    """
+    kept = tmp_path / "kept"
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    for directory, tools in (
+        (kept, ("git",)),
+        (first, ("codex", "uv")),
+        (second, ("codex", "ruff")),
+    ):
+        directory.mkdir()
+        for tool in tools:
+            (directory / tool).write_text("#!/bin/sh\n", encoding="utf-8")
+            (directory / tool).chmod(0o755)
+    (first / "python3.14").symlink_to(tmp_path / "gone" / "python3.14")
+    (second / "python3.14").symlink_to(tmp_path / "also-gone" / "python3.14")
+    monkeypatch.setenv("PATH", os.pathsep.join(map(str, (kept, first, first, second))))
+
+    reduced = _path_lacking(tmp_path / "shims", "codex")
+
+    shims = tmp_path / "shims"
+    assert reduced.split(os.pathsep) == [str(kept), str(shims)], reduced
+    assert (shims / "python3.14").readlink() == first / "python3.14"
+    assert shutil.which("codex", path=reduced) is None
+    for tool, home in (("git", kept), ("uv", first), ("ruff", second)):
+        found = shutil.which(tool, path=reduced)
+        assert found is not None, tool
+        assert Path(found).resolve() == (home / tool).resolve(), (tool, found)
 
 
 @dataclass(frozen=True)
