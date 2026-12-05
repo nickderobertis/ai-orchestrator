@@ -120,7 +120,9 @@ def load_pool(repo: Path, langs: dict[str, list[str]]) -> tuple[str, dict[str, l
     names = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "HEAD"], capture_output=True, text=True, check=True).stdout.split("\n")
     pool: dict[str, list[tuple[str, list[str]]]] = {}
     for lang in langs.get(str(repo), []):
-        paths = [n for n in names if n.endswith(EXTS[lang]) and "/fixtures/" not in n and "lock" not in n]
+        # spikes/ is left out so this harness's own name lists never become "clean" lines.
+        paths = [n for n in names if n.endswith(EXTS[lang]) and "/fixtures/" not in n and "lock" not in n
+                 and not n.startswith("spikes/")]
         for p in paths:
             blob = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{p}"], capture_output=True, check=True).stdout
             try:

@@ -28,7 +28,7 @@ PRESIDIO_ENTITIES = ["PERSON", "DATE_TIME", "PHONE_NUMBER", "EMAIL_ADDRESS", "US
                      "US_PASSPORT", "US_ITIN", "NRP", "IP_ADDRESS", "URL", "CREDIT_CARD", "IBAN_CODE", "PERSON_NAME_CONTEXT"]
 
 
-def customize(registry) -> None:
+def customize(registry, experiments: bool) -> None:
     """The same recognizer changes in every Presidio candidate, so only the model differs.
 
     Presidio ships no recognizer for medical record numbers or US street addresses, so both
@@ -56,18 +56,19 @@ def customize(registry) -> None:
         patterns=[Pattern("street", r"(?i)\b\d{1,5}\s+(?:[A-Z][a-z]+\s+){1,3}(?:Rd|Road|St|Street|Ave|Avenue|Blvd|"
                           r"Boulevard|Lane|Ln|Drive|Dr|Court|Ct|Way|Pl|Place|Terrace|Pkwy)\b\.?", 0.6)],
         context=["address", "street", "home", "lives", "resides"]))
-    registry.add_recognizer(PatternRecognizer(  # an experiment: is a name findable by its key alone?
-        supported_entity="PERSON_NAME_CONTEXT", name="NameContextRecognizer",
-        patterns=[Pattern("first-last", r"\b[A-Z][a-z]+,? [A-Z][a-z]+\b", 0.05),
-                  Pattern("upper-first-last", r"\b[A-Z]{2,},? [A-Z]{2,}\b", 0.05)],
-        context=["patient", "name"]))
+    if experiments:  # accuracy runs only: is a name findable by its key alone? (slows every scan)
+        registry.add_recognizer(PatternRecognizer(
+            supported_entity="PERSON_NAME_CONTEXT", name="NameContextRecognizer",
+            patterns=[Pattern("first-last", r"\b[A-Z][a-z]+,? [A-Z][a-z]+\b", 0.05),
+                      Pattern("upper-first-last", r"\b[A-Z]{2,},? [A-Z]{2,}\b", 0.05)],
+            context=["patient", "name"]))
     registry.add_recognizer(PatternRecognizer(
         supported_entity="PHONE_NUMBER", name="NanpStrictRecognizer",
         patterns=[Pattern("nanp", r"(?<!\w)(?<!\d\.)(?:\+1[ .-]?)?(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?!\w|\.\d)", 0.7)],
         context=["phone", "tel", "mobile", "cell", "fax"]))
 
 
-def build_presidio(candidate: str):
+def build_presidio(candidate: str, experiments: bool = False):
     from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
     from presidio_analyzer.nlp_engine import NlpArtifacts, NlpEngine, NlpEngineProvider
 
@@ -100,7 +101,7 @@ def build_presidio(candidate: str):
         registry.load_predefined_recognizers(languages=["en"])
         registry.remove_recognizer("SpacyRecognizer")  # wraps the model's NER, which this candidate has none of
         engine = AnalyzerEngine(registry=registry, nlp_engine=TokensOnly(), supported_languages=["en"])
-    customize(engine.registry)
+    customize(engine.registry, experiments)
 
     def scan(text: str):
         res = engine.analyze(text=text, language="en", entities=PRESIDIO_ENTITIES)
@@ -172,6 +173,7 @@ def main() -> None:
     ap.add_argument("--candidate", required=True)
     ap.add_argument("--touched")
     ap.add_argument("--repeat", type=int, default=1, help="scans of each export in this process")
+    ap.add_argument("--experiments", action="store_true", help="add the name-by-context experiment recognizer")
     ap.add_argument("exports", nargs="+")
     args = ap.parse_args()
     if args.candidate == "touched":
@@ -179,7 +181,7 @@ def main() -> None:
     elif args.candidate == "recommended":
         scan = build_recommended(args.touched)
     else:
-        scan = build_presidio(args.candidate)
+        scan = build_presidio(args.candidate, args.experiments)
     load = time.perf_counter() - T0
     report = {"candidate": args.candidate, "load_seconds": load, "scans": []}
     for path in args.exports:
@@ -202,6 +204,10 @@ def main() -> None:
                 findings = per_file
         report["scans"].append({"export": path, "seconds": times, "findings": findings})
     report["total_seconds"] = time.perf_counter() - T0
+    # This process's own peak: VmHWM belongs to the address space execve created, where a
+    # parent's wait4 ru_maxrss on Linux carries the forking parent's peak into the child.
+    with open("/proc/self/status") as status:
+        report["peak_rss_kib"] = next(int(x.split()[1]) for x in status if x.startswith("VmHWM:"))
     json.dump(report, sys.stdout)
 
 

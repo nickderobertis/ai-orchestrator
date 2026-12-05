@@ -11,9 +11,10 @@
    ``presidio-pattern`` (presidio-analyzer, no model). ``touched`` runs on the standard
    library under the system Python with ``-I`` and installs nothing.
 3. Per candidate and size: cold wall clock (a fresh process scanning the clean export once,
-   median of 3), its peak RSS (``wait4``), warm scan time (median of in-process repeats
-   2..5), and the findings, scored against the seeds: recall on the seeded identifiers and
-   false positives on the clean diffs, by identifier type and by entity.
+   median of 3), its peak RSS (the process's own ``VmHWM``), warm scan time (median of
+   in-process repeats 2..5), and — from separate untimed runs — the findings, scored against
+   the seeds: recall on the seeded identifiers and false positives on the clean diffs, by
+   identifier type and by entity.
 4. Scores each Presidio candidate three ways: raw (every entity, every score); under a
    threshold fitted on the ``tune`` set only (per entity the lowest score above every clean
    finding, the entity dropped where none clears) and scored on ``holdout``; and under the
@@ -98,7 +99,7 @@ def install(work: Path, cand: str, reuse: bool) -> dict:
 
 
 def run(cmd: list[str]) -> tuple[float, int, dict]:
-    """Run one scanner process: its wall clock, peak RSS in KiB, and parsed report."""
+    """Run one scanner process: its wall clock, its own peak RSS in KiB, and parsed report."""
     t = time.perf_counter()
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out_chunks = []
@@ -106,19 +107,20 @@ def run(cmd: list[str]) -> tuple[float, int, dict]:
     out = p.stdout.read()
     out_chunks.append(out)
     err = p.stderr.read()
-    _, status, ru = os.wait4(p.pid, 0)
+    _, status, _ = os.wait4(p.pid, 0)
     wall = time.perf_counter() - t
     p.returncode = os.waitstatus_to_exitcode(status)
     if p.returncode:
         raise SystemExit(f"{cmd} failed: {err.decode()[-3000:]}")
-    return wall, ru.ru_maxrss, json.loads(b"".join(out_chunks))
+    report = json.loads(b"".join(out_chunks))
+    return wall, report["peak_rss_kib"], report
 
 
-def scan_cmd(work: Path, cand: str, exports: list[Path], repeat: int) -> list[str]:
+def scan_cmd(work: Path, cand: str, exports: list[Path], repeat: int, experiments: bool = False) -> list[str]:
     env = "presidio-pattern" if cand == "recommended" else cand
     py = ["python3.12", "-I"] if cand == "touched" else [str(work / "envs" / env / "bin" / "python"), "-I"]
     return [*py, str(HERE / "scan.py"), "--candidate", cand, "--touched", str(work / "exports" / "touched.json"),
-            "--repeat", str(repeat), *map(str, exports)]
+            "--repeat", str(repeat), *(["--experiments"] if experiments else []), *map(str, exports)]
 
 
 def overlaps(f: dict, s: dict) -> bool:
@@ -219,10 +221,13 @@ def main() -> None:
                 "warm_scan_seconds_clean": round(warm[0], 4), "warm_scan_seconds_seeded": round(warm[1], 4),
                 "peak_rss_mib_cold": round(max(c[1] for c in colds) / 1024, 1),
                 "peak_rss_mib_warm_process": round(rss / 1024, 1)}
-            findings[cand]["tune"][size] = (rep["scans"][0]["findings"], rep["scans"][1]["findings"])
-            h = ex / "holdout" / size
-            _, _, hrep = run(scan_cmd(work, cand, [h / "clean.json", h / "seeded.json"], 1))
-            findings[cand]["holdout"][size] = (hrep["scans"][0]["findings"], hrep["scans"][1]["findings"])
+            # Findings come from separate untimed runs, which add the name-by-context experiment
+            # recognizer to the three Presidio candidates; the timed runs above leave it out.
+            for st in ("tune", "holdout"):
+                e = ex / st / size
+                _, _, arep = run(scan_cmd(work, cand, [e / "clean.json", e / "seeded.json"], 1,
+                                          experiments=cand in PRESIDIO_CANDIDATES))
+                findings[cand][st][size] = (arep["scans"][0]["findings"], arep["scans"][1]["findings"])
     seeds = {s: {sz: json.loads((ex / s / sz / "seeded.json").read_text())["seeds"] for sz in SIZES}
              for s in ("tune", "holdout")}
     report["config_r"] = policy.CONFIG_R
