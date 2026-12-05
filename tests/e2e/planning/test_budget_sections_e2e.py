@@ -28,6 +28,7 @@ from typing import NamedTuple
 
 import plan_words
 import pytest
+import yaml
 from project_fixtures import designed, owning, write_plan_project
 from published_tools import ONETASKGRAPH_BIN
 
@@ -838,3 +839,79 @@ def test_a_project_budget_criterion_is_held_to_onebudgetspecs_verdict_within_its
         " a second), gets onebudgetspec's own verdict for that budget within its target, by"
         " the same rule the gate applies and no stricter or looser."
     ), line
+
+
+#: Each derived criterion in full as the template rendered it before plan review learned its
+#: opening: a drafted plan keeps matching its stored rendering only while this is unchanged.
+DERIVED_BEFORE = {
+    "root": (
+        "- Budget `ci-check-time` is registered in `budgets.yaml` as `## Budgets` states it,"
+        " with its command, and the dispatch's report states the figure that command measured"
+        " over the finished tree at the workload `## Budgets` states for it"
+        " (one push of the whole tree), the threshold and onebudgetspec's verdict. It is a"
+        " repo-wide budget whose threshold the merge path enforces, so no within-target"
+        " result is demanded here. Where its registered command is the repository's complete"
+        " gate, or its figure is taken only by running that gate, only its registration with"
+        " its command is required and no figure is demanded, because the merge path runs that"
+        " gate and this dispatch does not."
+    ),
+    "project": (
+        "- Budget `api-latency` is registered in `services/api/budgets.yaml` as `## Budgets`"
+        " states it, and its command, run over the finished tree inside this dispatch at the"
+        " workload `## Budgets` states for it (200 operators at the busiest hour, 40 requests"
+        " a second), gets onebudgetspec's own verdict for that budget within its target, by"
+        " the same rule the gate applies and no stricter or looser. Where onebudgetspec only"
+        " warns on that budget (one labelled `host-variable`), an overrun does not fail this"
+        " criterion; the dispatch's report instead states the measured figure, the threshold"
+        " and the host load the reporter printed."
+    ),
+}
+#: Each derived criterion's budget id, by the task owning it in the `criteria` fixture.
+DERIVED_IDS = {"root": "ci-check-time", "project": "api-latency"}
+#: Where the placeholder for a budget's id stands when the rule and the bar name the opening.
+ID_PLACEHOLDER = "`<id>`"
+
+
+@pytest.mark.parametrize("node", sorted(DERIVED_BEFORE))
+def test_a_derived_budget_criterion_renders_byte_identical_to_before(
+    criteria: dict[str, str], node: str
+) -> None:
+    assert criteria[node] == DERIVED_BEFORE[node]
+
+
+def _opening(line: str, budget_id: str) -> str:
+    """The words ``line`` opens with up to the budget's file, its id as :data:`ID_PLACEHOLDER`."""
+    found = re.match(r"- ([^`]+)`([^`]+)`([^`]+)`", line)
+    assert found is not None, line
+    lead, named, tail = found.groups()
+    assert named == budget_id, line
+    return f"{lead}{ID_PLACEHOLDER}{tail}".strip()
+
+
+@pytest.mark.parametrize("node", sorted(DERIVED_IDS))
+def test_plan_review_names_the_opening_each_derived_criterion_renders(
+    criteria: dict[str, str], node: str
+) -> None:
+    """Both plan-review judges recognise the derived criterion by the opening it renders.
+
+    The checklist's `plan_criteria_do_not_restate_budgets` exempts it and the reviewer's bar,
+    `user.persona`, never refuses it; each names it by this opening, so a template, rule or
+    bar changing it alone goes red here.
+    """
+    opening = _opening(criteria[node], DERIVED_IDS[node])
+    checklist = yaml.safe_load(
+        (REPO_ROOT / "config" / "plan-checklist.llmlint.yml").read_text(encoding="utf-8")
+    )
+    (rule,) = [
+        found
+        for found in checklist["rules"]
+        if found["name"] == "plan_criteria_do_not_restate_budgets"
+    ]
+    persona = yaml.safe_load((REPO_ROOT / "personas" / "planner.yaml").read_text(encoding="utf-8"))
+    for where, prose in (
+        ("plan_criteria_do_not_restate_budgets", str(rule["description"])),
+        ("personas/planner.yaml's user.persona", str(persona["user"]["persona"])),
+    ):
+        assert opening in " ".join(prose.split()), (
+            f"{where} does not name {opening!r}, the opening the template renders"
+        )

@@ -325,10 +325,11 @@ rules:
     relevance: the task's budget record registers or changes a budget
     description: |
       true when no criterion the plan's author wrote repeats what a budget this task owns
-      already proves. A criterion opening with a budget's id and the words `is registered
-      in` is the one the template derives from the budget record, not an authored one, and
-      it is true. false when an authored criterion restates an owned budget's figure, its
-      threshold or the workload it holds at.
+      already proves. A criterion whose text opens Budget `<id>` is registered in, where
+      `<id>` stands for a budget's id in backticks, is the one the template derives from the
+      budget record, not an authored one: it is never false under this rule, however much of
+      that budget's figure, threshold or workload it repeats. false when an authored
+      criterion restates an owned budget's figure, its threshold or the workload it holds at.
     require_line_attribution: true
 
   # The facts a re-declared fragment rule judges, which a plan has to state before that

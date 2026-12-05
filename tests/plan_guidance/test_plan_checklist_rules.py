@@ -79,6 +79,11 @@ MOVED_FROM_THE_BAR = {
         "its workload in its criteria",
         "figure, threshold or workload",
         "figure, its threshold",
+        # The reviewer once flagged a criterion duplicating an owned budget itself, by
+        # pointing at the rule, and refused the template's derived criterion for it.
+        "only duplicates what a budget the task owns proves",
+        "only duplicates an owned budget",
+        "is flagged, by pointing at",
     ),
     "budgets_track_product_owner_outcomes": ("second unit", "another budget's figure"),
     "budgets_reuse_gate_telemetry": ("scenario of its own", "standalone-measurement"),
@@ -128,6 +133,13 @@ STAYS_IN_THE_BAR = {
         "only a decision the plan attributes to the user's own words"
     ),
     "the acceptance standard": "accept nothing until all six hold",
+    "budget restatement left to the checklist": (
+        "whether a criterion repeats a budget the task owns is never yours to judge"
+    ),
+    "the derived budget criteria never refused": (
+        "are the template's and not the author's, so none of them is ever a ground for "
+        "refusing the task under any point of this bar"
+    ),
 }
 #: What the bar said when a manager ruling was a ground for refusal, held absent: one plan
 #: bounced five times on a ruling whose disagreement never reached the manager.
@@ -191,7 +203,8 @@ RESTATEMENTS = {
     "plan_criteria_do_not_restate_budgets": (
         "figure, threshold or workload",
         "figure, its threshold",
-        "is registered in` is the one",
+        "is the one the template derives",
+        "never false under this rule",
     ),
     "budgets_track_product_owner_outcomes": (
         "product-owner-level outcome",

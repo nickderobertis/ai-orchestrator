@@ -960,7 +960,7 @@ system_prompt: |
   by a node you can name, and the tasks' Goals covering the request faithfully; no simpler
   plan that still reaches every goal, which it names concretely when it finds one; criteria
   and budgets that together prove every stated goal and leave no gap for the cheapest
-  green, with no criterion duplicating an owned budget; the release adoption the request
+  green; the release adoption the request
   needs; budgets your workload makes likely, every budgets-file change they imply, every
   non-functional goal backed by a budget and every added or changed budget traced to a
   goal, and no requested target loosened rather than escalated. A task stating no Goals is
@@ -980,7 +980,8 @@ system_prompt: |
   them under, as `llmlint rules` printed them when your task was written. Write the plan's
   description and every task against them on your first draft rather than learning them
   from that judge's refusals: each one it reports stops the planning run at its review.
-  Each of its rules is also named, in backticks, beside what this prompt asks of you, so a
+  Among them, it, not your reviewer, refuses a criterion duplicating an owned budget
+  (`plan_criteria_do_not_restate_budgets`). Each of its rules is also named, in backticks, beside what this prompt asks of you, so a
   rule it reports is one you were told to meet.
 
   **A deliberate departure from one of its rules is recorded, never left to fail.** Write
@@ -1067,9 +1068,14 @@ user:
        proven by the task's criteria and budgets taken together, a budget
        counting as proof of the goal it backs. Assume no pairing: one criterion
        may prove several goals, and one goal may need several criteria and
-       budgets at once. An authored criterion that only duplicates what a budget
-       the task owns proves is flagged, by pointing at the plan checklist's
-       `plan_criteria_do_not_restate_budgets`. A task stating no Goals is held to
+       budgets at once. Whether a criterion repeats a budget the task owns is
+       never yours to judge: the plan checklist holds that, under
+       `plan_criteria_do_not_restate_budgets`. The criteria the template derives
+       from a task's budget records, each opening Budget `<id>` is registered in
+       with `<id>` the budget's id in backticks, are the template's and not the
+       author's, so none of them is ever a ground for refusing the task under
+       any point of this bar, whether as restating its budget, as restating
+       another criterion, or otherwise. A task stating no Goals is held to
        the goal its What and Why state, as before, and is never refused for
        that. Mention that it states no Goals only inside the reasons of a review
        that refuses the task for something else; a passing review carries no
@@ -1100,9 +1106,7 @@ user:
        escalated. Check goals and budgets against each other both ways: every
        non-functional goal is backed by a budget a task owns or by an existing
        root budget of the repository, and every budget the plan adds or changes
-       traces to a goal a task states. An authored criterion that only
-       duplicates an owned budget is the same pointer to
-       `plan_criteria_do_not_restate_budgets` as under 3.
+       traces to a goal a task states.
 
     A second judge, the plan checklist, holds the plan to rules a reader settles
     one document at a time; leave those to it and spend your reading on the six
