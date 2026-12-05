@@ -3,7 +3,10 @@
 Runs inside the candidate's own environment: ``presidio-sm`` and ``presidio-lg`` need
 presidio-analyzer and the named spaCy model, ``presidio-pattern`` presidio-analyzer alone,
 ``touched`` nothing but the standard library, and ``recommended`` (the presidio-pattern
-engine filtered by ``policy.CONFIG_R`` plus the touched match) the presidio-pattern one. Each export file is scanned as its added
+engine filtered by ``policy.CONFIG_R`` plus the touched match) the presidio-pattern one.
+The detector-comparison spike adds ``presidio`` (presidio-pattern filtered by ``CONFIG_R``,
+the touched match left out), ``philter`` (philter-ucsf with nltk) and ``stanford``
+(transformers, torch and the model under ``--model-dir``). Each export file is scanned as its added
 lines joined by newlines; every finding is reported with its line and column so the driver
 can score it against the seeds and apply thresholds and allow-lists afterwards.
 
@@ -126,6 +129,108 @@ def build_recommended(touched_path: str):
     return scan
 
 
+def build_presidio_policy():
+    """The current Presidio configuration: presidio-pattern with ``customize()``, filtered by ``policy.CONFIG_R``."""
+    import os
+
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import policy
+
+    pattern = build_presidio("presidio-pattern")
+
+    def scan(text: str):
+        return [r for r in pattern(text) if policy.keep(
+            {"entity": r[0], "score": r[3], "recognizer": r[4], "text": text[r[1]:r[2]]}, policy.CONFIG_R)]
+    return scan
+
+
+def build_philter():
+    """Philter (UCSF), its shipped ``philter_delta`` configuration: every token no safe pattern keeps is PHI.
+
+    Two changes that do not alter what it finds. Philter's ``CoordinateMap.get_complement`` (the
+    step that turns "kept" coordinates into PHI spans) tests membership in a list once per
+    character, quadratic in a file's length; it is replaced by the same computation over a set.
+    And a ``Philter`` drops its compiled patterns after one ``map_coordinates``, so the pattern
+    files are read once and cached, letting one process scan many files as a host check would.
+    """
+    import contextlib
+    import functools
+    import io
+    import itertools
+    import os
+    import tempfile
+
+    import philter_ucsf
+    from philter_ucsf import coordinate_map, philter
+
+    def get_complement(self, filename, text):
+        kept = set()
+        for start, stop in self.map[filename].items():
+            kept.update(range(start, stop))
+        punct = re.compile(r"[^a-zA-Z0-9*]")
+        idx = [i for i in range(len(text)) if i not in kept and not punct.match(text[i])]
+        out = {}
+        for _, grp in itertools.groupby(enumerate(idx), lambda t: t[1] - t[0]):
+            grp = list(grp)
+            out[grp[0][1]] = grp[-1][1] + 1
+        return out
+
+    coordinate_map.CoordinateMap.get_complement = get_complement
+    pkg = os.path.dirname(philter_ucsf.__file__)
+    cache_set, cache_re = functools.lru_cache(None)(philter.Philter.init_set), functools.lru_cache(None)(philter.Philter.precompile)
+    philter.Philter.init_set = lambda self, fp: cache_set(None, fp)
+    philter.Philter.precompile = lambda self, fp: cache_re(None, fp)
+    tmp = tempfile.mkdtemp(prefix="philter-")
+    cfg = os.path.join(pkg, "configs", "philter_delta.json")
+    os.chdir(pkg)  # the configuration names its pattern files relative to the package
+
+    def run_one(text: str):
+        d = tempfile.mkdtemp(dir=tmp) + "/"
+        fn = d + "f.txt"
+        with open(fn, "w") as fh:
+            fh.write(text)
+        with contextlib.redirect_stdout(io.StringIO()):
+            ph = philter.Philter({"verbose": False, "run_eval": False, "finpath": d, "foutpath": d,
+                                  "outformat": "asterisk", "filters": cfg})
+            ph.map_coordinates()
+        typed = {}
+        for t in ph.phi_type_list:
+            for start, stop in ph.phi_type_dict[t][0].filecoords(fn):
+                typed[start] = t
+        out = []
+        for start, stop in sorted(ph.full_exclude_map[fn].items()):
+            out.append(("PHI_" + typed.get(start, "OTHER"), start, stop, 1.0, "philter"))
+        os.remove(fn)
+        os.rmdir(d)
+        return out
+    return run_one
+
+
+def build_stanford(model_dir: str):
+    """StanfordAIMI/stanford-deidentifier-base through the transformers token-classification pipeline.
+
+    Text longer than the model's 512 tokens is split into overlapping windows (stride 64) and
+    the windows' entities are merged, so a whole file is one call.
+    """
+    import torch
+    from transformers import AutoModelForTokenClassification, AutoTokenizer, pipeline
+
+    tok = AutoTokenizer.from_pretrained(model_dir)
+    tok.model_max_length = 512
+    model = AutoModelForTokenClassification.from_pretrained(model_dir)
+    model.eval()
+    pipe = pipeline("token-classification", model=model, tokenizer=tok, aggregation_strategy="simple",
+                    stride=64, device=-1, batch_size=8)
+
+    def scan(text: str):
+        if not text.strip():
+            return []
+        with torch.inference_mode():
+            res = pipe(text)
+        return [("ST_" + r["entity_group"], int(r["start"]), int(r["end"]), float(r["score"]), "stanford") for r in res]
+    return scan
+
+
 # ---- touched-value match: type-agnostic normalization of each value read ----
 _MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september",
            "october", "november", "december"]
@@ -174,12 +279,19 @@ def main() -> None:
     ap.add_argument("--touched")
     ap.add_argument("--repeat", type=int, default=1, help="scans of each export in this process")
     ap.add_argument("--experiments", action="store_true", help="add the name-by-context experiment recognizer")
+    ap.add_argument("--model-dir", help="the stanford candidate's downloaded model")
     ap.add_argument("exports", nargs="+")
     args = ap.parse_args()
     if args.candidate == "touched":
         scan = build_touched(args.touched)
     elif args.candidate == "recommended":
         scan = build_recommended(args.touched)
+    elif args.candidate == "presidio":
+        scan = build_presidio_policy()
+    elif args.candidate == "philter":
+        scan = build_philter()
+    elif args.candidate == "stanford":
+        scan = build_stanford(args.model_dir)
     else:
         scan = build_presidio(args.candidate, args.experiments)
     load = time.perf_counter() - T0
