@@ -640,8 +640,8 @@ watching means and what that verb is held to:
 
 The observer graph's `monitor` in `graphs/dag-scope.yaml` raises a plain-language progress
 report, a `check-in` surface, when its scheduled `progress-report` note arrives: after 30
-minutes in which no update from the run was read, each read restarting that clock. Any
-planner surface ends a watch: the normal wake is the run's own observer update. This host sets
+minutes in which no update from the run was read, each read restarting that clock. A
+planner surface new to a watch ends it: the normal wake is the run's own observer update. This host sets
 `ONEPIPELINE_WAKE_BUDGET=2100`, with `--wake-budget 2100` on its Stop guard: the
 35-minute deadline is the fallback. An elapsed deadline whose summary says no planner
 surface arrived during the wait means the observer is missing or dead. Repair it;
