@@ -880,7 +880,7 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 LINKED_HARNESS_CORES = (
     LinkedCore(dependent="oneagentgraph", dependent_version="0.16.0", core="0.36.0"),
     LinkedCore(dependent="onejudge", dependent_version="0.25.0", core="0.36.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.127.4", core="0.36.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.127.5", core="0.36.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1043,17 +1043,19 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
     linked="0.124.1",
-    pinned="0.127.4",
+    pinned="0.127.5",
     because=(
         "no onepipeline-api-cli release links onepipeline 0.125.0 or later yet; between "
-        "0.124.1 and 0.127.4 the engine adds the plan-edit hook document's task repository "
+        "0.124.1 and 0.127.5 the engine adds the plan-edit hook document's task repository "
         "and names the node a retry replaces in it, links the oneagentgraph and onejudge that "
         "compact a paused member's conversation, carries a retained dispatch's task in a file, "
         "links the oneagentgraph whose cancel takes a mode and the onevcs that reads auto-merge "
-        "through GraphQL, and ends a cursored watch only on a newly visible surface, none of "
-        "which changes a run record the read API parses, and adds a `hook-migrated` record "
-        "that only `onepipeline hook migrate` writes, a recovery verb this host runs nowhere; "
-        "an onepipeline-api-cli release linking engine 0.127.4 or later, adopted through "
+        "through GraphQL, ends a cursored watch only on a newly visible surface, links "
+        "onetaskgraph 0.18.1 and stops retrying a write-back that keeps overrunning its "
+        "deadline, none of which changes a run record the read API parses, and adds a "
+        "`hook-migrated` record that only `onepipeline hook migrate` writes, a recovery verb "
+        "this host runs nowhere; "
+        "an onepipeline-api-cli release linking engine 0.127.5 or later, adopted through "
         "config/onepipeline-ui.version, retires it"
     ),
 )
