@@ -19,6 +19,7 @@
     "support-follow-up-variables",
     "support-github-board",
     "support-harness-indirections",
+    "support-linear-board",
     "support-no-paid-provider",
     "support-nx-workspace",
     "support-onetaskgraph-user-layer",

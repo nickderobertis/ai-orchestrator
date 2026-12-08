@@ -84,12 +84,12 @@ def test_tracked_release_rule_finds_the_release_and_labels_its_check(
         assert data["cost"] == {"graphql_points": 0, "rest_requests": 0}
         return
     change = data["changes"][0]
-    assert change["url"] == "https://github.com/nickderobertis/printobserver/pull/298"
-    check = next(check for check in change["checks"] if check["name"] == "supply-chain")
-    assert check["required"] is False
+    assert change["url"] == "https://github.com/nickderobertis/printobserver/pull/440"
+    check = next(check for check in change["checks"] if check["name"] == "budgets")
+    assert check["required"] is True
     assert check["conclusion"] == "failure"
     rendered = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=30)
     assert rendered.returncode == 0, rendered.stderr
     assert change["url"] in rendered.stdout
-    assert "supply-chain (not required — does not block)" in rendered.stdout
+    assert "budgets (required — blocks the merge) failed" in rendered.stdout
     assert check["url"] in rendered.stdout

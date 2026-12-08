@@ -1,0 +1,326 @@
+"""The road a reviewed plan takes onto a tracker and into a launch, for the copy journeys.
+
+A plan is reviewed where it is authored, copied onto a tracker, approved there by its design
+document, copied again unchanged, and launched from the copy. Each step is the recipe a
+manager runs for it (`just review-plan`, `just copy-plan`, `just approve-design`, `just
+orchestrate`) on a `planning_bench` host, and each reading is the plan store's own answer,
+the launch gate's own refusal, or what the doubled judge was handed.
+
+`kept` is that road with nothing edited; `edited` changes a task and the description, then
+the design document, in `authoring` after the approval, as a replan does.
+"""
+
+from __future__ import annotations
+
+import shlex
+import subprocess
+from typing import Any, NamedTuple, NewType
+
+from drafting import RESOLVE, STORE, design_commands, fixed_words_commands, plan_commands
+from planning_bench import Bench, judge_only_turns, just, run, runs_of, status, store_json
+
+#: A record's qualified id, `<source>:<native id>`, as the plan store names it.
+QualifiedId = NewType("QualifiedId", str)
+
+ROUTE, DOCS = "route", "docs"
+#: The two attestation kinds the launch gate reads, as its refusals name them.
+REVIEW, APPROVAL = "plan-review", "design-approval"
+#: What each meaning-changing edit writes, so its record's renewed review is found by it.
+TASK_EDIT = "Answer the health route with its uptime."
+PROJECT_EDIT = "Add a health route reporting uptime and document it."
+DESIGN_EDIT = "W, polled by operators."
+#: The description's overview: a list, a tilde and brackets, each of which Linear stores in
+#: a spelling of its own, so the description is rewritten on that tracker as the tasks are.
+OVERVIEW = (
+    "Add a health route and document it.\n\n- answers within ~5 ms\n- lists its [draft] fields"
+)
+
+
+def sh(bench: Bench, script: str) -> str:
+    """One shell line in the bench's checkout, refused with its output when it fails."""
+    done = run(bench, "bash", "-c", f"set -euo pipefail; {script}")
+    assert done.returncode == 0, f"{script}\n{done.stdout}{done.stderr}"
+    return done.stdout
+
+
+def authored(bench: Bench, native: str) -> QualifiedId:
+    """A two-task plan, `docs` behind `route`, in `authoring`; answers its qualified id."""
+    words = bench.tmp / f"words-{native}.json"
+    for line in [
+        *fixed_words_commands(words, bench.environment["CLAUDE_CODE_SESSION_ID"]),
+        *plan_commands(native, words),
+    ]:
+        sh(bench, line)
+    plan = QualifiedId(f"authoring:{native}")
+    described(bench, plan, OVERVIEW)
+    return plan
+
+
+def described(bench: Bench, plan: QualifiedId, overview: str) -> None:
+    """Regenerate ``plan``'s description in `authoring` with ``overview``."""
+    sh(
+        bench,
+        f"{RESOLVE} plan-description --json | {STORE} project render {plan} --template-loader - "
+        f"--var {shlex.quote('overview=' + overview)} --no-interactive > /dev/null",
+    )
+
+
+def designed(bench: Bench, native: str) -> None:
+    """The plan's design document, written in `authoring` as the design writer writes it."""
+    for line in design_commands(native):
+        sh(bench, line)
+
+
+def item(bench: Bench, kind: str, qualified: QualifiedId) -> dict[str, Any]:
+    """The one record ``qualified`` as the store's `show` answers it."""
+    items = store_json(bench, kind, "show", qualified)["items"]
+    assert isinstance(items, list) and len(items) == 1, items
+    found = items[0]["item"]
+    assert isinstance(found, dict), items
+    return found
+
+
+def copy_of(bench: Bench, kind: str, qualified: QualifiedId, destination: str) -> QualifiedId:
+    """The copy of ``qualified`` on ``destination``, as its `onetaskgraph.copies` names it."""
+    copies = item(bench, kind, qualified)["metadata"]["onetaskgraph.copies"]
+    return QualifiedId(str(copies[destination]))
+
+
+class Records(NamedTuple):
+    """One plan's records in one source."""
+
+    project: QualifiedId
+    route: QualifiedId
+    docs: QualifiedId
+    design: QualifiedId
+
+    def named(self) -> dict[str, QualifiedId]:
+        """Each record's id by the role it plays in the plan."""
+        return self._asdict()
+
+
+def records(bench: Bench, plan: QualifiedId) -> Records:
+    """The project, its two tasks by node id, and its design document, in ``plan``'s source."""
+    source = plan.split(":", 1)[0]
+    listed = store_json(bench, "task", "list", "--source", source, "--project", plan, "--all")[
+        "items"
+    ]
+    assert isinstance(listed, list), listed
+    tasks = {
+        str(one["item"]["metadata"]["onepipeline.id"]): QualifiedId(str(one["id"]))
+        for one in listed
+    }
+    documents = store_json(
+        bench,
+        *("document", "list", "--source", source, "--project", plan),
+        *("--metadata", "onetaskgraph.template/template=onepipeline:design-doc"),
+    )["items"]
+    assert isinstance(documents, list) and len(documents) == 1, documents
+    return Records(plan, tasks[ROUTE], tasks[DOCS], QualifiedId(str(documents[0]["id"])))
+
+
+def copied(bench: Bench, plan: QualifiedId, destination: str) -> Records:
+    """`just copy-plan`, then the copy's records on ``destination``."""
+    done = just(bench, "copy-plan", plan, destination)
+    assert done.returncode == 0, done.stdout + done.stderr
+    return records(bench, copy_of(bench, "project", plan, destination))
+
+
+def attestations(bench: Bench, held: Records) -> dict[str, object]:
+    """Every attestation each of ``held``'s records carries, by the record's role."""
+    kinds = {"project": "project", "route": "task", "docs": "task", "design": "document"}
+    return {
+        role: item(bench, kinds[role], qualified)["metadata"].get("onetaskgraph.attestations")
+        for role, qualified in held.named().items()
+    }
+
+
+def judged_since(bench: Bench, before: int) -> list[str]:
+    """The prompt of every judge-only reviewer turn the doubled model took after ``before``."""
+    return [str(turn.get("prompt")) for turn in judge_only_turns(bench)[before:]]
+
+
+class Launch(NamedTuple):
+    """One `just orchestrate`: what it answered, and the run it started, if it started one."""
+
+    result: subprocess.CompletedProcess[str]
+    run: str | None
+
+    def refusals(self, held: Records) -> dict[str, list[str]]:
+        """The roles of ``held`` the launch gate refused, by the attestation kind it named."""
+        said = self.result.stdout + self.result.stderr
+        return {
+            kind: sorted(
+                role
+                for role, qualified in held.named().items()
+                if f"{qualified}: {kind} is" in said
+            )
+            for kind in (REVIEW, APPROVAL)
+        }
+
+
+def launched(bench: Bench, plan: QualifiedId) -> Launch:
+    """`just orchestrate` over ``plan``, attached until the run settles or the gate refuses."""
+    before = set(runs_of(bench))
+    result = just(bench, "orchestrate", plan, "--dag-graph", "off", seconds=1500)
+    started = [
+        one
+        for one in runs_of(bench)
+        if one not in before
+        and not one.startswith(".")
+        and one != "human-items"
+        and not one.endswith("-follow-ups")
+    ]
+    return Launch(result, started[0] if len(started) == 1 else None)
+
+
+def node_states(bench: Bench, run_id: str) -> dict[str, str]:
+    """Each node's status in ``run_id``."""
+    nodes = status(bench, run_id)["nodes"]
+    assert isinstance(nodes, list), nodes
+    return {str(node["id"]): str(node["status"]) for node in nodes}
+
+
+def human_items(bench: Bench) -> list[str]:
+    """Every human item the bench's runs raised, by title."""
+    listed = store_json(bench, "task", "list", "--source", "humans", "--all")["items"]
+    assert isinstance(listed, list), listed
+    return [str(one["item"]["title"]) for one in listed]
+
+
+def task_edited(bench: Bench, task: QualifiedId) -> None:
+    """Regenerate ``task`` in `authoring` with a changed `what`, as a manager changes a task."""
+    sh(
+        bench,
+        f"{RESOLVE} plan-task --json | {STORE} task render {task} --template-loader - "
+        f"--var {shlex.quote('what=' + TASK_EDIT)} --no-interactive > /dev/null",
+    )
+
+
+def design_edited(bench: Bench, design: QualifiedId) -> None:
+    """Regenerate the design document in `authoring` with a changed summary."""
+    sh(
+        bench,
+        f"{RESOLVE} design-doc --json | {STORE} document render {design} --template-loader - "
+        f"--var {shlex.quote('what=' + DESIGN_EDIT)} --no-interactive > /dev/null",
+    )
+
+
+def stopped(bench: Bench) -> None:
+    """Stop every run the bench started, a success hook's detached follow-up run among them."""
+    for one in runs_of(bench):
+        if not one.startswith("."):
+            just(bench, "stop", one, seconds=120)
+
+
+def _recipe(bench: Bench, *arguments: str) -> None:
+    """One recipe that must succeed."""
+    done = just(bench, *arguments)
+    assert done.returncode == 0, f"just {' '.join(arguments)}\n{done.stdout}{done.stderr}"
+
+
+class Kept(NamedTuple):
+    """What the unedited road left, step by step."""
+
+    #: The authoring records and their copies on the tracker.
+    source: Records
+    copy: Records
+    #: The judge-only reviewer turns the first review took, and every one taken after it.
+    reviewed: list[str]
+    judged_after_review: list[str]
+    #: The engine's own review of the copy, `just review-plan-records`, as it answered.
+    engine_read: subprocess.CompletedProcess[str]
+    #: The attestations in `authoring` and on the copy once copied, then the copy's after the
+    #: approval, after the unchanged re-copy, and after the launch.
+    source_attested: dict[str, object]
+    copy_attested: dict[str, object]
+    approved: dict[str, object]
+    recopied: dict[str, object]
+    finished: dict[str, object]
+    unapproved: Launch
+    launch: Launch
+    nodes: dict[str, str]
+    human_items: list[str]
+
+
+def kept(bench: Bench, native: str, destination: str) -> Kept:
+    """Review, copy, approve on the copy, copy again unchanged, and launch from the copy."""
+    plan = authored(bench, native)
+    _recipe(bench, "review-plan", plan, destination)
+    reviewed = judged_since(bench, 0)
+    designed(bench, native)
+    copy = copied(bench, plan, destination)
+    source = records(bench, plan)
+    source_attested, copy_attested = attestations(bench, source), attestations(bench, copy)
+    engine_read = just(bench, "review-plan-records", copy.project, destination)
+    unapproved = launched(bench, copy.project)
+    _recipe(bench, "approve-design", copy.project)
+    approved = attestations(bench, copy)
+    assert copied(bench, plan, destination) == copy
+    recopied = attestations(bench, copy)
+    launch = launched(bench, copy.project)
+    return Kept(
+        source,
+        copy,
+        reviewed,
+        judged_since(bench, len(reviewed)),
+        engine_read,
+        source_attested,
+        copy_attested,
+        approved,
+        recopied,
+        attestations(bench, copy),
+        unapproved,
+        launch,
+        node_states(bench, launch.run) if launch.run else {},
+        human_items(bench),
+    )
+
+
+class Edited(NamedTuple):
+    """What the road left when the plan was edited after its approval."""
+
+    copy: Records
+    #: The launch after `route` and the description changed, and what the next review judged.
+    text_edited: Launch
+    rereviewed: list[str]
+    #: The launch after the design document changed, and the one after its renewed approval.
+    design_edited: Launch
+    launch: Launch
+    nodes: dict[str, str]
+    #: Every judge-only reviewer turn taken after the re-review.
+    judged_after_rereview: list[str]
+
+
+def edited(bench: Bench, native: str, destination: str) -> Edited:
+    """Review, copy and approve; then edit a task and the description, and then the design."""
+    plan = authored(bench, native)
+    _recipe(bench, "review-plan", plan, destination)
+    designed(bench, native)
+    copy = copied(bench, plan, destination)
+    _recipe(bench, "approve-design", copy.project)
+    source = records(bench, plan)
+
+    task_edited(bench, source.route)
+    described(bench, plan, PROJECT_EDIT)
+    assert copied(bench, plan, destination) == copy
+    text_edited = launched(bench, copy.project)
+    before = len(judge_only_turns(bench))
+    _recipe(bench, "review-plan", plan, destination)
+    rereviewed = judged_since(bench, before)
+    after = len(judge_only_turns(bench))
+
+    design_edited(bench, source.design)
+    assert copied(bench, plan, destination) == copy
+    design_refused = launched(bench, copy.project)
+    _recipe(bench, "approve-design", copy.project)
+    launch = launched(bench, copy.project)
+    return Edited(
+        copy,
+        text_edited,
+        rereviewed,
+        design_refused,
+        launch,
+        node_states(bench, launch.run) if launch.run else {},
+        judged_since(bench, after),
+    )

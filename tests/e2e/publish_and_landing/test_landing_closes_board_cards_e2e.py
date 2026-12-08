@@ -871,7 +871,8 @@ class Homed(NamedTuple):
     run: str
     home: _Issue
     task: _Issue
-    #: How many board requests setting the plan up spent, so the run's own are those after.
+    #: How many requests of the `plans` board setting the plan up spent, so the run's own
+    #: are those after.
     asked: int
 
 
@@ -908,7 +909,7 @@ def _homed(bench: Bench, name: str) -> Homed:
     moved = _just(bench, "plans", "project", "status", "set", project, "in-progress")
     assert moved.returncode == 0, moved.stdout + moved.stderr
     assert home.status == "In Progress", home
-    return Homed(project, name, home, task, len(_board_requests()))
+    return Homed(project, name, home, task, len(_GitHubFixture.requests))
 
 
 def _is(issue: _Issue, qualified: str) -> bool:
@@ -964,12 +965,16 @@ def test_a_run_settling_with_every_node_done_moves_its_plan_home_to_done(
             if card != before[key] and key not in {home_key, task_key}
         }
         assert moved == {}, f"items outside the plan moved: {moved}"
+        # Judged on the `plans` board, which holds the home. The run's success hook launches
+        # its follow-up run detached, and that run searches the follow-ups board for tickets
+        # on its own schedule: a read of that board here is that run's, before or after this
+        # line as the host's load decides, and says nothing about how the home was closed.
         walked = [
             request.operation
-            for request in _board_requests()[homed.asked :]
+            for request in _GitHubFixture.requests[homed.asked :]
             if ITEMS_READ.search(request.query)
         ]
-        assert walked == [], f"the run read a board's items: {walked}"
+        assert walked == [], f"the run read the plans board's items: {walked}"
         (recorded,) = _home_records(bench, homed.run)
         assert (recorded["project"], recorded["outcome"]) == (homed.project, "written"), recorded
         keys = sorted(_setting_keys(_launch_record(bench, homed.run)))

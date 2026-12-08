@@ -43,13 +43,26 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
     # tool and the family, so `tests/test_linked_libraries.py`'s onefollowup gate reads it.
     ONEFOLLOWUP_PLAN_STORE: Divergence(
         linked="0.18.0",
-        pinned="0.18.1",
+        pinned="0.18.2",
         because=(
             "onefollowup-cli 0.19.1, adopted so a refused copy keeps only its own landing "
             "source's tickets from being filed, links onetaskgraph 0.18.0, while this host pins "
-            "0.18.1, the release the adopted engine 0.127.5 links, whose public-copy screen "
-            "reads only the private sources a copy names; an onefollowup-cli release linking "
-            "onetaskgraph 0.18.1, adopted between runs, retires it"
+            "0.18.2, whose copy keeps a record's attestations across a tracker's equivalent "
+            "formatting; an onefollowup-cli release linking onetaskgraph 0.18.2, adopted "
+            "between runs, retires it"
+        ),
+    ),
+    "onetaskgraph": Divergence(
+        linked="0.18.1",
+        pinned="0.18.2",
+        because=(
+            "the host's `just copy-plan` runs the onetaskgraph CLI's `project copy`, which "
+            "from 0.18.2 re-keys each attestation to the content its destination stores and "
+            "keeps one Linear destination's documents apart from another's; the adopted "
+            "engine 0.127.5 links 0.18.1, whose attestation record and digest 0.18.2 leaves "
+            "unchanged, so its reader accepts what that copy writes "
+            "(`tests/e2e/planning/test_linear_copy_keeps_clearance_e2e.py`); an onepipeline "
+            "release linking onetaskgraph 0.18.2, adopted between runs, retires it"
         ),
     ),
 }

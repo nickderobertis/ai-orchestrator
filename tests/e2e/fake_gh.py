@@ -828,7 +828,10 @@ def _standings(argv: list[str]) -> int:
             "mergeCommit": record["mergeCommit"],
             "baseRef": {"name": record["base"]},
             "closingIssuesReferences": {"nodes": _closing_references(record)},
-            "headRef": {"target": {"statusCheckRollup": {"contexts": {"nodes": []}}}},
+            # The head's checks as the read asks for them, under the change's last commit:
+            # none ran, so the rollup is there and empty, which is not the same answer as a
+            # change with no commits and one `onevcs` refuses the whole read over.
+            "commits": {"nodes": [{"commit": {"statusCheckRollup": _empty("contexts")}}]},
         }
         if "reviewThreads" in query:
             pull |= _empty("reviewThreads") | _empty("comments") | _empty("reviews")

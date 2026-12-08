@@ -8,9 +8,9 @@ sources declared the way the store's own environment layer declares a source. Th
 are generated per test from seeded pseudo-random pixels, so compression cannot shrink them
 below the size a real screenshot has and no two are alike.
 
-The second source is public to the store, so each copy first checks the private addresses
-the host's private sources hold, here on a loopback board: a copy lands only once they
-answer, and one that cannot read them is refused before it writes anything.
+The second source is public to the store, so each copy first asks the host's private
+sources about the addresses its text names, here on a loopback board: a copy lands only
+once they answer, and one that cannot read them is refused before it writes anything.
 """
 
 from __future__ import annotations
@@ -36,6 +36,9 @@ DRAFTED = "drafted"
 COPIED = "copied"
 PROJECT = "visual-plan"
 DOCUMENT = "spike-report"
+#: An address the report names. The adopted store asks a private source only about the
+#: addresses a public copy names, so a report naming none is copied with no inventory read.
+TICKET = "https://github.com/nickderobertis/ai-orchestrator/issues/1"
 
 
 def _png(path: Path, seed: int, side: int = 200) -> bytes:
@@ -166,7 +169,8 @@ def test_a_documents_images_survive_its_copy_into_a_second_source(tmp_path: Path
         "# Spike report\n\n"
         "![The settings page before](./before.png)\n\n"
         "![The settings page after](./after.png)\n\n"
-        "![New variant](./variant.png)\n\n![Compact variant](./compact.png)\n"
+        "![New variant](./variant.png)\n\n![Compact variant](./compact.png)\n\n"
+        f"Tracked as [the settings ticket]({TICKET}).\n"
     )
     body = tmp_path / "report.md"
     body.write_text(content, encoding="utf-8")

@@ -347,6 +347,9 @@ The adoption after that moves the engine to 0.127.5 and the onetaskgraph CLI to 
 release that engine links: a copy to a public board screens against only the private sources
 it names rather than re-reading every one, and a write-back that keeps overrunning its
 deadline is no longer retried forever.
+The adoption after that moves the onetaskgraph CLI alone to 0.18.2, the engine staying at
+0.127.5: a copy keeps each record's review and approval where the destination tracker only
+reformats what it stores, and one Linear destination's documents apart from another's.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
