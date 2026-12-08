@@ -33,6 +33,18 @@ A `user_words` answer not of the brief template's shape — an entry carrying a 
 schema does not declare — is refused at every place the check runs, held to that schema by the
 plan store's `template validate --partial`.
 
+A record of a local source is asked for its own stored answers first, and held to them
+whatever its `onetaskgraph.origin` names; only one keeping none is read through that origin,
+or, where it names none, through the local record whose copy link names it. So a task and a
+description rendered in place, each naming as its origin a source no configuration holds (the
+`onepipeline-writeback:<hex>/<hex>` an engine write-back leaves on a task a live `add`
+created), are accepted on their own words and refused on their own altered ones, at `just
+check-plan`. A copy keeping no answers and naming its origin is refused when its original's
+task differs from its description, and the same copy with one task's origin naming such a
+source stops the check as one that could not run, naming the record it could not read and
+giving no verdict. A record of a source that is not local is never asked for its own answers
+while it names an origin, which `test_replan_github_points_e2e.py` holds on a board.
+
 A copy whose origin is withheld, of a plan drafted in a local source other than `authoring`,
 is read through that source's copy links, past a local source whose root does not exist yet:
 it is accepted, and refused when the original's task differs from its description. The plan
@@ -94,6 +106,10 @@ EXAMPLE = "examples:scheduler-research"
 RELAY = "relay"
 #: The user-words check, as a launch config's `checks` registers it.
 CHECK_SCRIPT = "scripts/plan-user-words-check.sh"
+#: The origin an engine write-back leaves on a task a live `add` created, and on its project:
+#: a record of the write-back's shadow source, which no configuration holds.
+WRITEBACK_PROJECT = "onepipeline-writeback:5f3a9c1e07b2"
+WRITEBACK_TASK = f"{WRITEBACK_PROJECT}/7b2d4e60a91c"
 
 
 def _sh(bench_: Bench, script: str) -> str:
@@ -395,6 +411,16 @@ class Journey(NamedTuple):
     #: Every plan-store argv the accepted relayed copy's check ran, and that copy's id.
     relayed_trace: list[str]
     relayed_copy: str
+    #: Plans of `authoring` whose `route` task, or whose description, holds its own answers
+    #: and names a write-back origin: by `(record, outcome)`, `task` or `project` and
+    #: `matches` or `differs`, each through `just check-plan`, with the `route` task's id.
+    own_answers: dict[tuple[str, str], Checked]
+    own_answers_tasks: dict[tuple[str, str], str]
+    #: A copy naming its origins whose original's `route` differs from its description, and
+    #: the same copy once its `docs` task's origin names a write-back record.
+    named_differs: subprocess.CompletedProcess[str]
+    named_differs_task: str
+    unreadable_origin: subprocess.CompletedProcess[str]
     unreadable_source: subprocess.CompletedProcess[str]
     unlisted_sources: subprocess.CompletedProcess[str]
     #: The same plans checked small and with one task's answers over 128 KiB: accepted, and
@@ -453,6 +479,40 @@ def _relayed_copy(bench_: Bench, plan: str) -> str:
 
 
 # llmlint: ignore-end[tests_mirror_real_usage]
+
+
+# llmlint: ignore-block[tests_mirror_real_usage] The store refuses every write to
+# `onetaskgraph.origin`, and the one real producer of an origin naming the write-back's shadow
+# source is an engine write-back during a live run with a live `add`, which would launch agents
+# here; so the origin is written into the local record's stored metadata, as `_relayed_copy`
+# removes one, and the store's own `show` reads it back.
+def _writeback_origin(bench_: Bench, kind: str, record: str) -> str:
+    """Give ``record`` the origin an engine write-back leaves, its answers and body left as
+    they are; answers that origin."""
+    origin = WRITEBACK_PROJECT if kind == "project" else WRITEBACK_TASK
+    shown = store_json(bench_, kind, "show", record)
+    path = Path(str(_listed(shown)[0]["item"]["location"]["path"]))
+    _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
+    header = yaml.safe_load(front)
+    header["metadata"]["onetaskgraph.origin"] = origin
+    dumped = yaml.safe_dump(header, sort_keys=False, allow_unicode=True)
+    path.write_text(f"---\n{dumped}---\n{body}", encoding="utf-8")
+    metadata = _listed(store_json(bench_, kind, "show", record))[0]["item"]["metadata"]
+    assert metadata["onetaskgraph.origin"] == origin, metadata
+    return origin
+
+
+# llmlint: ignore-end[tests_mirror_real_usage]
+
+
+def _named_copy(bench_: Bench, plan: str) -> str:
+    """``plan`` copied into the `relay` source, every copy naming its origin and keeping no
+    stored answers, as the store copies to a private destination; answers the copy's id."""
+    _sh(bench_, f"{STORE} project copy {plan} --to {RELAY} --no-interactive >/dev/null")
+    copied = f"{RELAY}:{plan.split(':', 1)[1]}"
+    for one in _tasks(bench_, copied).values():
+        assert one["item"]["metadata"]["onetaskgraph.origin"], one
+    return copied
 
 
 #: The commit before `plan-task` and `plan-description` declared `user_words`, the commit that
@@ -655,6 +715,30 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         seconds=300,
     )
 
+    # A record rendered in place keeps its own answers under an origin nothing can read.
+    own_answers: dict[tuple[str, str], Checked] = {}
+    own_answers_tasks: dict[tuple[str, str], str] = {}
+    for kind in ("task", "project"):
+        for outcome in ("matches", "differs"):
+            plan, _ = planned(f"words-own-{kind}-{outcome}")
+            route = str(_tasks(bench_, plan)["route"]["id"])
+            if outcome == "differs" and kind == "task":
+                _render_task(bench_, route, BRIEF_WORDS[1:])
+            elif outcome == "differs":
+                _render_description(bench_, plan, "user_words", BRIEF_WORDS[:-1])
+            _writeback_origin(bench_, kind, route if kind == "task" else plan)
+            own_answers[kind, outcome] = Checked(
+                plan, {"check-plan": just(bench_, "check-plan", plan, seconds=300)}
+            )
+            own_answers_tasks[kind, outcome] = route
+    original = _draft(bench_, "named-differs", BRIEF_WORDS, BRIEF_GUIDANCE, BOARD)
+    _render_task(bench_, str(_tasks(bench_, original)["route"]["id"]), BRIEF_WORDS[1:])
+    named_copy = _named_copy(bench_, original)
+    named_differs = _checked(bench_, named_copy)
+    named_differs_task = str(_tasks(bench_, named_copy)["route"]["id"])
+    _writeback_origin(bench_, "task", str(_tasks(bench_, named_copy)["docs"]["id"]))
+    unreadable_origin = _checked(bench_, named_copy)
+
     sized: dict[tuple[str, str], Checked] = {}
     for size in ("small", "large"):
         for outcome in ("accepted", "refused"):
@@ -688,6 +772,11 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         str(copied_task),
         relayed_trace,
         relayed_plan,
+        own_answers,
+        own_answers_tasks,
+        named_differs,
+        named_differs_task,
+        unreadable_origin,
         unreadable,
         unlisted,
         sized,
@@ -856,6 +945,65 @@ def test_the_original_is_found_by_the_stores_metadata_match_on_its_copy_link(
     validated = [line for line in trace if line.startswith("template validate ")]
     assert validated and all("brief.md.j2" in one and "--partial" in one for one in validated)
     assert not [line for line in trace if line.startswith("template render ")], trace
+
+
+#: How the engine reports a registered check that exited as one that could not run, and what
+#: this check says of the read that stopped it.
+NOT_RUN = "could not be run (exit 2): plan-user-words-check: "
+
+
+@pytest.mark.parametrize("kind", ["task", "project"])
+def test_a_local_record_holding_its_own_answers_is_held_to_them_whatever_its_origin_names(
+    journey: Journey, kind: str
+) -> None:
+    """A `route` task, and a description, rendered in place and naming a write-back origin
+    no configuration holds: accepted on its own words, and refused on its own altered ones
+    by the refusal any such record gets, never stopped as a check that could not run."""
+    matches = journey.own_answers[kind, "matches"].at["check-plan"]
+    _accepted(matches)
+    differs = journey.own_answers[kind, "differs"]
+    refused = differs.at["check-plan"]
+    named, defect = (
+        (journey.own_answers_tasks[kind, "differs"], "the task's user_words differ from the")
+        if kind == "task"
+        else (differs.plan, "user_words differ from the brief answers")
+    )
+    assert refused.returncode != 0, refused.stdout + refused.stderr
+    assert [one for one in _refusals(refused) if one.startswith(f"{named}: ") and defect in one], (
+        refused.stdout + refused.stderr
+    )
+    for done in (matches, refused):
+        assert NOT_RUN not in done.stdout + done.stderr, done.stdout + done.stderr
+        assert "onepipeline-writeback" not in done.stdout + done.stderr, done.stderr
+
+
+def test_a_copy_naming_its_origin_is_refused_when_its_originals_words_differ(
+    journey: Journey,
+) -> None:
+    """The copy keeps no answers, so its `route` is held to the words its origin answers."""
+    refused = journey.named_differs
+    assert refused.returncode != 0, refused.stdout + refused.stderr
+    assert [
+        one
+        for one in _refusals(refused)
+        if one.startswith(f"{journey.named_differs_task}: ")
+        and "user_words differ from the description" in one
+    ], refused.stdout + refused.stderr
+
+
+def test_a_record_keeping_no_answers_whose_origin_cannot_be_read_stops_the_check(
+    journey: Journey,
+) -> None:
+    """The same copy, refused a moment before, once its `docs` task names a write-back origin:
+    the check exits as one that could not run, naming that origin, with no verdict."""
+    done = journey.unreadable_origin
+    said = done.stdout + done.stderr
+    assert done.returncode != 0, said
+    (reported,) = _refusals(done)
+    assert reported.startswith(
+        f"{NOT_RUN}the plan store could not read the stored answers of {WRITEBACK_TASK} "
+    ), said
+    assert "user_words differ" not in said, said
 
 
 def test_a_local_source_unreadable_or_unlisted_stops_the_check_naming_what_it_could_not_read(

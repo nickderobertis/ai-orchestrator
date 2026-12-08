@@ -27,15 +27,27 @@
 # `plan-description` to the same one), with `onetaskgraph template validate --partial`: no copy
 # of that schema is kept here.
 #
-# A copy keeps no stored answers, so it is read through the record it was copied from: the one
-# its `onetaskgraph.origin` names, or, on a board withholding that, the record of a local
-# source (`authoring`, or another private one such as `test-fixtures`) whose
-# `onetaskgraph.copies` link names it, found by the store's own metadata match on that link
-# (`project list --metadata onetaskgraph.copies/<copy's source>=<copy>`, and `task list
-# --metadata` the same way for each task). A project rendered from neither plan template, such as a
-# spikes project, is outside the check; every record rendered from one, under whichever version
-# of it, is held to every rule. Any read that fails exits non-zero, which the engine reports as
-# a check that could not run.
+# Where a record's answers are read from, for the description and for each open task alike:
+#
+#   1. A record of a local source (`authoring`, or another `local-md` one such as
+#      `test-fixtures`) is asked for its own stored answers first. When it holds any, those
+#      are what it is checked against and its `onetaskgraph.origin` is not read, so a record
+#      rendered in place is its own original whatever origin it still names.
+#   2. A record keeping none, as a copy keeps none, is read through the record it was copied
+#      from: the one its `onetaskgraph.origin` names, or, where it names none, the record of a
+#      local source whose `onetaskgraph.copies` link names it, found by the store's own
+#      metadata match on that link (`project list --metadata onetaskgraph.copies/<copy's
+#      source>=<copy>`, and `task list --metadata` the same way for each task).
+#   3. A record of any other source is never asked for its own answers while it names an
+#      origin, and is read through that origin alone. The scope of 1 is local because asking
+#      a board record for its answers is a GitHub request per record, spent against the
+#      allowance every manager on this host shares, to learn that a board copy keeps none.
+#      So a board record naming an origin that cannot be read stops the check, even one
+#      holding answers of its own.
+#
+# A project rendered from neither plan template, such as a spikes project, is outside the check;
+# every record rendered from one, under whichever version of it, is held to every rule. Any
+# read that fails exits non-zero, which the engine reports as a check that could not run.
 set -euo pipefail
 
 if ! script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) ||
@@ -119,6 +131,12 @@ if ! sources=$("$store" sources list --json --no-interactive) ||
     read_failed "list this configuration's local sources" "${sources:-}"
 fi
 
+# Whether the qualified id `$1` is a record of a local source, the only kind asked for its own
+# stored answers before its origin: that read is a file here and a GitHub request on a board.
+in_local_source() {
+    grep -qxF -- "${1%%:*}" <<<"$local_sources"
+}
+
 # The local record whose copy link names the copy `$2` under the copy's own source, as the
 # store's metadata match answers `$1 list` — `project` over each local source, `authoring`
 # first, or `task` over the project the plan was copied from — or nothing, answered empty and
@@ -140,15 +158,19 @@ original_of() {
     return 0
 }
 
-# A copy's recorded origin, or else, for a record keeping no answers of its own as a copy
-# keeps none, the local record whose own copy link names it: a public board withholds the
-# origin, and the side it was copied from keeps the link either way.
-source_plan=$(jq -r '.["onetaskgraph.origin"] // empty' <<<"$description") ||
+# The description's own answers when it is local or names no origin. Only one keeping none is
+# read through its recorded origin, or else through the local record whose copy link names
+# it: a public board withholds the origin, and the side it was copied from keeps the link.
+recorded_origin=$(jq -r '.["onetaskgraph.origin"] // empty' <<<"$description") ||
     read_failed "read the origin $plan's metadata records"
 described='{}'
-[ -n "$source_plan" ] || described=$(answers_of project answers "$plan") || exit 2
-if [ -z "$source_plan" ] && [ "$described" = '{}' ]; then
-    source_plan=$(original_of project "$plan") || exit 2
+if in_local_source "$plan" || [ -z "$recorded_origin" ]; then
+    described=$(answers_of project answers "$plan") || exit 2
+fi
+source_plan=""
+if [ "$described" = '{}' ]; then
+    source_plan=$recorded_origin
+    [ -n "$source_plan" ] || source_plan=$(original_of project "$plan") || exit 2
 fi
 if [ -z "$source_plan" ]; then
     source_plan=$plan
@@ -158,8 +180,8 @@ else
     described=$(answers_of project answers "$source_plan") || exit 2
 fi
 described=$(shaped "$described") || exit 2
-# The claim the description carries, read from the record it was copied from when the copy
-# keeps none.
+# The claim the description carries, read from the record its answers were read through when
+# it keeps none.
 claim=$(jq -c '.["onepipeline.user_words"] // null' <<<"$description") || read_failed "read $plan's onepipeline.user_words"
 if [ "$claim" = null ] && [ "$source_plan" != "$plan" ]; then
     if ! origin=$("$store" project show "$source_plan" --json --no-interactive) ||
@@ -186,14 +208,21 @@ task_answers="$scratch/task-answers.jsonl"
 : >"$task_answers" || read_failed "write under $scratch"
 while IFS=$'\t' read -r id origin; do
     [ -n "$id" ] || continue
-    # A copied task's original, by its copy link, from the project the plan was copied from,
-    # which keeps the answers a copy does not.
-    if [ -z "$origin" ] && [ "$source_plan" != "$plan" ]; then
-        origin=$(sources_asked=${source_plan%%:*} original_of task "$id" --project "$source_plan" --all) || exit 2
+    answer='{}' asked=""
+    if in_local_source "$id"; then
+        answer=$(answers_of task answers "$id") || exit 2
+        asked=$id
     fi
-    origin=${origin:-$id}
-    [[ "$origin" =~ ^[^:[:space:]]+:[^[:space:]]+$ ]] || read_failed "find, as a qualified id, the task $id was copied from"
-    answer=$(answers_of task answers "$origin") || exit 2
+    if [ "$answer" = '{}' ]; then
+        # A task keeping no answers is read through its recorded origin, or else, by its copy
+        # link, through its original in the project the plan was copied from.
+        if [ -z "$origin" ] && [ "$source_plan" != "$plan" ]; then
+            origin=$(sources_asked=${source_plan%%:*} original_of task "$id" --project "$source_plan" --all) || exit 2
+        fi
+        origin=${origin:-$id}
+        [[ "$origin" =~ ^[^:[:space:]]+:[^[:space:]]+$ ]] || read_failed "find, as a qualified id, the task $id was copied from"
+        [ "$origin" = "$asked" ] || answer=$(answers_of task answers "$origin") || exit 2
+    fi
     answer=$(shaped "$answer") || exit 2
     jq -c --arg id "$id" '{id: $id, answers: .}' <<<"$answer" >>"$task_answers" ||
         read_failed "gather the stored answers of $id"
