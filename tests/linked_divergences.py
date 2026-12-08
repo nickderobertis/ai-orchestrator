@@ -45,8 +45,8 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         linked="0.18.0",
         pinned="0.18.1",
         because=(
-            "onefollowup-cli 0.18.0, adopted so each ticket's owner is read from its board "
-            "Host and Owning runs fields, links onetaskgraph 0.18.0, while this host pins "
+            "onefollowup-cli 0.19.1, adopted so a refused copy keeps only its own landing "
+            "source's tickets from being filed, links onetaskgraph 0.18.0, while this host pins "
             "0.18.1, the release the adopted engine 0.127.5 links, whose public-copy screen "
             "reads only the private sources a copy names; an onefollowup-cli release linking "
             "onetaskgraph 0.18.1, adopted between runs, retires it"

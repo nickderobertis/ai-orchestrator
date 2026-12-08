@@ -903,15 +903,18 @@ def test_a_later_re_estimate_moves_priority_and_assignee_and_keeps_the_rest(
 def _pre_cutover(root: Path) -> list[_Issue]:
     """#4039 as it stands on the board, its card copied by the store from the drafts item the
     pre-cutover module wrote at `<run>/tickets/<root cause>`, which the card's origin names,
-    and its owning run re-copying it through onefollowup."""
+    and its owning run re-copying it through onefollowup.
+
+    The card is copied before the owning run's draft is planted, as a host before the cutover
+    filed it: the plan store refuses a public copy whose record names a record a private
+    source holds, so the direct copy that seeds the card runs while `drafts` holds none."""
     with _wired(root, GITHUB) as wired:
         plain = _configuration(root, wired, "shipped", [])
-        owning = _owning_run(wired.store)
-        run, cause = owning.run, owning.cause
         held, body = _front(BOARD_TICKET)
         metadata = held["metadata"]
         assert isinstance(metadata, dict)
         record = metadata["orchestrator.follow-up"]
+        run = str(record["created_by_run"])
         origin = str(held["origin"])
         path = wired.store.drafts / "tasks" / f"{origin.split(':', 1)[1]}.md"
         front = {
@@ -929,8 +932,10 @@ def _pre_cutover(root: Path) -> list[_Issue]:
             [str(ONETASKGRAPH), "--no-interactive", "task", "copy", origin, "--to", "followups"]
             + ["--json"],
         )
+        owning = _owning_run(wired.store)
+        assert owning.run == run, (owning, run)
         authored = AUTHORED.read_text(encoding="utf-8").split("-->\n", 1)[1]
-        _file(wired, plain, run, cause, _corrected(authored))
+        _file(wired, plain, run, owning.cause, _corrected(authored))
         return [issue for issue in BOARD.issues if issue.title == held["title"]]
 
 
