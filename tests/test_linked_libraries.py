@@ -878,9 +878,9 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 #: third dependent appears — and it is the shape that survived the split collapsing,
 #: because it never counted the cores in the first place.
 LINKED_HARNESS_CORES = (
-    LinkedCore(dependent="oneagentgraph", dependent_version="0.16.0", core="0.36.0"),
-    LinkedCore(dependent="onejudge", dependent_version="0.25.0", core="0.36.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.127.5", core="0.36.0"),
+    LinkedCore(dependent="oneagentgraph", dependent_version="0.18.0", core="0.37.0"),
+    LinkedCore(dependent="onejudge", dependent_version="0.27.0", core="0.37.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.128.0", core="0.37.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1041,24 +1041,7 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: The read API's engine held apart from `config/onepipeline.version`, the one pair the
 #: gate below admits, measured against both numbers so it goes stale the moment either
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
-DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
-    linked="0.124.1",
-    pinned="0.127.5",
-    because=(
-        "no onepipeline-api-cli release links onepipeline 0.125.0 or later yet; between "
-        "0.124.1 and 0.127.5 the engine adds the plan-edit hook document's task repository "
-        "and names the node a retry replaces in it, links the oneagentgraph and onejudge that "
-        "compact a paused member's conversation, carries a retained dispatch's task in a file, "
-        "links the oneagentgraph whose cancel takes a mode and the onevcs that reads auto-merge "
-        "through GraphQL, ends a cursored watch only on a newly visible surface, links "
-        "onetaskgraph 0.18.1 and stops retrying a write-back that keeps overrunning its "
-        "deadline, none of which changes a run record the read API parses, and adds a "
-        "`hook-migrated` record that only `onepipeline hook migrate` writes, a recovery verb "
-        "this host runs nowhere; "
-        "an onepipeline-api-cli release linking engine 0.127.5 or later, adopted through "
-        "config/onepipeline-ui.version, retires it"
-    ),
-)
+DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = None
 
 
 def _ui_api_linked_engine() -> str:
@@ -1393,7 +1376,7 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     own `oneharness-core`. Those two numbers are free to differ, and have on every
     adoption recorded here but one — so a reader who measured the sibling's own wheel
     would be measuring an artifact no dispatch loads. On this adoption both pairs
-    coincide: `onejudge-cli` and `oneagentgraph-cli` each resolved 0.36.0, the core the
+    coincide: `onejudge-cli` and `oneagentgraph-cli` each resolved 0.37.0, the core the
     engine links for them — a coincidence and not a contract.
 
     Written as the pairing rather than as an inequality. An inequality would go green on
@@ -1411,8 +1394,8 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     }
 
     assert measured == {
-        "oneagentgraph-cli": ("0.36.0", "0.36.0"),
-        "onejudge-cli": ("0.36.0", "0.36.0"),
+        "oneagentgraph-cli": ("0.37.0", "0.37.0"),
+        "onejudge-cli": ("0.37.0", "0.37.0"),
     }, (
         f"this host measures (sibling CLI wheel's own core, engine's core) as {measured}, "
         "not the pair this check was written against. Re-read what is installed now and "

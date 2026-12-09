@@ -59,7 +59,7 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
             "the host's `just copy-plan` runs the onetaskgraph CLI's `project copy`, which "
             "from 0.18.2 re-keys each attestation to the content its destination stores and "
             "keeps one Linear destination's documents apart from another's; the adopted "
-            "engine 0.127.5 links 0.18.1, whose attestation record and digest 0.18.2 leaves "
+            "engine 0.128.0 links 0.18.1, whose attestation record and digest 0.18.2 leaves "
             "unchanged, so its reader accepts what that copy writes "
             "(`tests/e2e/planning/test_linear_copy_keeps_clearance_e2e.py`); an onepipeline "
             "release linking onetaskgraph 0.18.2, adopted between runs, retires it"

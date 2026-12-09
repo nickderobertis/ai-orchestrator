@@ -37,11 +37,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "oneagentgraph-cli", specifier = "==0.16.0" },
+    { name = "oneagentgraph-cli", specifier = "==0.18.0" },
     { name = "onebudgetspec-cli", specifier = "==0.2.2" },
     { name = "onefollowup-cli", specifier = "==0.19.1" },
     { name = "oneharness-cli", specifier = "==0.33.0" },
-    { name = "onejudge", specifier = "==0.25.0" },
+    { name = "onejudge", specifier = "==0.27.0" },
     { name = "onemessagebus-cli", specifier = "==0.11.2" },
     { name = "onetaskgraph-sdk", specifier = "==0.18.2" },
     { name = "onevcs-cli", specifier = "==0.71.2" },
@@ -326,13 +326,13 @@ wheels = [
 
 [[package]]
 name = "oneagentgraph-cli"
-version = "0.16.0"
+version = "0.18.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/43/4cf1bf9cbc6402c9403a5e266a4c736bd577a38e2a230c2de7cd31020990/oneagentgraph_cli-0.16.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:4b78f4c7d1e688f2dadccf1645b27b81ff0a8cce9b49a15bb83790962572399b", size = 12098252, upload-time = "2026-12-04T03:27:45.511Z" },
-    { url = "https://files.pythonhosted.org/packages/93/a0/819cae1bdef1464a53510e707c57e0b060542aa5fe12cb4e866dba138fe7/oneagentgraph_cli-0.16.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:2d04e324d5d61ceae25d344ab3e101ade79873626e162adab902221af5cf3cd5", size = 6137135, upload-time = "2026-12-04T03:27:47.368Z" },
-    { url = "https://files.pythonhosted.org/packages/9e/6f/e36e2164716f230499676b7b41c70e276d580058cf2b1a44fe5e91cbb639/oneagentgraph_cli-0.16.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:0e7bcfac29895dd77594325ad95b001a6ca7902f59a2dfe3e1610b5025fbdf26", size = 6565525, upload-time = "2026-12-04T03:27:48.983Z" },
-    { url = "https://files.pythonhosted.org/packages/69/56/fcb51ca6e7b840ae935a4872ba9acbb268155a73aca48b195314c8f00fad/oneagentgraph_cli-0.16.0-py3-none-win_amd64.whl", hash = "sha256:ac00a2d4d98cbfd003cf122cdae2b46c9fd7a8bbf4a4821c79e46b3dc30254e5", size = 6760002, upload-time = "2026-12-04T03:27:50.482Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/88/b3c28bf07097703cd41330b0833a9feda51e408370f296415fec0fb86947/oneagentgraph_cli-0.18.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:0a3d0ef56776411acacec1d043f898b508246e1fa0dc9e53bd20e3ad5257ac1d", size = 12199155, upload-time = "2026-12-08T08:13:02.495Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/58/096706f5849f88e4e6ee36732997e4386bfe5069f999aaab5d8761a5d3a9/oneagentgraph_cli-0.18.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:ae18cea1e047fc6aea4866538020da608632fa63234a9816b910bf77caa16861", size = 6189469, upload-time = "2026-12-08T08:13:04.8Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/2b/d231b5cc5415a10698598c3cd83d3dc60dde350d0a8d813e16c3abedb9d4/oneagentgraph_cli-0.18.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:3e9cd2154204b11f13b92d706915418bbc1fa7f7114a5dba99e7a20c6af13acf", size = 6615608, upload-time = "2026-12-08T08:13:06.868Z" },
+    { url = "https://files.pythonhosted.org/packages/90/5e/3fa2918c656bc7e1f618069a642e5d11559498bc7aafeaa759c60a067412/oneagentgraph_cli-0.18.0-py3-none-win_amd64.whl", hash = "sha256:84be6e9025f0850ea9ecd5ab8c95047521f98142b50d359e5ce696c7a0805348", size = 6817306, upload-time = "2026-12-08T08:13:08.638Z" },
 ]
 
 [[package]]
@@ -386,26 +386,26 @@ wheels = [
 
 [[package]]
 name = "onejudge"
-version = "0.25.0"
+version = "0.27.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
     { name = "onejudge-cli" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a5/fe/78e83c253da9ba3b1bcb26852ee8057d1facc6a0a4a2214eafeb04923474/onejudge-0.25.0.tar.gz", hash = "sha256:8fe440df50051ecaf9ecdad67cad5509fade386d90ccd6d449d9520f4ff74f1d", size = 39698, upload-time = "2026-12-02T21:22:42.308Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/00/eb/05a45749b2dfa38fec57cee3368d80002a012c0341f0fea3d260e7b92ee5/onejudge-0.27.0.tar.gz", hash = "sha256:7c9f37e3663d7611e66a211de2ef9ffcc477dbf9fa277f63f624b86079477cb6", size = 44763, upload-time = "2026-12-08T04:53:33.903Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dc/37/b78666861b85f4e2307ea351e8a5f7ed8c93dd2162d8de78558a89c495d4/onejudge-0.25.0-py3-none-any.whl", hash = "sha256:3b937aad90c1b4f45e52dfd4a25fd815a9ff27a008a4988b0eb39d248744be2d", size = 42083, upload-time = "2026-12-02T21:22:41.334Z" },
+    { url = "https://files.pythonhosted.org/packages/23/32/fd413f502296a9a8529288d474ccaab6ab7f91b9fd1d37d63fd08e652489/onejudge-0.27.0-py3-none-any.whl", hash = "sha256:beb4dd7aa5bed665aedc0bfb241fe09be8bfd600e652d923eadbae1d524c081f", size = 47150, upload-time = "2026-12-08T04:53:32.801Z" },
 ]
 
 [[package]]
 name = "onejudge-cli"
-version = "0.25.0"
+version = "0.27.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/25/9c/18af342d2d2c892075fbf508745247c65e86a410b35ba19bbe0d1bffb00f/onejudge_cli-0.25.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:38da2cd956b49f51a73ec0b1519971928c3989a8eed27d0891df4e6bb4c264b3", size = 4392981, upload-time = "2026-12-02T21:22:18.063Z" },
-    { url = "https://files.pythonhosted.org/packages/29/14/f234e18c4a2939752bf4e08b559634feb8af8caaaa73fd7d01eaab245b2b/onejudge_cli-0.25.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:4d2a07ed78fcf03897651dca6bf3e2445686a5807299f1a56fe0c75c17bcfce2", size = 4477987, upload-time = "2026-12-02T21:22:20.421Z" },
-    { url = "https://files.pythonhosted.org/packages/6d/36/b008ca15f0017c5292a23660e90639ca193cb5d24d56994a52769b8be6c5/onejudge_cli-0.25.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:40ecbb54ec8f519d6382cf2549c0950531c253610f85b03d8bb0233864540df5", size = 5051373, upload-time = "2026-12-02T21:22:22.204Z" },
-    { url = "https://files.pythonhosted.org/packages/c7/1e/d82b002cb35a4f9d2a845466a9960555821d512820b5455fd01880a90160/onejudge_cli-0.25.0-py3-none-win_amd64.whl", hash = "sha256:eb501c8456cbe7990708ced030d937a1875d1fd15475ac2a17e31d6092fa4694", size = 4935572, upload-time = "2026-12-02T21:22:23.814Z" },
+    { url = "https://files.pythonhosted.org/packages/29/f9/326c8697d949e1e2cd29b851bcfa712f24f67fc6e0dbd1abf6c781e3ac31/onejudge_cli-0.27.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:e5445aaf2f5e80520ae53026737b77760892e1ba1c8f651d0ba96116d99d5e57", size = 4457701, upload-time = "2026-12-08T04:53:10.135Z" },
+    { url = "https://files.pythonhosted.org/packages/44/f2/ed78f499caa6b30db455415c76a420233e86ea0b5b0230ef895f85287eeb/onejudge_cli-0.27.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:dc0a45278d11c4c5144157e6b5bd5541d579e89129877544794be78469338bd1", size = 4547967, upload-time = "2026-12-08T04:53:11.967Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/62/664497657ebc193649f884e7c849156e25afb5eb203401b3bc7bd2866be8/onejudge_cli-0.27.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7960ff07ca63b7f6585840ca313e4d6f0210d2d78a12f18f1d0c33a938e7b67f", size = 5128362, upload-time = "2026-12-08T04:53:13.573Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/3b/7fc37aff136f61e9227f2090f990aafe37960f9715734887d3baa98748de/onejudge_cli-0.27.0-py3-none-win_amd64.whl", hash = "sha256:9eff1c4c3caeb9fbfe1236b4b83fcd2a234c769868476d49e711e4dedb3a23e1", size = 4989602, upload-time = "2026-12-08T04:53:15.454Z" },
 ]
 
 [[package]]

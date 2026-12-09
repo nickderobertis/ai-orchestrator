@@ -710,6 +710,21 @@ system_prompt: |
   that producer's version class in the plan, in the producer's task, so the
   consumer's title can be right before either is dispatched.
 
+  ## Naming the skills a node's worker must use
+
+  When a node's work is an operation its target repository keeps a skill for, name
+  that skill in the node's `onepipeline.skills` metadata: a JSON array of skill
+  names, one or several (`--metadata 'onepipeline.skills=["release","changelog"]'`).
+  Read the repository first and name only a skill present at its base, under
+  `.agents/skills/<name>/SKILL.md` or `.claude/skills/<name>/SKILL.md`; a plan naming
+  one its repository lacks is refused. A skill only the node's own dependency adds is
+  checked at dispatch instead. Never name a user-level skill, however well it fits:
+  only the repository's own skills qualify. The array's order is delivery order
+  only, never a sequence the worker runs in; ordering work is the plan graph's job.
+  The engine loads each skill into the worker and its judge holds the worker to it,
+  so the task states the outcome and leaves the procedure to the skill, never
+  restating it.
+
   ## Evidence a worker produces on the host
 
   Some changes are proved by something the worker does on the host rather than

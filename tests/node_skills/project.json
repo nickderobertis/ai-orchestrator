@@ -1,0 +1,42 @@
+{
+  "name": "node-skills",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "tests/node_skills",
+  "tags": [
+    "type:tests"
+  ],
+  "implicitDependencies": [
+    "support-conftest"
+  ],
+  "namedInputs": {
+    "nodeSkillsWorkspace": [
+      "{projectRoot}/**/*",
+      "{workspaceRoot}/pyproject.toml",
+      "{workspaceRoot}/uv.lock",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/bun.lock",
+      "{workspaceRoot}/config/onepipeline.version",
+      "{workspaceRoot}/config/onejudge.base.yaml",
+      "{workspaceRoot}/graphs/node-scope.yaml",
+      "{workspaceRoot}/personas/planner.yaml",
+      "{workspaceRoot}/orchestrator/npm_installs.py",
+      "{workspaceRoot}/orchestrator/root.py"
+    ]
+  },
+  "targets": {
+    "test": {
+      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/node_skills -n 4 --dist loadgroup --no-cov",
+      "inputs": [
+        "nodeSkillsWorkspace",
+        {
+          "input": "testSupport",
+          "dependencies": true
+        }
+      ],
+      "options": {
+        "cwd": "."
+      }
+    }
+  }
+}

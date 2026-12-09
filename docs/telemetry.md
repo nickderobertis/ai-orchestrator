@@ -22,7 +22,7 @@ that names one active launch. Naming a run is the request, so it is reported
 whether or not it has settled; omitting it covers every run.
 
 **The view is run-scoped, and it has no per-node rows.** Everything below was
-re-measured against `onepipeline` v0.127.5 on this host's own runs root; the per-node
+re-measured against `onepipeline` v0.128.0 on this host's own runs root; the per-node
 table, session timeline, turn histogram, and llmlint retry-rate cohort this document
 used to describe belonged to the pre-extraction implementation and are not in the
 adopted crate.
@@ -161,7 +161,7 @@ a schema version, not a field to discover.
 omitted rather than zeroed when it was never measured.
 Everything said here about those fields was measured on records this host wrote
 under the 0.22.0 CLI and onejudge 0.19, and read off the tags as unchanged through
-the 0.22.0/0.20.0 upgrade, the 0.26.1/0.21.0 upgrade, the 0.26.1/0.22.0 upgrade, the 0.26.1/0.22.1 upgrade, the 0.26.1/0.22.2 upgrade, the 0.26.1/0.22.5 upgrade, the 0.26.1/0.23.1 upgrade, the 0.30.0/0.23.1 upgrade, the 0.30.0/0.23.2 upgrade, the 0.31.0/0.23.5 upgrade, the 0.33.0/0.24.1 upgrade and the 0.33.0/0.25.0 upgrade (`config/oneharness.version` and
+the 0.22.0/0.20.0 upgrade, the 0.26.1/0.21.0 upgrade, the 0.26.1/0.22.0 upgrade, the 0.26.1/0.22.1 upgrade, the 0.26.1/0.22.2 upgrade, the 0.26.1/0.22.5 upgrade, the 0.26.1/0.23.1 upgrade, the 0.30.0/0.23.1 upgrade, the 0.30.0/0.23.2 upgrade, the 0.31.0/0.23.5 upgrade, the 0.33.0/0.24.1 upgrade, the 0.33.0/0.25.0 upgrade and the 0.33.0/0.27.0 upgrade (`config/oneharness.version` and
 `config/onejudge.version`); the pair before it is the boundary the older per-party
 accounting sat behind. What a run recorded *before* that pair reports is **not established
 here** — re-measure rather than assuming the shape carries backwards, and re-check
@@ -322,12 +322,14 @@ Claude Code: each record's `usage` block is the same five keys and nothing else.
 It moved again to 0.19.5 with the engine 0.75.0, to 0.20.0 with the engine 0.80.2 and to
 0.21.0 with the engine 0.89.2 and to 0.22.0 with the engine 0.93.0 and to 0.22.1 with the engine 0.96.1 and to 0.22.2 with the engine 0.101.2 and to 0.22.4 with the engine 0.105.0 and to 0.22.5 with the engine 0.106.0 and to 0.23.0 with the engine 0.106.3 and to 0.23.1 with the engine 0.107.0 and to 0.23.2 with the engine 0.113.5 and to 0.23.5 with the engine 0.114.0 and to 0.24.1 with the engine 0.124.1 and to 0.25.0 with the engine 0.125.0, and both files are unchanged between `onejudge-v0.19.0` and
 `onejudge-v0.22.2` too; from there to `onejudge-v0.22.5` only
-doc comments in `report.rs` moved, and neither file moved from there to `onejudge-v0.25.0`, the CLI this host pins. The
-engine links `oneharness-core` 0.36.0 for itself, onejudge 0.25.0 and oneagentgraph 0.16.0, read off the
+doc comments in `report.rs` moved, and neither file moved from there to `onejudge-v0.25.0`. From
+there to `onejudge-v0.27.0`, the CLI this host pins, `usage.rs` is unchanged and what `report.rs`
+adds touches no `usage`. The
+engine links `oneharness-core` 0.37.0 for itself, onejudge 0.27.0 and oneagentgraph 0.18.0, read off the
 SBOM its npm platform package ships. Between `oneharness-core-v0.24.2` and `oneharness-core-v0.28.2`, `domain/usage.rs`
 gains the reset-credit report above and a millisecond RFC 3339 reader
 ([oneharness#1464](https://github.com/nickderobertis/oneharness/pull/1464)), touching
-no per-turn token usage, and it is unchanged from there to `oneharness-core-v0.36.0`; this
+no per-turn token usage, and it is unchanged from there to `oneharness-core-v0.37.0`; this
 was read off the tags and was not re-taken on judge turns.
 The oneharness half then moved to 0.26.1 with that engine: `oneharness-cli` 0.26.1 was
 built on `oneharness-core` 0.29.1, read off its wheel's own SBOM, and between
@@ -480,7 +482,7 @@ correctly role-labelled, out of 12,387 runs. Nothing served them.
    `just telemetry-server` — or by `just dag-ui`, which is the same published server
    with the browser view built into it answering on the same origin) is the structured
    view. Measured against real runs on
-   **`onepipeline-api` 0.95.2**, the release `config/onepipeline-ui.version` pins —
+   **`onepipeline-api` 0.96.0**, the release `config/onepipeline-ui.version` pins —
    a measurement rather than a reading, because its CLI dumps no schema, so a bump is
    what re-opens this paragraph: `telemetry_schema_version` 32 on the envelope, as 0.94.0 first served, where 0.93.0 and earlier back to 0.84.1 served 30 and 0.84.0, 0.82.0 and 0.81.2 served 29 and 0.81.1, 0.81.0, 0.80.0 and 0.79.0
    served 28, 0.78.0 served 27, 0.55.0, 0.52.0 and 0.51.0 served 26 and

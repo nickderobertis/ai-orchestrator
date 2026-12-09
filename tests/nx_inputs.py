@@ -390,6 +390,7 @@ DRIFT_GATE_PROJECTS: tuple[SubjectProject, ...] = (
         "plan-guidance", "tests/plan_guidance", "planGuidanceWorkspace", docs_tier=False
     ),
     SubjectProject("release-pins", "tests/release_pins", "releasePinsWorkspace", docs_tier=False),
+    SubjectProject("node-skills", "tests/node_skills", "nodeSkillsWorkspace", docs_tier=False),
     SubjectProject(
         "tree-scans",
         "tests/tree_scans",
