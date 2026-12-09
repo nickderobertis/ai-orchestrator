@@ -231,10 +231,15 @@ def workspace(tmp_path: Path) -> Workspace:
 
 
 def _breakdown_lines() -> list[str]:
-    """The detail lines onebudgetspec prints under the budget's result, each indented."""
+    """The breakdown the budget's command reports, one detail line per part, as printed."""
     label, value = EXPLAINING
-    counted = [f"  {name}: {points} points, {points} requests" for name, points in PARTS.items()]
-    return [*counted, f"  {label}: {value} points, {value} requests"]
+    counted = [f"{name}: {points} points, {points} requests" for name, points in PARTS.items()]
+    return [*counted, f"{label}: {value} points, {value} requests"]
+
+
+def _printed(stdout: str) -> list[str]:
+    """The check's text lines, each without the indent onebudgetspec lays its detail out in."""
+    return [line.strip() for line in stdout.splitlines()]
 
 
 def test_over_its_threshold_the_test_passes_and_the_budget_fails_naming_its_breakdown(
@@ -248,19 +253,20 @@ def test_over_its_threshold_the_test_passes_and_the_budget_fails_naming_its_brea
 
     assert tested.returncode == 0, tested.stdout + tested.stderr
     reported = over.stdout + over.stderr
-    assert over.returncode != 0, reported
-    assert f"budget {BUDGET}: actual {MEASURED} points, budget {BELOW} points" in reported, reported
-    assert "— over" in reported, reported
+    assert over.returncode == 1, reported
+    assert "is over, as its result above says, so this check fails" in over.stderr, reported
+    assert BUDGET in over.stdout, reported
+    assert f"{MEASURED} points" in over.stdout and f"{BELOW} points" in over.stdout, reported
     for line in _breakdown_lines():
-        assert line in reported.splitlines(), (line, reported)
+        assert line in _printed(over.stdout), (line, reported)
 
     workspace.threshold(WITHIN)
     within = workspace.target("budgets")
 
     reported = within.stdout + within.stderr
     assert within.returncode == 0, reported
-    assert f"budget {BUDGET}: actual {MEASURED} points, budget {WITHIN} points" in reported
-    assert "— within" in reported, reported
+    assert "is over" not in within.stderr and "warning:" not in within.stderr, reported
+    assert f"{MEASURED} points" in within.stdout and f"{WITHIN} points" in within.stdout
 
 
 def test_a_budget_whose_test_recorded_nothing_fails_rather_than_reporting_a_default(
@@ -274,5 +280,5 @@ def test_a_budget_whose_test_recorded_nothing_fails_rather_than_reporting_a_defa
 
     reported = missing.stdout + missing.stderr
     assert missing.returncode != 0, reported
-    assert f"budget {BUDGET}: nothing was recorded" in reported, reported
-    assert "— within" not in reported, reported
+    assert "errored" in missing.stderr, reported
+    assert BUDGET in missing.stdout and "nothing was recorded" in missing.stdout, reported

@@ -18,7 +18,12 @@ it runs.
 The budgets file each journey checks is the tracked root file, read and written to the
 journey's own directory with its commands made absolute — commands run from the file's
 directory — and, where a journey says so, one field changed or one budget added. The
-threshold every within-budget journey is held to is the one the tracked file states.
+threshold every within-budget journey is held to is the one the tracked file states. Each
+command is run through a line that notes its budget's id as it starts, so how often each
+budget was measured is read from what ran rather than from the check's text, and a
+budget's verdict is read from the step's own refusal or warning, which name the over ids
+the step read from the check's JSON report. The check's text is for a person, and a
+journey reads only that it was printed, with its figures and host readings.
 
 llmlint: ignore-file[e2e_not_mocked] The one substitution is the gate itself: a second
 test that ran `just gate` is what ai-orchestrator#1164 rejects, and the step sees a gate
@@ -131,16 +136,33 @@ class Host:
     def gate_runs(self) -> Path:
         return self.root / "gate-runs"
 
+    @property
+    def measurements(self) -> Path:
+        return self.root / "measured"
+
+    def measured(self) -> list[str]:
+        """The id of each budget whose command ran, once per run, in the order they ran."""
+        if not self.measurements.exists():
+            return []
+        return self.measurements.read_text(encoding="utf-8").splitlines()
+
     def budgets(self, *, threshold: float | None = None, extra: list[dict] | None = None) -> Path:
         """The tracked root file, written here with absolute commands."""
         document = _tracked_budgets()
         for condition in document.get("conditions", []):
             condition["command"] = _absolute(condition["command"])
+        document["budgets"].extend(extra or [])
         for budget in document["budgets"]:
-            budget["command"] = _absolute(budget["command"])
+            budget["command"] = [
+                "bash",
+                "-c",
+                'printf "%s\\n" "$0" >>"$1"; shift; exec "$@"',
+                budget["id"],
+                str(self.measurements),
+                *_absolute(budget["command"]),
+            ]
             if threshold is not None and budget["id"] == "gate-time":
                 budget["threshold"] = threshold
-        document["budgets"].extend(extra or [])
         path = self.root / "budgets.yaml"
         path.write_text(yaml.safe_dump(document), encoding="utf-8")
         return path
@@ -170,12 +192,23 @@ class Pushed:
     stdout: str
     stderr: str
 
-    def results(self, budget: str = "gate-time") -> list[str]:
-        return [line for line in self.stdout.splitlines() if line.startswith(f"budget {budget}:")]
+    def reports(self) -> list[str]:
+        """The check's text for each selection it printed, in the order printed.
 
-    def result(self, budget: str = "gate-time") -> str:
-        (line,) = self.results(budget)
-        return line
+        Each opens with the library's verdict line, and the `host-variable` selection is
+        printed first; in the tracked file it holds `gate-time` alone.
+        """
+        reports: list[str] = []
+        for line in self.stdout.splitlines():
+            if line.startswith(("check passed", "check failed")):
+                reports.append("")
+            if reports:
+                reports[-1] += line + "\n"
+        return reports
+
+    def result(self) -> str:
+        """The `host-variable` selection's text: `gate-time`'s result as a person reads it."""
+        return self.reports()[0]
 
     def refused_over(self) -> list[str]:
         """The budgets the step's one strict refusal names as over, in its own order.
@@ -190,10 +223,20 @@ class Pushed:
         assert marker, refusal
         return named.split(", ")
 
-    def conditions(self, budget: str = "gate-time") -> dict[str, str]:
-        """The host conditions the result line names, by name."""
-        _, _, host = self.result(budget).partition("; host: ")
-        pairs = (item.partition("=") for item in host.split())
+    def warned_over(self) -> list[str]:
+        """The budgets the step's one warning names as over, in its own order."""
+        (warning,) = [line for line in self.stderr.splitlines() if "warning:" in line]
+        named, marker, _ = warning.removeprefix("pre-push: warning: budget ").partition(
+            " is over in "
+        )
+        assert marker, warning
+        return named.split(", ")
+
+    def conditions(self) -> dict[str, str]:
+        """The host conditions `gate-time`'s printed host readings name, by name."""
+        (host,) = [line for line in self.result().splitlines() if line.lstrip().startswith("host:")]
+        _, _, named = host.partition("; ")
+        pairs = (item.partition("=") for item in named.split())
         return {name: value for name, _, value in pairs}
 
 
@@ -347,20 +390,25 @@ def _push_to_its_end(
 
 
 def _ran_once(host: Host, pushed: Pushed) -> None:
-    """The gate ran once and `gate-time` was measured once."""
+    """The gate ran once and `gate-time` was measured once, its result printed."""
     assert host.gate_runs.read_text(encoding="utf-8").splitlines() == ["ran"], pushed.stderr
-    assert len(pushed.results()) == 1, pushed.stdout + pushed.stderr
+    assert host.measured().count("gate-time") == 1, host.measured()
+    assert "gate-time" in pushed.result(), pushed.stdout + pushed.stderr
 
 
 def _format(number: float) -> str:
-    """A number as onebudgetspec's result line prints it."""
-    return f"{number:g}"
+    """A figure as onebudgetspec's text prints it: whole when whole, else rounded, with
+    thousands separators from 100, one decimal from 10 and two below."""
+    if number == int(number) or abs(number) >= 100:
+        return f"{number:,.0f}"
+    return f"{number:.1f}" if abs(number) >= 10 else f"{number:.2f}"
 
 
 def test_a_gate_within_budget_prints_its_result_and_is_admitted(
     host: Host, dispatches: list[int]
 ) -> None:
-    """Actual, budget, headroom, `within`, and the host conditions, the gate's own included.
+    """Admitted, printing actual, budget, headroom and the host conditions, the gate's own
+    included.
 
     The budget is the tracked file's threshold, read from it rather than restated, and
     an `onepipeline`-labelled budget the journey places in the file is never run.
@@ -388,15 +436,15 @@ def test_a_gate_within_budget_prints_its_result_and_is_admitted(
     line = pushed.result()
     seconds = int(host.record.read_text(encoding="utf-8").split("seconds=")[1].split()[0])
     assert seconds >= 3, host.record.read_text(encoding="utf-8")
-    assert f"actual {seconds} seconds" in line, line
-    assert f"budget {_format(threshold)} seconds" in line, line
-    assert f"headroom {_format(threshold - seconds)} seconds" in line, line
-    assert "— within" in line, line
+    assert f"{_format(seconds)} seconds" in line, line
+    assert f"{_format(threshold)} seconds" in line, line
+    assert f"{_format(threshold - seconds)} seconds" in line, line
+    assert "warning:" not in pushed.stderr and "refused" not in pushed.stderr, pushed.stderr
     conditions = pushed.conditions()
     assert conditions["dispatches"] == "3", line
     assert conditions["dispatches_max"] == "3", line
     assert conditions["load1_max"] == "0.10", line
-    assert pushed.results("cycle-time-probe") == [], pushed.stdout
+    assert "cycle-time-probe" not in host.measured(), host.measured()
     assert not telemetry_ran.exists(), "an onepipeline-labelled budget was run"
 
 
@@ -502,7 +550,7 @@ def test_a_passing_gate_over_its_host_variable_budget_is_admitted_with_a_warning
 
     assert pushed.returncode == 0, pushed.stdout + pushed.stderr
     _ran_once(host, pushed)
-    assert "— over" in pushed.result(), pushed.result()
+    assert pushed.warned_over() == ["gate-time"], pushed.stderr
     assert "dispatches_max=" in pushed.result() and "load1_max=" in pushed.result()
     (warning,) = [line for line in pushed.stderr.splitlines() if "warning:" in line]
     assert "budget gate-time is over" in warning, warning
@@ -522,9 +570,9 @@ def test_a_gate_over_a_strict_budget_is_refused_and_told_to_optimize(host: Host)
 
     assert pushed.returncode == 1, pushed.stdout + pushed.stderr
     _ran_once(host, pushed)
-    assert "— within" in pushed.result(), pushed.result()
-    assert "— over" in pushed.result("strict-probe"), pushed.stdout
-    assert "strict-probe" in pushed.refused_over(), pushed.stderr
+    assert host.measured().count("strict-probe") == 1, host.measured()
+    assert "strict-probe" in pushed.reports()[1], pushed.stdout
+    assert pushed.refused_over() == ["strict-probe"], pushed.stderr
     assert "this push is refused" in pushed.stderr and "optimize" in pushed.stderr
     assert "host conditions" in pushed.stderr and "manager" in pushed.stderr, pushed.stderr
     assert "warning:" not in pushed.stderr, pushed.stderr
@@ -538,8 +586,7 @@ def test_a_host_variable_over_beside_a_strict_over_is_still_refused(host: Host) 
 
     assert pushed.returncode == 1, pushed.stdout + pushed.stderr
     _ran_once(host, pushed)
-    assert "— over" in pushed.result(), pushed.result()
-    assert "— over" in pushed.result("strict-probe"), pushed.stdout
+    assert host.measured().count("strict-probe") == 1, host.measured()
     (refusal,) = [line for line in pushed.stderr.splitlines() if "this push is refused" in line]
     assert "strict-probe" in pushed.refused_over() and "optimize" in refusal, refusal
     assert "gate-time" not in pushed.refused_over(), refusal
@@ -564,11 +611,117 @@ def test_a_strict_over_is_refused_by_name_beside_another_root_budget_over(host: 
     assert "optimize" in pushed.stderr and "warning:" not in pushed.stderr, pushed.stderr
 
     host.gate_runs.unlink()
+    host.measurements.unlink()
     control = _push(host, host.budgets(extra=[other]), host.gate("true"))
 
     assert control.returncode == 1, control.stdout + control.stderr
     assert control.refused_over() == ["other-probe"], control.stderr
     assert "strict-probe" not in control.refused_over(), control.stderr
+
+
+def _path_without_jq(root: Path) -> str:
+    """A `PATH` finding every command this host's own `PATH` finds, except `jq`.
+
+    The budget scripts read the ids of the budgets over from the check's JSON report with
+    `jq`, so a host without it is what makes that read fail; each other command is linked
+    from the directory the real `PATH` would find it in first, so everything else the
+    scripts and the check run is the real one.
+    """
+    linked = root / "path-without-jq"
+    linked.mkdir()
+    for directory in os.environ["PATH"].split(os.pathsep):
+        if not os.path.isdir(directory):
+            continue
+        for entry in os.scandir(directory):
+            target = linked / entry.name
+            if entry.name == "jq" or os.path.lexists(target):
+                continue
+            if entry.is_file() and os.access(entry.path, os.X_OK):
+                target.symlink_to(entry.path)
+    return str(linked)
+
+
+def test_a_strict_over_whose_id_cannot_be_read_is_still_refused_saying_why(host: Host) -> None:
+    """With no `jq` to read the JSON report, the refusal stands and the cause is named."""
+    budgets = host.budgets(extra=[_strict("strict-probe", ["sleep", "1.5"])])
+
+    pushed = _push(host, budgets, host.gate("true"), {"PATH": _path_without_jq(host.root)})
+
+    assert pushed.returncode == 1, pushed.stdout + pushed.stderr
+    _ran_once(host, pushed)
+    assert "strict-probe" in pushed.reports()[1], pushed.stdout
+    assert "pre-push: budget is over" in pushed.stderr, pushed.stderr
+    assert "this push is refused" in pushed.stderr, pushed.stderr
+    assert "could not be read from the check's JSON report" in pushed.stderr, pushed.stderr
+    assert "install jq" in pushed.stderr, pushed.stderr
+
+
+def test_a_host_variable_over_whose_id_cannot_be_read_is_still_admitted_saying_why(
+    host: Host,
+) -> None:
+    """With no `jq` to read the JSON report, the warning stands and the cause is named."""
+    pushed = _push(
+        host,
+        host.budgets(threshold=1),
+        host.gate("sleep 2"),
+        {"PATH": _path_without_jq(host.root)},
+    )
+
+    assert pushed.returncode == 0, pushed.stdout + pushed.stderr
+    _ran_once(host, pushed)
+    assert "pre-push: warning: budget is over" in pushed.stderr, pushed.stderr
+    assert "does not block this push" in pushed.stderr, pushed.stderr
+    assert "could not be read from the check's JSON report" in pushed.stderr, pushed.stderr
+    assert "install jq" in pushed.stderr, pushed.stderr
+    assert "refused" not in pushed.stderr, pushed.stderr
+
+
+def test_reports_that_cannot_be_removed_are_named_for_removal_by_hand(host: Host) -> None:
+    """The temporary directory locked once the reports are in it leaves them, named.
+
+    The last budget measured locks the temporary directory the step made its reports'
+    directory in, so that directory cannot be removed once the checks are done; the push
+    is still admitted on its verdict, and the directory is named for removal by hand.
+    """
+    temporary = host.root / "tmp"
+    temporary.mkdir()
+    locks = {
+        "id": "locks-temporary",
+        "measure": "elapsed",
+        "command": ["sh", "-c", 'chmod 555 "$TMPDIR"'],
+        "unit": "seconds",
+        "direction": "max",
+        "threshold": 60,
+    }
+
+    try:
+        pushed = _push(
+            host, host.budgets(extra=[locks]), host.gate("true"), {"TMPDIR": str(temporary)}
+        )
+        left = sorted(temporary.glob("tmp.*"))
+    finally:
+        temporary.chmod(0o755)
+
+    assert pushed.returncode == 0, pushed.stdout + pushed.stderr
+    assert host.measured().count("locks-temporary") == 1, host.measured()
+    assert len(left) == 1, left
+    assert f"the budget check's JSON reports at {left[0]} could not be removed" in pushed.stderr
+    assert "remove that directory by hand" in pushed.stderr, pushed.stderr
+
+
+def test_a_push_with_nowhere_to_save_the_report_is_refused_saying_how_to_repair_it(
+    host: Host,
+) -> None:
+    """A temporary directory that is not there refuses the push before any budget runs."""
+    missing = host.root / "no-such-tmp"
+
+    pushed = _push(host, host.budgets(), host.gate("true"), {"TMPDIR": str(missing)})
+
+    assert pushed.returncode == 1, pushed.stdout + pushed.stderr
+    assert host.gate_runs.read_text(encoding="utf-8").splitlines() == ["ran"], pushed.stderr
+    assert host.measured() == [], host.measured()
+    assert "no temporary directory could be made for the budget check" in pushed.stderr
+    assert "make TMPDIR (or /tmp) a writable directory" in pushed.stderr, pushed.stderr
 
 
 def test_a_host_variable_over_beside_a_strict_error_is_refused_naming_the_file(
@@ -581,8 +734,8 @@ def test_a_host_variable_over_beside_a_strict_error_is_refused_naming_the_file(
 
     assert pushed.returncode == 1, pushed.stdout + pushed.stderr
     _ran_once(host, pushed)
-    assert "— over" in pushed.result(), pushed.result()
-    assert pushed.result("strict-probe").startswith("budget strict-probe: error —"), pushed.stdout
+    assert host.measured().count("strict-probe") == 1, host.measured()
+    assert "strict-probe" in pushed.reports()[1], pushed.stdout
     assert f"the budget check of {budgets} errored" in pushed.stderr, pushed.stderr
     assert "warning:" not in pushed.stderr, pushed.stderr
 
@@ -592,8 +745,8 @@ def test_a_failing_gate_still_reports_its_result_and_keeps_its_own_refusal(host:
 
     assert pushed.returncode == 7, pushed.stdout + pushed.stderr
     _ran_once(host, pushed)
-    assert "— within" in pushed.result(), pushed.result()
     assert "the gate failed (exit 7)" in pushed.stderr, pushed.stderr
+    assert "warning:" not in pushed.stderr and "budget check" not in pushed.stderr
 
 
 def test_a_missing_budgets_file_is_refused_naming_it(host: Host) -> None:
@@ -603,7 +756,7 @@ def test_a_missing_budgets_file_is_refused_naming_it(host: Host) -> None:
 
     assert pushed.returncode != 0, pushed.stdout + pushed.stderr
     assert host.gate_runs.read_text(encoding="utf-8").splitlines() == ["ran"]
-    assert pushed.results() == [], pushed.stdout
+    assert host.measured() == [] and pushed.reports() == [], pushed.stdout
     assert f"the budget check of {missing} errored" in pushed.stderr, pushed.stderr
     assert "no such file or directory" in pushed.stderr, pushed.stderr
 
@@ -620,6 +773,7 @@ def test_a_duration_recorded_for_an_earlier_push_is_refused_naming_it(host: Host
     assert earlier.returncode == 0, earlier.stdout + earlier.stderr
     earlier_push = host.record.read_text(encoding="utf-8").splitlines()[0].removeprefix("push=")
     host.gate_runs.unlink()
+    host.measurements.unlink()
     host.record.parent.chmod(0o555)
 
     pushed = _push(host, budgets, host.gate("sleep 1"))
@@ -627,7 +781,6 @@ def test_a_duration_recorded_for_an_earlier_push_is_refused_naming_it(host: Host
     assert pushed.returncode == 1, pushed.stdout + pushed.stderr
     _ran_once(host, pushed)
     assert "could not be recorded for this push" in pushed.stderr, pushed.stderr
-    assert pushed.result().startswith("budget gate-time: error —"), pushed.result()
     assert f"for an earlier push ({earlier_push})" in pushed.stderr, pushed.stderr
     assert f"the budget check of {budgets} errored" in pushed.stderr, pushed.stderr
 
@@ -746,7 +899,6 @@ def test_a_gate_with_nowhere_to_record_still_removes_its_samples(host: Host) -> 
     assert pushed.returncode == 1, pushed.stdout + pushed.stderr
     _ran_once(host, pushed)
     assert "neither XDG_STATE_HOME nor HOME is an absolute path" in pushed.stderr, pushed.stderr
-    assert pushed.result().startswith("budget gate-time: error —"), pushed.result()
     assert list(temporary.glob("tmp.*")) == [], "the gate's host samples were left behind"
 
 
@@ -766,7 +918,7 @@ def test_an_inherited_push_is_replaced_and_kept_from_the_gate(host: Host) -> Non
     assert seen.read_text(encoding="utf-8").strip() == "unset", "the gate inherited a push"
     recorded = host.record.read_text(encoding="utf-8").splitlines()[0]
     assert recorded.startswith("push=") and recorded != "push=inherited", recorded
-    assert "— within" in pushed.result(), pushed.result()
+    assert "warning:" not in pushed.stderr and "refused" not in pushed.stderr, pushed.stderr
 
 
 def test_a_sampling_cadence_that_is_no_number_of_seconds_falls_back_and_still_samples(

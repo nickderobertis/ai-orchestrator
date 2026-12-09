@@ -81,7 +81,9 @@ ORIGIN = "https://example.invalid/budget-target.git"
 def _budgets(project: str, marker: Path) -> dict:
     """A project's own file: one budget measured from `value`, one `host`, one `onepipeline`,
     one `host-variable` measured from `variable`, and one `accepted-overrun` measured from
-    `accepted`."""
+    `accepted`, each command noting its budget's id in ``marker`` as it runs, so which
+    budgets were measured, and how often, is read from what ran rather than from the
+    check's text."""
     return {
         "schema_version": 1,
         "budgets": [
@@ -114,6 +116,7 @@ def _budgets(project: str, marker: Path) -> dict:
                 "command": [
                     "sh",
                     "-c",
+                    f'echo {project}-variable >>"{marker}"; '
                     'printf \'{"value": %s}\' "$(cat variable)" >"$ONEBUDGETSPEC_RESULT"',
                 ],
                 "unit": "seconds",
@@ -127,6 +130,7 @@ def _budgets(project: str, marker: Path) -> dict:
                 "command": [
                     "sh",
                     "-c",
+                    f'echo {project}-accepted >>"{marker}"; '
                     'printf \'{"value": %s}\' "$(cat accepted)" >"$ONEBUDGETSPEC_RESULT"',
                 ],
                 "unit": "points",
@@ -183,10 +187,11 @@ class Workspace:
         )
 
     # llmlint: ignore-block[tests_mirror_real_usage] Running a budget target is Nx's step, and Nx is a published CLI doubled at its binary as tests/AGENTS.md permits, so the command runs as `nx.json` declares it, read at test time rather than copied, with the real budget scripts and onebudgetspec; what `just check` asks Nx for is proven separately through the real recipe and `scripts/nx.sh` against the stand-in.  # noqa: E501 - a directive is one line
-    def target(self, project: str, target: str) -> subprocess.CompletedProcess[str]:
-        """``project``'s ``target``, its command as the declarations state it."""
+    def target(self, project: str, target: str, **extra: str) -> subprocess.CompletedProcess[str]:
+        """``project``'s ``target``, its command as the declarations state it, with
+        ``extra`` set over the workspace's environment."""
         return declared_target(self.root, project, target).run(
-            self.environment(), timeout=e2e_timeout(300)
+            {**self.environment(), **extra}, timeout=e2e_timeout(300)
         )
 
     # llmlint: ignore-end[tests_mirror_real_usage]
@@ -336,13 +341,21 @@ def test_a_projects_budget_targets_measure_its_own_budgets_and_never_an_onepipel
     deterministic = workspace.target("alpha", "budgets")
 
     assert deterministic.returncode == 0, deterministic.stdout + deterministic.stderr
-    assert workspace.ran() == ["alpha-size"], workspace.ran()
-    assert "budget alpha-size: actual 6 bytes" in deterministic.stdout, deterministic.stdout
+    assert workspace.ran() == ["alpha-size", "alpha-accepted"], workspace.ran()
+    assert "alpha-size" in deterministic.stdout, deterministic.stdout
+    assert "6 bytes" in deterministic.stdout, deterministic.stdout
+    assert "warning:" not in deterministic.stderr, deterministic.stderr
 
     host = workspace.target("alpha", "budgets-host")
 
     assert host.returncode == 0, host.stdout + host.stderr
-    assert workspace.ran() == ["alpha-size", "alpha-wall"], workspace.ran()
+    assert workspace.ran() == [
+        "alpha-size",
+        "alpha-accepted",
+        "alpha-wall",
+        "alpha-variable",
+    ], workspace.ran()
+    assert "warning:" not in host.stderr, host.stderr
 
 
 def test_an_over_budget_result_in_the_touched_project_fails_the_check(
@@ -353,9 +366,10 @@ def test_an_over_budget_result_in_the_touched_project_fails_the_check(
     over = workspace.target("alpha", "budgets")
 
     assert over.returncode != 0, over.stdout + over.stderr
-    assert "budget alpha-size:" in over.stdout + over.stderr
-    assert "— over" in over.stdout + over.stderr, over.stdout + over.stderr
-    assert workspace.ran() == ["alpha-size"], workspace.ran()
+    assert "alpha-size" in over.stdout, over.stdout
+    assert f"{THRESHOLD + 5} bytes" in over.stdout, over.stdout
+    assert "is over, as its result above says, so this check fails" in over.stderr, over.stderr
+    assert workspace.ran() == ["alpha-size", "alpha-accepted"], workspace.ran()
 
 
 def test_the_validation_tier_refuses_a_malformed_nested_budgets_file(
@@ -412,10 +426,11 @@ def test_a_host_variable_budget_over_its_threshold_warns_and_fails_nothing(
 
     said = always.stdout + always.stderr
     assert always.returncode == 0, said
-    assert f"budget alpha-variable: actual {THRESHOLD + 5} seconds" in said, said
-    assert "— over" in said, said
-    assert "warning: budget alpha-variable is over" in said, said
-    assert "labelled host-variable" in said, said
+    assert "alpha-variable" in always.stdout, always.stdout
+    assert f"{THRESHOLD + 5} seconds" in always.stdout, always.stdout
+    assert "warning: budget alpha-variable is over" in always.stderr, said
+    assert "labelled host-variable" in always.stderr, said
+    assert workspace.ran() == ["alpha-wall", "alpha-variable"], workspace.ran()
 
 
 def test_a_host_variable_budget_whose_measurement_errors_fails_the_check(
@@ -444,9 +459,11 @@ def test_a_strict_host_budget_over_its_threshold_still_fails_the_check(
 
     said = always.stdout + always.stderr
     assert always.returncode != 0, said
-    assert "budget alpha-wall:" in said and "— over" in said, said
-    assert "warning: budget alpha-wall" not in said, said
+    assert "alpha-wall" in always.stdout, always.stdout
+    assert "a host budget" in always.stderr and "is over" in always.stderr, always.stderr
+    assert "warning:" not in said, said
     assert "optimize what it measures until it is within" in said, said
+    assert workspace.ran() == ["alpha-wall", "alpha-variable"], workspace.ran()
 
 
 def test_an_accepted_overrun_budget_over_its_threshold_warns_and_fails_nothing(
@@ -459,10 +476,11 @@ def test_an_accepted_overrun_budget_over_its_threshold_warns_and_fails_nothing(
 
     said = checked.stdout + checked.stderr
     assert checked.returncode == 0, said
-    assert f"budget alpha-accepted: actual {THRESHOLD + 5} points" in said, said
-    assert "— over" in said, said
-    assert "warning: budget alpha-accepted is over" in said, said
-    assert "labelled accepted-overrun" in said, said
+    assert "alpha-accepted" in checked.stdout, checked.stdout
+    assert f"{THRESHOLD + 5} points" in checked.stdout, checked.stdout
+    assert "warning: budget alpha-accepted is over" in checked.stderr, said
+    assert "labelled accepted-overrun" in checked.stderr, said
+    assert workspace.ran() == ["alpha-size", "alpha-accepted"], workspace.ran()
 
 
 def test_an_accepted_overrun_budget_beside_a_strict_one_over_still_fails_the_check(
@@ -476,8 +494,10 @@ def test_an_accepted_overrun_budget_beside_a_strict_one_over_still_fails_the_che
 
     said = checked.stdout + checked.stderr
     assert checked.returncode != 0, said
-    assert "budget alpha-size:" in said and "budget alpha-accepted:" in said, said
-    assert "this check fails" in said, said
+    assert "alpha-size" in checked.stdout and "alpha-accepted" in checked.stdout, said
+    assert "this check fails" in checked.stderr, said
+    assert "warning:" not in checked.stderr, said
+    assert workspace.ran() == ["alpha-size", "alpha-accepted"], workspace.ran()
 
 
 def test_an_accepted_overrun_budget_whose_measurement_errors_fails_the_check(
@@ -491,3 +511,96 @@ def test_an_accepted_overrun_budget_whose_measurement_errors_fails_the_check(
     said = checked.stdout + checked.stderr
     assert checked.returncode != 0, said
     assert "accepted-overrun budgets errored" in said, said
+
+
+def _path_without_jq(root: Path) -> str:
+    """A `PATH` finding every command this host's own `PATH` finds, except `jq`.
+
+    The budget scripts read the ids of the budgets over from the check's JSON report with
+    `jq`, so a host without it is what makes that read fail; each other command is linked
+    from the directory the real `PATH` would find it in first, so everything else the
+    scripts and the check run is the real one.
+    """
+    linked = root / "path-without-jq"
+    linked.mkdir()
+    for directory in os.environ["PATH"].split(os.pathsep):
+        if not os.path.isdir(directory):
+            continue
+        for entry in os.scandir(directory):
+            target = linked / entry.name
+            if entry.name == "jq" or os.path.lexists(target):
+                continue
+            if entry.is_file() and os.access(entry.path, os.X_OK):
+                target.symlink_to(entry.path)
+    return str(linked)
+
+
+#: Each budget target, the file its lenient budget reads, that budget's id and its label.
+LENIENT = (
+    pytest.param("budgets", "accepted", "alpha-accepted", "accepted-overrun", id="budgets"),
+    pytest.param("budgets-host", "variable", "alpha-variable", "host-variable", id="host"),
+)
+
+
+@pytest.mark.parametrize(("target", "file", "budget", "label"), LENIENT)
+def test_an_over_budget_whose_id_cannot_be_read_still_warns_and_says_why(
+    workspace: Workspace, tmp_path: Path, target: str, file: str, budget: str, label: str
+) -> None:
+    """With no `jq` to read the JSON report, the verdict stands and the cause is named."""
+    workspace.write(f"alpha/{file}", f"{THRESHOLD + 5}\n")
+
+    checked = workspace.target("alpha", target, PATH=_path_without_jq(tmp_path))
+
+    said = checked.stdout + checked.stderr
+    assert checked.returncode == 0, said
+    assert budget in checked.stdout, checked.stdout
+    assert f"{target}: warning: budget is over" in checked.stderr, said
+    assert f"labelled {label}" in checked.stderr, said
+    assert "could not be read from the check's JSON report" in checked.stderr, said
+    assert "install jq" in checked.stderr, said
+
+
+@pytest.mark.parametrize(("target", "file", "budget", "label"), LENIENT)
+def test_a_target_with_nowhere_to_save_the_report_fails_saying_how_to_repair_it(
+    workspace: Workspace, tmp_path: Path, target: str, file: str, budget: str, label: str
+) -> None:
+    """A temporary directory that is not there fails the target before any budget runs."""
+    missing = tmp_path / "no-such-tmp"
+
+    checked = workspace.target("alpha", target, TMPDIR=str(missing))
+
+    said = checked.stdout + checked.stderr
+    assert checked.returncode == 1, said
+    assert "no temporary directory could be made for the check's JSON report" in said, said
+    assert "make TMPDIR (or /tmp) a writable directory" in checked.stderr, said
+    assert workspace.ran() == [], workspace.ran()
+
+
+@pytest.mark.parametrize(("target", "file", "budget", "label"), LENIENT)
+def test_a_report_that_cannot_be_removed_is_named_for_removal_by_hand(
+    workspace: Workspace, tmp_path: Path, target: str, file: str, budget: str, label: str
+) -> None:
+    """The lenient budget locks the temporary directory its report was made in, so the
+    report cannot be removed once the check is done: the target keeps its verdict and
+    names the report for removal by hand."""
+    temporary = tmp_path / "tmp"
+    temporary.mkdir()
+    document = yaml.safe_load((workspace.root / "alpha" / "budgets.yaml").read_text("utf-8"))
+    (lenient,) = [entry for entry in document["budgets"] if entry["id"] == budget]
+    lenient["measure"] = "elapsed"
+    lenient["unit"] = "seconds"
+    lenient["command"] = ["sh", "-c", 'chmod 555 "$TMPDIR"']
+    workspace.write("alpha/budgets.yaml", yaml.safe_dump(document))
+
+    try:
+        checked = workspace.target("alpha", target, TMPDIR=str(temporary))
+        left = sorted(temporary.glob("tmp.*"))
+    finally:
+        temporary.chmod(0o755)
+
+    said = checked.stdout + checked.stderr
+    assert checked.returncode == 0, said
+    assert budget in checked.stdout, said
+    assert len(left) == 1, left
+    assert f"{target}: the JSON report at {left[0]} could not be removed" in checked.stderr, said
+    assert "remove that directory by hand" in checked.stderr, said

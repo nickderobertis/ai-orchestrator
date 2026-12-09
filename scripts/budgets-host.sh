@@ -21,6 +21,14 @@ strict_status=0
 variable_status=0
 excluded=(--exclude-label onepipeline --exclude-label planning)
 
+# The result lines are for the person reading the check; the ids of any host-variable
+# budget over are read from the JSON report the check of those budgets saves beside them.
+results="$(mktemp -d)" || {
+    echo "budgets-host: no temporary directory could be made for the check's JSON report, so $budgets is not checked; make TMPDIR (or /tmp) a writable directory with free space, then check again" >&2
+    exit 1
+}
+trap 'rm -rf -- "$results" || echo "budgets-host: the JSON report at $results could not be removed; remove that directory by hand with rm -rf" >&2' EXIT
+
 uv run onebudgetspec check "$budgets" --label host --exclude-label host-variable \
     "${excluded[@]}" || strict_status="$?"
 # Only the budgets carrying both labels: `--label` keeps a budget carrying any one of
@@ -28,7 +36,7 @@ uv run onebudgetspec check "$budgets" --label host --exclude-label host-variable
 # by selecting `host-variable` alone — a `host-variable` budget is always labelled `host`
 # too, which the cached `budgets` target's `--exclude-label host` relies on.
 variable_report="$(uv run onebudgetspec check "$budgets" --label host-variable \
-    "${excluded[@]}")" || variable_status="$?"
+    "${excluded[@]}" --save-results "$results/report.json")" || variable_status="$?"
 if [[ -n $variable_report ]]; then
     printf '%s\n' "$variable_report"
 fi
@@ -46,7 +54,11 @@ if (( variable_status > 1 )); then
     exit "$variable_status"
 fi
 if (( variable_status == 1 )); then
-    over=$(sed -n 's/^budget \([^:]*\): .* — over;.*/\1/p' <<<"$variable_report" | paste -sd ' ' || true)
+    if ! over=$(jq -r '[.results[] | select(.verdict == "over") | .id] | join(" ")' \
+        "$results/report.json" 2>&1); then
+        echo "budgets-host: the ids of the budgets over could not be read from the check's JSON report ($over), so the warning below names none and the result lines above name them; install jq, which reads that report, so the next check names them" >&2
+        over=""
+    fi
     echo "budgets-host: warning: budget ${over:+${over// /, } }is over in $budgets and should still be optimized; the host conditions printed with the result above say how loaded this host was while it was measured. It does not fail this check because it is labelled host-variable: a wall clock on a shared, variably loaded host is not a consistent measurement, so a strict absolute threshold on it can only be a gate on a consistent system such as a CI runner" >&2
 fi
 exit 0

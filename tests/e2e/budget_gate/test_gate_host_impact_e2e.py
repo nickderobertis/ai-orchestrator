@@ -41,8 +41,8 @@ own would narrow the key of seconds of work at the price of a catalog entry in e
 from __future__ import annotations
 
 import contextlib
+import json
 import os
-import re
 import shlex
 import signal
 import subprocess
@@ -65,8 +65,6 @@ PYTHON = REPO_ROOT / ".venv" / "bin" / "python"
 CHECKER = REPO_ROOT / ".venv" / "bin" / "onebudgetspec"
 #: The budgets these journeys hold a push to, as the tracked root file registers them.
 BUDGETS = ("gate-leftovers", "gate-peak-temp-disk", "gate-leaked-processes")
-#: A result line as onebudgetspec prints it: the id, the actual value and the verdict.
-RESULT = re.compile(r"^budget (?P<id>[\w-]+): actual (?P<value>\S+) .* — (?P<verdict>\w+)")
 
 
 @pytest.fixture(autouse=True)
@@ -101,6 +99,24 @@ def _alive(pid: int) -> bool:
 
 
 @dataclass(frozen=True)
+class Result:
+    """One budget's result as the installed check's JSON report states it."""
+
+    verdict: str
+    actual: float | None
+    detail: str
+
+    @classmethod
+    def from_report(cls, entry: dict[str, Any]) -> Result:
+        actual = entry["actual"]
+        return cls(
+            verdict=str(entry["verdict"]),
+            actual=None if actual is None else float(actual),
+            detail=str(entry["detail"]),
+        )
+
+
+@dataclass(frozen=True)
 class Pushed:
     """What one run of the step answered, and the record its recorder wrote."""
 
@@ -108,27 +124,25 @@ class Pushed:
     stdout: str
     stderr: str
     record: Record
+    #: Each budget's result in the installed check's JSON report, by id, read back from
+    #: this push's record: the step's text is for a person, and its refusal names the ids.
+    results: dict[str, Result]
 
     def value(self, budget: str) -> float:
-        return float(self._match(budget)["value"])
+        actual = self._result(budget).actual
+        assert actual is not None, f"{budget} has no figure: {self.stdout}{self.stderr}"
+        return actual
 
     def verdict(self, budget: str) -> str:
-        return self._match(budget)["verdict"]
+        return self._result(budget).verdict
 
     def detail(self, budget: str) -> str:
-        """The detail line onebudgetspec prints under the budget's result line."""
-        lines = self.stdout.splitlines()
-        for index, line in enumerate(lines):
-            if line.startswith(f"budget {budget}:"):
-                return lines[index + 1].strip()
-        raise AssertionError(f"no result for {budget} in {self.stdout}")
+        """The detail the budget's command reported beside its figure."""
+        return self._result(budget).detail
 
-    def _match(self, budget: str) -> re.Match[str]:
-        for line in self.stdout.splitlines():
-            match = RESULT.match(line)
-            if match and match["id"] == budget:
-                return match
-        raise AssertionError(f"no result for {budget} in {self.stdout}{self.stderr}")
+    def _result(self, budget: str) -> Result:
+        assert budget in self.results, f"no result for {budget} in {self.stdout}{self.stderr}"
+        return self.results[budget]
 
     @property
     def leaked(self) -> dict[int, Leaked]:
@@ -229,9 +243,30 @@ def _command(budgets: Path, gate: Path) -> list[str]:
     ]
 
 
-def _finished(host: Host, ran: subprocess.CompletedProcess[str]) -> Pushed:
+def _finished(
+    host: Host, budgets: Path, ran: subprocess.CompletedProcess[str], **extra: str
+) -> Pushed:
+    """What the step answered, with the record it wrote and each budget's JSON result.
+
+    The results are the installed check's JSON report over the same budgets, read back for
+    the push the record names: each of the three budgets reports what that record holds,
+    so this reads the figures the step's own check read rather than measuring again.
+    """
     record = Record.from_json(host.record.read_text(encoding="utf-8"))
-    return Pushed(ran.returncode, ran.stdout, ran.stderr, record)
+    checked = subprocess.run(
+        [str(CHECKER), "check", str(budgets), "--json"],
+        cwd=REPO_ROOT,
+        env=host.environment(**extra, ORCHESTRATOR_GATE_PUSH=record.push),
+        text=True,
+        capture_output=True,
+        timeout=e2e_timeout(60),
+        check=False,
+    )
+    assert checked.returncode in (0, 1), checked.stdout + checked.stderr
+    results = {
+        entry["id"]: Result.from_report(entry) for entry in json.loads(checked.stdout)["results"]
+    }
+    return Pushed(ran.returncode, ran.stdout, ran.stderr, record, results)
 
 
 def _push(host: Host, budgets: Path, gate: Path, **extra: str) -> Pushed:
@@ -245,7 +280,7 @@ def _push(host: Host, budgets: Path, gate: Path, **extra: str) -> Pushed:
         timeout=e2e_timeout(180),
         check=False,
     )
-    return _finished(host, ran)
+    return _finished(host, budgets, ran, **extra)
 
 
 def _wait_for(path: Path, *, test: str = "-s") -> str:
@@ -641,7 +676,7 @@ def test_a_record_for_another_push_is_refused_naming_the_file(host: Host) -> Non
     assert pushed.returncode == 0, pushed.stdout + pushed.stderr
 
     checked = subprocess.run(
-        [str(CHECKER), "check", str(budgets)],
+        [str(CHECKER), "check", str(budgets), "--json"],
         cwd=REPO_ROOT,
         env=host.environment(ORCHESTRATOR_GATE_PUSH="another-push"),
         text=True,
@@ -651,14 +686,12 @@ def test_a_record_for_another_push_is_refused_naming_the_file(host: Host) -> Non
     )
 
     assert checked.returncode == 3, checked.stdout + checked.stderr
+    results = {result["id"]: result for result in json.loads(checked.stdout)["results"]}
     for budget in BUDGETS:
-        line = next(
-            line for line in checked.stdout.splitlines() if line.startswith(f"budget {budget}:")
-        )
-        assert "error" in line, checked.stdout
+        assert results[budget]["verdict"] == "error", checked.stdout
     assert f"the gate record at {host.record} is for an earlier push ({pushed.record.push})" in (
-        checked.stdout + checked.stderr
-    )
+        "".join(str(result["error"]) for result in results.values())
+    ), checked.stdout
     host.assert_clean()
 
 
@@ -749,7 +782,10 @@ def test_two_recorders_at_once_each_count_and_stop_only_their_own(tmp_path: Path
     try:
         out, err = processes[first].communicate(timeout=e2e_timeout(180))
         done = _finished(
-            first, subprocess.CompletedProcess([], processes[first].returncode, out, err)
+            first,
+            first.root / "budgets.yaml",
+            subprocess.CompletedProcess([], processes[first].returncode, out, err),
+            XDG_CACHE_HOME=str(shared),
         )
         first_pid, second_pid = int(first.read("pid")), int(second.read("pid"))
 
@@ -768,7 +804,10 @@ def test_two_recorders_at_once_each_count_and_stop_only_their_own(tmp_path: Path
         released.touch()
         out, err = processes[second].communicate(timeout=e2e_timeout(180))
         later = _finished(
-            second, subprocess.CompletedProcess([], processes[second].returncode, out, err)
+            second,
+            second.root / "budgets.yaml",
+            subprocess.CompletedProcess([], processes[second].returncode, out, err),
+            XDG_CACHE_HOME=str(shared),
         )
 
         assert later.returncode == 1, out + err
@@ -841,7 +880,6 @@ def test_a_gate_that_removes_its_own_temporary_directory_is_refused_as_unmeasure
     assert "could not be counted and no record was written" in ran.stderr, ran.stderr
     assert not host.record.exists()
     for budget in BUDGETS:
-        (line,) = [one for one in ran.stdout.splitlines() if one.startswith(f"budget {budget}:")]
-        assert "error" in line, ran.stdout
+        assert budget in ran.stdout, ran.stdout
     assert f"the budget check of {budgets} errored" in ran.stderr, ran.stderr
     host.assert_clean()

@@ -20,10 +20,18 @@ strict_status=0
 accepted_status=0
 excluded=(--exclude-label host --exclude-label onepipeline --exclude-label planning)
 
+# The result lines are for the person reading the check; the ids of any accepted-overrun
+# budget over are read from the JSON report the check of those budgets saves beside them.
+results="$(mktemp -d)" || {
+    echo "budgets: no temporary directory could be made for the check's JSON report, so $budgets is not checked; make TMPDIR (or /tmp) a writable directory with free space, then check again" >&2
+    exit 1
+}
+trap 'rm -rf -- "$results" || echo "budgets: the JSON report at $results could not be removed; remove that directory by hand with rm -rf" >&2' EXIT
+
 uv run onebudgetspec check "$budgets" --exclude-label accepted-overrun \
     "${excluded[@]}" || strict_status="$?"
 accepted_report="$(uv run onebudgetspec check "$budgets" --label accepted-overrun \
-    "${excluded[@]}")" || accepted_status="$?"
+    "${excluded[@]}" --save-results "$results/report.json")" || accepted_status="$?"
 if [[ -n $accepted_report ]]; then
     printf '%s\n' "$accepted_report"
 fi
@@ -41,7 +49,11 @@ if (( accepted_status > 1 )); then
     exit "$accepted_status"
 fi
 if (( accepted_status == 1 )); then
-    over=$(sed -n 's/^budget \([^:]*\): .* — over;.*/\1/p' <<<"$accepted_report" | paste -sd ' ' || true)
+    if ! over=$(jq -r '[.results[] | select(.verdict == "over") | .id] | join(" ")' \
+        "$results/report.json" 2>&1); then
+        echo "budgets: the ids of the budgets over could not be read from the check's JSON report ($over), so the warning below names none and the result lines above name them; install jq, which reads that report, so the next check names them" >&2
+        over=""
+    fi
     echo "budgets: warning: budget ${over:+${over// /, } }is over in $budgets and is still a defect to fix. It does not fail this check because it is labelled accepted-overrun: the user accepted this overrun while the upstream fix its registration names lands, after which the label comes off and the budget is strict again" >&2
 fi
 exit 0

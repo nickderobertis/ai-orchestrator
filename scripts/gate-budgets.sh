@@ -41,7 +41,7 @@ set -euo pipefail
 # warning saying the same and why it does not block.
 gate_within_budgets() {
     local budgets="$1" gate_status=0 variable_status=0 strict_status=0 checker
-    local variable_report strict_report over
+    local variable_report strict_report over results
     shift
     checker="${BASH_SOURCE[0]%/*}/../.venv/bin/onebudgetspec"
     # The push this gate is for, set without being exported: no process the gate starts —
@@ -58,17 +58,33 @@ gate_within_budgets() {
         return 1
     fi
     # The result lines are the library's own, printed as it wrote them once it has
-    # finished, and read once more for the ids of any budget over.
+    # finished, and are for the person reading the push: the ids of any budget over are
+    # read from each selection's JSON report, which the same check saves beside them.
+    results="$(mktemp -d)" || {
+        echo "pre-push: no temporary directory could be made for the budget check's JSON reports, so $budgets cannot be checked; make TMPDIR (or /tmp) a writable directory with free space, then push again" >&2
+        return 1
+    }
     variable_report="$(ORCHESTRATOR_GATE_PUSH="$ORCHESTRATOR_GATE_PUSH" "$checker" check "$budgets" \
-        --label host-variable --exclude-label onepipeline)" || variable_status="$?"
+        --label host-variable --exclude-label onepipeline \
+        --save-results "$results/variable.json")" || variable_status="$?"
     strict_report="$(ORCHESTRATOR_GATE_PUSH="$ORCHESTRATOR_GATE_PUSH" "$checker" check "$budgets" \
-        --exclude-label onepipeline --exclude-label host-variable)" || strict_status="$?"
+        --exclude-label onepipeline --exclude-label host-variable \
+        --save-results "$results/strict.json")" || strict_status="$?"
     if [ -n "$variable_report" ]; then
         printf '%s\n' "$variable_report"
     fi
     if [ -n "$strict_report" ]; then
         printf '%s\n' "$strict_report"
     fi
+
+    over=""
+    if [ "$strict_status" -eq 1 ]; then
+        over="$(_budgets_over "$results/strict.json")"
+    elif [ "$variable_status" -eq 1 ]; then
+        over="$(_budgets_over "$results/variable.json")"
+    fi
+    rm -rf -- "$results" ||
+        echo "pre-push: the budget check's JSON reports at $results could not be removed; remove that directory by hand with rm -rf" >&2
 
     if [ "$gate_status" -ne 0 ]; then
         echo "pre-push: the gate failed (exit $gate_status), and its own report above is this push's refusal; fix what it reports, then push again" >&2
@@ -79,19 +95,23 @@ gate_within_budgets() {
         return 1
     fi
     if [ "$strict_status" -eq 1 ]; then
-        over="$(_budgets_over "$strict_report")"
         echo "pre-push: budget ${over:+${over// /, } }is over in $budgets, so this push is refused: optimize what it measures until it is within, rather than pushing again to re-measure it. The manager judges whether this host was in an extreme state from the host conditions printed with the result above: dispatches and load when it was checked, dispatches_max and load1_max at their peak while the gate ran" >&2
         return 1
     fi
     if [ "$variable_status" -eq 1 ]; then
-        over="$(_budgets_over "$variable_report")"
         echo "pre-push: warning: budget ${over:+${over// /, } }is over in $budgets and should still be optimized; the host conditions printed with the result above say how loaded this host was while it was measured. It does not block this push because it is labelled host-variable: gate wall clock on a shared, variably loaded host is not a consistent measurement, so a strict absolute threshold on it can only be a gate on a consistent system such as a CI runner" >&2
     fi
     return 0
 }
 
-# The ids of the budgets the library's result lines $1 report over, space-separated. Where
-# that read fails the verdict still stands and names the file, and the lines name the budget.
+# The ids of the budgets the library's JSON report at $1 gives the verdict `over`,
+# space-separated. Where that read fails it says why on stderr and prints none: the verdict
+# still stands and names the file, and the result lines printed above name the budget.
 _budgets_over() {
-    sed -n 's/^budget \([^:]*\): .* — over;.*/\1/p' <<<"$1" | paste -sd ' ' || true
+    local ids
+    if ids="$(jq -r '[.results[] | select(.verdict == "over") | .id] | join(" ")' "$1" 2>&1)"; then
+        printf '%s\n' "$ids"
+    else
+        echo "pre-push: the ids of the budgets over could not be read from the check's JSON report ($ids), so the verdict below names none and the result lines above name them; install jq, which reads that report, so the next push names them" >&2
+    fi
 }

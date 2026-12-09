@@ -129,11 +129,18 @@ def _push(root: Path, checkout: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _verdict(stdout: str, budget: str) -> str:
-    for line in stdout.splitlines():
-        if line.startswith(f"budget {budget}:"):
-            return line.rsplit(" — ", 1)[1].split(";", 1)[0]
-    raise AssertionError(f"no result for {budget} in {stdout}")
+def _refused_over(stderr: str) -> list[str]:
+    """The budgets the step's refusal names as over, or none when it refused nothing.
+
+    The step reads those ids from the check's JSON report; its text is for a person.
+    """
+    refusals = [line for line in stderr.splitlines() if "this push is refused" in line]
+    if not refusals:
+        return []
+    (refusal,) = refusals
+    named, marker, _ = refusal.removeprefix("pre-push: budget ").partition(" is over in ")
+    assert marker, refusal
+    return named.split(", ")
 
 
 def test_a_root_file_over_its_budget_refuses_the_push(tmp_path: Path) -> None:
@@ -147,8 +154,8 @@ def test_a_root_file_over_its_budget_refuses_the_push(tmp_path: Path) -> None:
 
     assert pushed.returncode == 1, pushed.stdout + pushed.stderr
     assert "gate-ran" in pushed.stderr, pushed.stderr
-    assert _verdict(pushed.stdout, AGENTS) == "over", pushed.stdout
-    assert _verdict(pushed.stdout, PLANNER) == "within", pushed.stdout
+    assert _refused_over(pushed.stderr) == [AGENTS], pushed.stderr
+    assert AGENTS in pushed.stdout and PLANNER in pushed.stdout, pushed.stdout
     assert f"budget {AGENTS} is over" in pushed.stderr, pushed.stderr
     assert "this push is refused" in pushed.stderr, pushed.stderr
 
@@ -163,8 +170,8 @@ def test_a_planner_prompt_over_its_budget_refuses_the_push(tmp_path: Path) -> No
     pushed = _push(tmp_path, checkout)
 
     assert pushed.returncode == 1, pushed.stdout + pushed.stderr
-    assert _verdict(pushed.stdout, PLANNER) == "over", pushed.stdout
-    assert _verdict(pushed.stdout, AGENTS) == "within", pushed.stdout
+    assert _refused_over(pushed.stderr) == [PLANNER], pushed.stderr
+    assert AGENTS in pushed.stdout and PLANNER in pushed.stdout, pushed.stdout
     assert f"budget {PLANNER} is over" in pushed.stderr, pushed.stderr
 
 
@@ -178,6 +185,6 @@ def test_both_within_lets_the_push_through(tmp_path: Path) -> None:
     pushed = _push(tmp_path, checkout)
 
     assert pushed.returncode == 0, pushed.stdout + pushed.stderr
-    assert _verdict(pushed.stdout, AGENTS) == "within", pushed.stdout
-    assert _verdict(pushed.stdout, PLANNER) == "within", pushed.stdout
+    assert _refused_over(pushed.stderr) == [], pushed.stderr
+    assert AGENTS in pushed.stdout and PLANNER in pushed.stdout, pushed.stdout
     assert "refused" not in pushed.stderr, pushed.stderr
