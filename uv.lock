@@ -43,7 +43,7 @@ requires-dist = [
     { name = "oneharness-cli", specifier = "==0.33.0" },
     { name = "onejudge", specifier = "==0.27.0" },
     { name = "onemessagebus-cli", specifier = "==0.11.2" },
-    { name = "onetaskgraph-sdk", specifier = "==0.18.2" },
+    { name = "onetaskgraph-sdk", specifier = "==0.18.3" },
     { name = "onevcs-cli", specifier = "==0.71.2" },
     { name = "pyyaml", specifier = "==6.0.3" },
 ]
@@ -421,26 +421,26 @@ wheels = [
 
 [[package]]
 name = "onetaskgraph-cli"
-version = "0.18.2"
+version = "0.18.3"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7b/2e/2e7d80bf1af40f4dde2ef3e650d72de34cffae3dce195fcc0b8a66ff8f11/onetaskgraph_cli-0.18.2-py3-none-macosx_11_0_arm64.whl", hash = "sha256:ff6b0b7a6073f850aec9c50bf1eedfae64f7dba755f33bd66f7bbda6606e64b2", size = 17974893, upload-time = "2026-12-08T14:27:41.604Z" },
-    { url = "https://files.pythonhosted.org/packages/0e/e5/302b04eb9e675b71671d34acc5964c046fef509d262e01869c547c27b7ef/onetaskgraph_cli-0.18.2-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:187a548c2effa5aa47e8c8eb21821395afe9d8fef320cdb513601418afc109a4", size = 23075372, upload-time = "2026-12-08T14:24:14.073Z" },
-    { url = "https://files.pythonhosted.org/packages/33/0e/ffe7fdb4ab626d1df21c5566b6604f4cce59f6aa626753e1a938c0cc94a7/onetaskgraph_cli-0.18.2-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:ac7cfbc31de0da2bb024feafefdccd87378f45ccd5648cd82935e64e204872a0", size = 24282364, upload-time = "2026-12-08T14:23:21.822Z" },
-    { url = "https://files.pythonhosted.org/packages/fa/7b/414d4681cbbf84fd4cd75756bef9c27e217304719f04f3662f4009c34591/onetaskgraph_cli-0.18.2-py3-none-win_amd64.whl", hash = "sha256:4d1cb9937d8396a0376ce05cc332a67a4491f9bcfb040746ab29b39a8f526994", size = 20439641, upload-time = "2026-12-08T14:26:56.451Z" },
+    { url = "https://files.pythonhosted.org/packages/da/cc/7036b149b984a31cdf6ea82e83c1167ea1b5d729162a06f9259118ce28fd/onetaskgraph_cli-0.18.3-py3-none-macosx_11_0_arm64.whl", hash = "sha256:07a7ef1448d235dd2575ee8e7ead31e5e196463af5490a4da7dea7445294995b", size = 18150607, upload-time = "2026-12-09T00:56:02.774Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/70/7814b31a851cf8419b93619539c0aefa1d8cc59a152696133e8c9f4318f4/onetaskgraph_cli-0.18.3-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:d0ed106315259e723577b93955d8a8606d7ee20e8b0372df43066d6a176c0bf1", size = 23266938, upload-time = "2026-12-09T00:51:33.164Z" },
+    { url = "https://files.pythonhosted.org/packages/57/7b/d0ef1929a10009b2c94b83d03732463ad0082d28cc283042741111c37b41/onetaskgraph_cli-0.18.3-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:c4b1b6f927ddcfa955bb6e2bb60726c86b0cbdda54578b8c4a9c905bef8b2a3a", size = 24462754, upload-time = "2026-12-09T00:53:21.158Z" },
+    { url = "https://files.pythonhosted.org/packages/56/e7/225962aa63061208791827b05ddc5781bb814a5883d4c107ed9fcae41fde/onetaskgraph_cli-0.18.3-py3-none-win_amd64.whl", hash = "sha256:7f23e3a4a0df922ff38bbba768afae7c6100bfc3feaf2253a6e16026edefed45", size = 20675411, upload-time = "2026-12-09T00:54:58.463Z" },
 ]
 
 [[package]]
 name = "onetaskgraph-sdk"
-version = "0.18.2"
+version = "0.18.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "onetaskgraph-cli" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/41/a2/767a989b498aa3010b785322e44c0c24b04fa0241b623e4cf62478351b5e/onetaskgraph_sdk-0.18.2.tar.gz", hash = "sha256:3ee061f053b0e44d07b7972aebccd6343b58c4f5aa2b4415a7cb0ec8ab5fb77e", size = 262009, upload-time = "2026-12-08T14:40:10.679Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cc/f7/4d85e6ea60e570cf416e3f3dc55a6ef85abb32f870d172360c80a1b990da/onetaskgraph_sdk-0.18.3.tar.gz", hash = "sha256:10e05d583ed2980de066ae38b07710fbbb99b57d5b5b7350f68acf7ff5834453", size = 264106, upload-time = "2026-12-09T01:04:23.719Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f5/f0/256e6fce9daf889d5c362f550ba08aeec887e03c73098cbb77613c0b2f9c/onetaskgraph_sdk-0.18.2-py3-none-any.whl", hash = "sha256:eb4500f72c60070dc8222e2ba61019145a040ec71b3b9751c3f656f9f06ae987", size = 248025, upload-time = "2026-12-08T14:40:09.131Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/94/093832aa9052dfc0e0fe5f1f239f016ea6bd87e5e23a456eabebb45fa891/onetaskgraph_sdk-0.18.3-py3-none-any.whl", hash = "sha256:403679e61cdef9a19b93a67bf1e65a341224cc02d810dff044209acc3eddb48e", size = 250837, upload-time = "2026-12-09T01:04:22.563Z" },
 ]
 
 [[package]]

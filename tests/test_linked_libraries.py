@@ -880,7 +880,7 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 LINKED_HARNESS_CORES = (
     LinkedCore(dependent="oneagentgraph", dependent_version="0.18.0", core="0.37.0"),
     LinkedCore(dependent="onejudge", dependent_version="0.27.0", core="0.37.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.128.0", core="0.37.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.129.1", core="0.37.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1041,7 +1041,16 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: The read API's engine held apart from `config/onepipeline.version`, the one pair the
 #: gate below admits, measured against both numbers so it goes stale the moment either
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
-DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = None
+DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
+    linked="0.128.0",
+    pinned="0.129.1",
+    because=(
+        "no onepipeline-api-cli release links onepipeline 0.129.0 or later yet, and the "
+        "engine is adopted at 0.129.1 for the plan store it links; an onepipeline-api-cli "
+        "release linking engine 0.129.1 or later, adopted through "
+        "config/onepipeline-ui.version, retires it"
+    ),
+)
 
 
 def _ui_api_linked_engine() -> str:

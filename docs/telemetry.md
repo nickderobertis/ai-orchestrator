@@ -22,7 +22,7 @@ that names one active launch. Naming a run is the request, so it is reported
 whether or not it has settled; omitting it covers every run.
 
 **The view is run-scoped, and it has no per-node rows.** Everything below was
-re-measured against `onepipeline` v0.128.0 on this host's own runs root; the per-node
+re-measured against `onepipeline` v0.129.1 on this host's own runs root; the per-node
 table, session timeline, turn histogram, and llmlint retry-rate cohort this document
 used to describe belonged to the pre-extraction implementation and are not in the
 adopted crate.
@@ -320,7 +320,7 @@ turns onejudge 0.19.0 ran through
 `oneharness.judge.toml` and `oneharness.design-doc-judge.toml`, two on Codex and two on
 Claude Code: each record's `usage` block is the same five keys and nothing else.
 It moved again to 0.19.5 with the engine 0.75.0, to 0.20.0 with the engine 0.80.2 and to
-0.21.0 with the engine 0.89.2 and to 0.22.0 with the engine 0.93.0 and to 0.22.1 with the engine 0.96.1 and to 0.22.2 with the engine 0.101.2 and to 0.22.4 with the engine 0.105.0 and to 0.22.5 with the engine 0.106.0 and to 0.23.0 with the engine 0.106.3 and to 0.23.1 with the engine 0.107.0 and to 0.23.2 with the engine 0.113.5 and to 0.23.5 with the engine 0.114.0 and to 0.24.1 with the engine 0.124.1 and to 0.25.0 with the engine 0.125.0, and both files are unchanged between `onejudge-v0.19.0` and
+0.21.0 with the engine 0.89.2 and to 0.22.0 with the engine 0.93.0 and to 0.22.1 with the engine 0.96.1 and to 0.22.2 with the engine 0.101.2 and to 0.22.4 with the engine 0.105.0 and to 0.22.5 with the engine 0.106.0 and to 0.23.0 with the engine 0.106.3 and to 0.23.1 with the engine 0.107.0 and to 0.23.2 with the engine 0.113.5 and to 0.23.5 with the engine 0.114.0 and to 0.24.1 with the engine 0.124.1 and to 0.25.0 with the engine 0.125.0 and to 0.27.0 with the engine 0.128.0, and both files are unchanged between `onejudge-v0.19.0` and
 `onejudge-v0.22.2` too; from there to `onejudge-v0.22.5` only
 doc comments in `report.rs` moved, and neither file moved from there to `onejudge-v0.25.0`. From
 there to `onejudge-v0.27.0`, the CLI this host pins, `usage.rs` is unchanged and what `report.rs`
