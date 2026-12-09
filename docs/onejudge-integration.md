@@ -444,7 +444,7 @@ release binary needs a newer glibc than the host provides, and the crates.io bui
 lags behind the 0.3.x releases that added `init`. The **PyPI `oneharness-cli`
 wheel** (a manylinux build) is the one that both runs on the host's glibc and
 carries `init`, so `scripts/session-setup.sh` installs the exact
-`config/oneharness.version` release and rejects a stale binary. Version 0.33.0 is
+`config/oneharness.version` release and rejects a stale binary. Version 0.37.0 is
 the adopted release. Up to 0.28.8 the releases since 0.17.0 change how a reader meets the
 CLI and what a Codex process it starts downloads, and none of it moves what this host's
 configs select. 0.29.0 moves every sync-policy field into a `[sync]` section
@@ -458,7 +458,17 @@ alone and never to `codex app-server`
 ([oneharness#1658](https://github.com/nickderobertis/oneharness/pull/1658)), the judge and
 judged-lint roles' setting described under "The mode a judge runs in". 0.33.0 adds the
 `user-prompt`, `user-answer` and `post-tool` hook events and `oneharness history record`,
-which the `[[sync.hooks]]` of `oneharness.toml` use to record the user's own sessions. 0.23.0 launches every Codex run and usage probe with plugins off
+which the `[[sync.hooks]]` of `oneharness.toml` use to record the user's own sessions. 0.34.0 and 0.35.0 load
+the repository skills a run requires and report which skills each run invoked
+([oneharness#1705](https://github.com/nickderobertis/oneharness/pull/1705),
+[#1711](https://github.com/nickderobertis/oneharness/pull/1711)); 0.36.0 and 0.37.0 add
+confidentiality domains — sealed runs, export checks, the guard, `domain exec`, a sealed
+Codex billed by its OpenAI API key, and the harness sandbox holding a sealed turn with only
+its domain's skills and files
+([#1714](https://github.com/nickderobertis/oneharness/pull/1714),
+[#1719](https://github.com/nickderobertis/oneharness/pull/1719),
+[#1721](https://github.com/nickderobertis/oneharness/pull/1721)) — none of which changes
+a run of a config declaring no domain, which no config here does yet. 0.23.0 launches every Codex run and usage probe with plugins off
 (`-c features.plugins=false`) unless a config's typed `plugins = true` opts in
 ([oneharness#1457](https://github.com/nickderobertis/oneharness/pull/1457)), which
 `tests/e2e/launch_monitor_observer/test_codex_plugins_off_e2e.py` reads off the argv
@@ -1129,7 +1139,7 @@ than quietly running something else.
 
 `ONEHARNESS_MODEL` is *not* the counterpart of `ONEHARNESS_HARNESSES`, and reading it
 as one is the trap this section exists for. Measured against the adopted oneharness
-0.33.0, a config's per-harness `model` **beats** the variable, while the `--model`
+0.37.0, a config's per-harness `model` **beats** the variable, while the `--model`
 flag on an invocation's own argv beats the config — a precedence that is a fact about
 one release, so the literal above is derived from `config/oneharness.version` by
 `tests/release_pins/test_onejudge_version.py::test_the_model_precedence_claim_names_the_adopted_oneharness`
@@ -1266,7 +1276,7 @@ anything. A side that could prompt must keep a finite deadline, or pass
 
 oneharness passes `ONEHARNESS_HARNESSES` to the provider it spawns **verbatim**, and
 sets nothing when nothing selected one. It does *not* narrow the variable to the
-candidate it ended up running — through oneharness 0.33.0, confirmed against the binary:
+candidate it ended up running — through oneharness 0.37.0, confirmed against the binary:
 
 ```
 $ ONEHARNESS_HARNESSES=codex,claude-code oneharness run --prompt hi   # fell through to codex
@@ -1426,6 +1436,12 @@ touches judge-bar paths `config/onejudge.base.yaml`, `templates/plan-task.md.j2`
 `oneharness.judge.toml`, `oneharness.dispatch.toml`, `oneharness.identities.toml`,
 `config/plan-checklist.llmlint.yml`, `oneharness.llmlint.toml` or `tests/judge_bar/`;
 every other pushed diff skips it.
+
+`just skilltest <name>...` spends a third: the skilltest cases of each named sealed-agent
+skill, run as a sealed agent in a throwaway `skilltest` domain on the API-key twins of the
+worker's two harnesses. Pre-push runs one skill's cases only when the pushed diff touches that
+skill's `skills/<name>/`, or every skill's when it touches `skills/skilltest.yaml`,
+`skills/skilltest.oneharness.toml` or `scripts/skilltest-sealed.sh`.
 
 ### The record a fallback chain is judged by
 

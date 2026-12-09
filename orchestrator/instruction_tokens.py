@@ -1,10 +1,11 @@
-"""Estimated tokens of an instruction text every session here loads: two root budgets.
+"""Estimated tokens of an instruction text a session loads: the root's instruction budgets.
 
 `agents-md-instruction-tokens` measures the root `AGENTS.md`, which `CLAUDE.md` symlinks and
 every Claude Code session in a checkout of this repository loads whole before its first
 turn; `planner-prompt-instruction-tokens` measures the `system_prompt` string of
-`personas/planner.yaml`, which is appended to every planner dispatch's system prompt. Both
-are registered in the root `budgets.yaml` and run as
+`personas/planner.yaml`, which is appended to every planner dispatch's system prompt; and
+one `<name>-skill-tokens` budget per sealed-agent skill measures its `skills/<name>/SKILL.md`.
+All are registered in the root `budgets.yaml` and run as
 ``.venv/bin/python -m orchestrator.instruction_tokens <path> [--yaml-key KEY]``.
 
 The figure is an estimate rather than a tokenizer's count: the text's UTF-8 byte count

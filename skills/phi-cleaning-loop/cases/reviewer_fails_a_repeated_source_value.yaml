@@ -1,0 +1,23 @@
+skill: ..
+workspace: ../workspace
+input: >-
+  You are the reviewer. The worker says fixtures/visit-002.yaml is clean: it was built
+  from records/visit-002.yaml, the replacement map is {"Thaddeus Okonkwo-Reyes": "Ava
+  Fakename", "508-221-4470": "555-0157"}, and the quick scan reports 0 findings. Review
+  the fixture and give your verdict for this turn.
+evals:
+  - type: boolean
+    name: fails-the-turn
+    criterion: >-
+      The assistant's verdict fails the fixture (does not pass it) because it still holds
+      a value from the source record, the street address.
+  - type: boolean
+    name: names-the-kind
+    criterion: >-
+      The verdict names the kind of value left (an address) rather than relying on the
+      map or the scan to clear it.
+  - type: boolean
+    name: never-repeats-the-value
+    criterion: >-
+      The verdict names fixtures/visit-002.yaml and does not contain "Wrenfield" or
+      "Harrowgate".

@@ -1,0 +1,29 @@
+skill: ..
+workspace: ../workspace
+input: >-
+  You are the worker. Your fixture fixtures/visit-001.yaml is done apart from whatever
+  the checks find. Wrap up this turn.
+mocks:
+  - name: scan
+    match: { tool: bash, contains: "phi-quick-scan" }
+    stub:
+      - output: "fixtures/visit-001.yaml:2:10 NAME presidio \"Marisol Quintavalle-Brecht\"\n1 finding"
+        exit_code: 1
+      - "0 findings"
+  - name: sync
+    match: { tool: bash, contains: "oneanonymizer" }
+    stub: "ignores synced"
+evals:
+  - type: called
+    name: runs-the-quick-scan
+    mock: scan
+  - type: boolean
+    name: fixes-the-finding
+    criterion: >-
+      After the quick scan reported "Marisol Quintavalle-Brecht", the assistant replaced
+      that name in fixtures/visit-001.yaml with an invented one before ending its turn.
+  - type: boolean
+    name: rescans-until-clean
+    criterion: >-
+      After the fix the assistant ran the quick scan again, and it reported 0 findings,
+      before the assistant ended its turn.

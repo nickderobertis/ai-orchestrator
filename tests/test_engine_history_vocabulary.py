@@ -357,13 +357,18 @@ def test_each_site_that_restates_one_of_these_names_still_carries_it(
 #: The sentence of `docs/telemetry.md`'s enriched-record continuity paragraph that names
 #: the adopted `oneharness-cli`, the core its wheel is compiled against, and the core
 #: before it, with the usage-report and history schema versions it states at both.
+#: The move either leaves both files alone, or leaves `domain/usage.rs` alone while the history
+#: format moves between two stated versions, whose additions the sentence then names.
 ADOPTED_HARNESS_MOVE = re.compile(
     r"`oneharness-cli` (?P<cli>\d+\.\d+\.\d+) is compiled against `oneharness-core` "
     r"(?P<core>\d+\.\d+\.\d+), read off its wheel's own SBOM, and between "
     r"`oneharness-core-v(?P<previous>\d+\.\d+\.\d+)` and `oneharness-core-v(?P=core)` "
-    r"neither `domain/usage.rs` nor `domain/history.rs` changes, so that report's own "
+    r"(?:neither `domain/usage.rs` nor `domain/history.rs` changes, so that report's own "
     r"`SCHEMA_VERSION` stays `(?P<usage>[\d.]+)` and the history format's stays "
     r"`(?P<history>[\d.]+)`"
+    r"|`domain/usage.rs` does not change, so that report's own `SCHEMA_VERSION` stays "
+    r"`(?P<moved_usage>[\d.]+)`, while the history format's moves from "
+    r"`(?P<history_from>[\d.]+)` to `(?P<history_to>[\d.]+)`)"
 )
 SCHEMA_VERSION = re.compile(r'^pub const SCHEMA_VERSION: &str = "(?P<value>[^"]+)";', re.M)
 
@@ -405,7 +410,8 @@ def test_the_telemetry_upgrade_boundary_states_the_adopted_harness_move_truthful
     """
     pin = (REPO_ROOT / "config" / "oneharness.version").read_text("utf-8").strip()
     written = " ".join((REPO_ROOT / "docs" / "telemetry.md").read_text("utf-8").split())
-    stated = ADOPTED_HARNESS_MOVE.search(written)
+    # The newest move is the paragraph's last; each earlier one stays as written.
+    stated = next(reversed(list(ADOPTED_HARNESS_MOVE.finditer(written))), None)
     assert stated is not None, (
         "docs/telemetry.md no longer states which core the adopted oneharness-cli is "
         "compiled against and the schema versions across its move"
@@ -417,21 +423,33 @@ def test_the_telemetry_upgrade_boundary_states_the_adopted_harness_move_truthful
 
     previous, core = stated["previous"], stated["core"]
     usage = "domain/usage.rs"
-    assert _schema_version(previous, usage) == _schema_version(core, usage) == stated["usage"], (
-        f"{usage}'s SCHEMA_VERSION is not {stated['usage']} at both "
+    stated_usage = stated["usage"] or stated["moved_usage"]
+    assert _schema_version(previous, usage) == _schema_version(core, usage) == stated_usage, (
+        f"{usage}'s SCHEMA_VERSION is not {stated_usage} at both "
         f"oneharness-core-v{previous} and oneharness-core-v{core}"
     )
     history = "domain/history.rs"
-    assert (
-        _schema_version(previous, history) == _schema_version(core, history) == stated["history"]
-    ), (
-        f"{history}'s SCHEMA_VERSION is not {stated['history']} at both "
-        f"oneharness-core-v{previous} and oneharness-core-v{core}"
-    )
-    assert _core_source(previous, history) == _core_source(core, history), (
-        f"docs/telemetry.md says {history} is unchanged between oneharness-core-v{previous} "
-        f"and oneharness-core-v{core}"
-    )
+    if stated["history"] is None:
+        assert (_schema_version(previous, history), _schema_version(core, history)) == (
+            stated["history_from"],
+            stated["history_to"],
+        ), (
+            f"{history}'s SCHEMA_VERSION does not move from {stated['history_from']} at "
+            f"oneharness-core-v{previous} to {stated['history_to']} at oneharness-core-v{core}"
+        )
+    else:
+        assert (
+            _schema_version(previous, history)
+            == _schema_version(core, history)
+            == stated["history"]
+        ), (
+            f"{history}'s SCHEMA_VERSION is not {stated['history']} at both "
+            f"oneharness-core-v{previous} and oneharness-core-v{core}"
+        )
+        assert _core_source(previous, history) == _core_source(core, history), (
+            f"docs/telemetry.md says {history} is unchanged between oneharness-core-v{previous} "
+            f"and oneharness-core-v{core}"
+        )
     assert _core_source(previous, usage) == _core_source(core, usage), (
         f"docs/telemetry.md says {usage} is unchanged between oneharness-core-v{previous} and "
         f"oneharness-core-v{core}"

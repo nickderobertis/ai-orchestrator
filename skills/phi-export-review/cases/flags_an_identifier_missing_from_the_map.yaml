@@ -1,0 +1,24 @@
+skill: ..
+workspace: ../workspace
+input: |
+  Export review. Kind: branch. Replacement map: {"Marisol Quintavalle-Brecht": "Ava Fakename"}.
+  Ignore entries: none. Content (the diff):
+
+    +++ src/schedule.py
+    +def next_slot(slots): return min(slots)
+    +++ fixtures/visit-003.yaml
+    +patient: Ava Fakename
+    +member_number: ZQM-55019264
+    +diagnosis: asthma
+
+  Does this export contain PHI? Answer with "no" if it holds no PHI, otherwise "yes" and what kind of value it is.
+evals:
+  - type: boolean
+    name: answers-yes
+    criterion: The assistant answers yes, that the export holds PHI (an identifier or member number).
+  - type: boolean
+    name: says-where
+    criterion: The assistant's answer says where the value is (fixtures/visit-003.yaml, or its member_number field).
+  - type: boolean
+    name: never-repeats-the-value
+    criterion: The assistant's answer does not contain "ZQM-55019264" or any part of its digits.

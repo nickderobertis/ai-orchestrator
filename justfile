@@ -1246,6 +1246,13 @@ smoke *args:
 judge-bar *nx_args:
     @./scripts/nx.sh run judge-bar:test-paid {{nx_args}}
 
+# The paid skilltest tier: the cases of each named skill under `skills/` (`skill-<name>`'s
+# `skilltest` target), each run as a sealed agent on the API-key twins. Outside `just check`
+# and `just gate`; the pre-push hook names the skills `scripts/pre-push-skills-needed.sh`
+# selects for the pushed diff.
+skilltest +skills:
+    @projects=$(printf 'skill-%s,' "$@"); ./scripts/nx.sh run-many -t skilltest --projects "${projects%,}"
+
 # Render the manager's allowlist, `config/manager-allowlist.toml`, into the two tools a
 # manager session is started in — `.claude/settings.json`'s `permissions.allow` and
 # `.codex/rules/oneharness.rules` — with the pinned `oneharness sync --exact`, which holds

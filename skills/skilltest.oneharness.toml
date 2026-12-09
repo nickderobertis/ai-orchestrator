@@ -1,0 +1,36 @@
+# The throwaway confidentiality domain every skill's skilltest cases run sealed in, so each
+# case meets its skill exactly as a sealed agent does: a fresh config directory holding only
+# the domain's skills, the harness sandbox writable only in the live area, and API-key billing.
+# `scripts/skilltest-sealed.sh` renders this file per run, replacing `@SKILL_UNDER_TEST@` with
+# the absolute directory of the one skill under test, since oneharness accepts only absolute
+# `skills` entries; nothing else in it varies.
+domain = "skilltest"
+harnesses = ["claude-code", "codex"]
+
+# The quick scan the phi-cleaning-loop skill runs before ending a turn; its cases stub it.
+[env]
+PHI_QUICK_SCAN = "phi-quick-scan"
+
+[domains.skilltest]
+root_from = "SKILLTEST_DOMAIN_ROOT"
+key = { file_from = "SKILLTEST_DOMAIN_KEY" }
+billing = "api-key"
+skills = ["@SKILL_UNDER_TEST@"]
+files = ["privateterms.yaml"]
+
+# The API-key twins of the worker's harnesses, which a sealed chain swaps each entry for.
+# A sealed grant names an absolute executable, so `$GIT` is the path the runner resolves; the
+# cases need git only to inspect and commit a fixture.
+[harness.claude-code.variant.api-key]
+billing = "api-key"
+cleared_domains = ["skilltest"]
+allowed_tools = [
+    "Read", "Write", "Edit", "Glob", "Grep",
+    "Bash($GIT status:*)", "Bash($GIT diff:*)", "Bash($GIT add:*)", "Bash($GIT commit:*)",
+]
+
+[harness.codex.variant.api-key]
+billing = "api-key"
+cleared_domains = ["skilltest"]
+# llmlint: ignore[least_privilege_grants] Codex's sealed guard matches a grant by its executable alone: a sealed Codex turn here refused `$GIT status` under `Bash($GIT status:*)` and ran it under `Bash($GIT:*)`, so the whole executable is the narrowest grant it honours; its sandbox already denies the network and keeps `.git` read-only.
+allowed_tools = ["Read", "Write", "Edit", "Glob", "Grep", "Bash($GIT:*)"]

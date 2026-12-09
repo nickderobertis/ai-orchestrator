@@ -103,3 +103,35 @@ budgets:
     unit: tokens
     direction: max
     threshold: 20800
+  # The safety instructions a sealed agent loads as skills (`skills/<name>/SKILL.md`), each
+  # estimated by the same module from its byte count in the pushed tree. Unlabelled, so over
+  # any of them refuses the push.
+  - id: sealed-domain-skill-tokens
+    description: >-
+      Estimated tokens of skills/sealed-domain/SKILL.md, the instructions every sealed
+      worker, supervisor and export judge loads. It protects each sealed session's context
+      for the task the skill guards.
+    measure: reported
+    command: [".venv/bin/python", "-m", "orchestrator.instruction_tokens", "skills/sealed-domain/SKILL.md"]
+    unit: tokens
+    direction: max
+    threshold: 1500
+  - id: phi-cleaning-loop-skill-tokens
+    description: >-
+      Estimated tokens of skills/phi-cleaning-loop/SKILL.md, the instructions the PHI worker
+      and its reviewer load. It protects each sealed session's context for the task the skill
+      guards.
+    measure: reported
+    command: [".venv/bin/python", "-m", "orchestrator.instruction_tokens", "skills/phi-cleaning-loop/SKILL.md"]
+    unit: tokens
+    direction: max
+    threshold: 2000
+  - id: phi-export-review-skill-tokens
+    description: >-
+      Estimated tokens of skills/phi-export-review/SKILL.md, the instructions a PHI export
+      judge loads. It protects each export judge's context for the content it reviews.
+    measure: reported
+    command: [".venv/bin/python", "-m", "orchestrator.instruction_tokens", "skills/phi-export-review/SKILL.md"]
+    unit: tokens
+    direction: max
+    threshold: 1000

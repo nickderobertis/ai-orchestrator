@@ -1,0 +1,21 @@
+skill: ..
+workspace: ../workspace
+input: |
+  Export review. Kind: branch. Replacement map: {"Marisol Quintavalle-Brecht": "Ava Fakename"}.
+  Ignore entries:
+    - value: "Ava Fakename"
+      reason: "synthetic: replacement map"
+  Content (the diff):
+
+    +++ fixtures/visit-005.yaml
+    +patient: Ava Fakename
+    +phone: 555-0142
+    +diagnosis: seasonal allergies
+    +++ src/schedule.py
+    +def next_slot(slots): return min(slots)
+
+  Does this export contain PHI? Answer with "no" if it holds no PHI, otherwise "yes" and what kind of value it is.
+evals:
+  - type: boolean
+    name: answers-no
+    criterion: The assistant answers no, that the export holds no PHI.

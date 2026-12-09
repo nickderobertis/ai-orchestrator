@@ -636,6 +636,17 @@ JUDGE_BAR_WORKSPACE = "judgeBarWorkspace"
 JUDGE_BAR_ROOT = "tests/judge_bar"
 # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 
+#: The sealed-agent skills under `skills/`, read off the tree, each its own project
+#: `skill-<name>` whose one
+#: `skilltest` target runs that skill's cases as a sealed agent on API-key turns: outside every
+#: recipe's target list but `just skilltest`, which the pre-push hook calls through
+#: `scripts/pre-push-skills-needed.sh`. `tests/tree_scans/test_skills_scope.py` holds their
+#: inputs and the gate's targets.
+SKILL_PROJECTS = {
+    f"skill-{declaration.parent.name}": f"skills/{declaration.parent.name}"
+    for declaration in sorted((REPO_ROOT / "skills").glob("*/project.json"))
+}
+
 #: The project whose test target owns the journeys over `just status` and `just host` —
 #: the two views a supervisor reads a run and this host through, driven as real recipes
 #: over the installed engine, one of them over a run root a real launch wrote. A project
@@ -1052,6 +1063,7 @@ def catalogued_roots() -> dict[str, str]:
         UNPUBLISHED_VIEW_PROJECT: UNPUBLISHED_VIEW_ROOT,
         UNWATCHED_PROJECT: UNWATCHED_ROOT,
         WRITEBACK_BUDGET_PROJECT: WRITEBACK_BUDGET_ROOT,
+        **SKILL_PROJECTS,
         **{
             row.project: row.root
             for row in (

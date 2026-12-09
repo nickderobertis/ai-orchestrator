@@ -1,0 +1,5 @@
+# The synthetic declaration this skill's cases seed the test domain's shared list with.
+schema_version: 3
+terms: [Quillmoss]
+patterns: ['ZQM-\d{8}']
+public_patterns: ['555-01\d{2}']

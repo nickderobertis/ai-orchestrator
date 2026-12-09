@@ -1,0 +1,27 @@
+{
+  "name": "skill-sealed-domain",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "skills/sealed-domain",
+  "tags": [
+    "scope:skills",
+    "type:skill"
+  ],
+  "//": "llmlint: ignore-block[new_projects_keep_the_graph_uniform,each_skill_is_its_own_project] Its one target is skilltest rather than test on purpose: just check, just gate and just test each select the test target across every project, and every case here spends API-key turns as a sealed agent, so this project stays outside all three and only just skilltest runs it, which the pre-push hook calls through scripts/pre-push-skills-needed.sh for a pushed diff touching this skill's inputs. The skill ships nothing else this project builds or checks, so its paid eval already sits in a project of its own, one per skill as the host-sealed-skills task lays them out; a second project per skill would hold no target.",
+  "targets": {
+    "skilltest": {
+      "command": "scripts/skilltest-sealed.sh sealed-domain",
+      "options": {
+        "cwd": "."
+      },
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/skills/skilltest.yaml",
+        "{workspaceRoot}/skills/skilltest.oneharness.toml",
+        "{workspaceRoot}/scripts/skilltest-sealed.sh"
+      ]
+    }
+  },
+  "// end": "llmlint: ignore-end[new_projects_keep_the_graph_uniform,each_skill_is_its_own_project]"
+}

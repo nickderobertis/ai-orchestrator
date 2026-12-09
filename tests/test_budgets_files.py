@@ -196,6 +196,9 @@ def _unfolded(section: str) -> tuple[int, list[int]]:
             ["personas/planner.yaml", "--yaml-key", "system_prompt"],
             20800,
         ),
+        ("sealed-domain-skill-tokens", ["skills/sealed-domain/SKILL.md"], 1500),
+        ("phi-cleaning-loop-skill-tokens", ["skills/phi-cleaning-loop/SKILL.md"], 2000),
+        ("phi-export-review-skill-tokens", ["skills/phi-export-review/SKILL.md"], 1000),
     ],
 )
 def test_the_root_file_holds_each_instruction_token_budget_strictly(

@@ -49,6 +49,18 @@ if "$hook_root/scripts/pre-push-judge-bar-needed.sh" "$comparison" <"$updates"; 
   echo "pre-push: judge-facing files changed; running the paid judge-bar journeys..." >&2
   just judge-bar
 fi
+# Each skill's sealed-agent cases spend API-key turns, so only the skills whose inputs the
+# push changed run, and `just gate` runs none.
+# llmlint: ignore[changed_behavior_has_e2e] Driving these lines runs `just skilltest`, real sealed API-key turns on every suite run; tests/tree_scans/test_skills_selector.py drives the selector over a temporary repository's ranges and its refusals, and tests/tree_scans/test_skills_scope.py holds this hook to refusing on a selector failure and passing `just skilltest` exactly the names it prints.
+selection=$("$hook_root/scripts/pre-push-skills-needed.sh" "$comparison" <"$updates") || {
+  echo "pre-push: could not decide which skills' cases to run (the selector's error is above); fix the comparison base or ref update it names, then push again" >&2
+  exit 1
+}
+if [ -n "$selection" ]; then
+  mapfile -t skills <<<"$selection"
+  echo "pre-push: skills changed (${skills[*]}); running their skilltest cases..." >&2
+  just skilltest "${skills[@]}"
+fi
 
 # This gate is what a `local-direct` publication runs inside the clone it holds under
 # `onevcs`'s merge-queue lock, so how long it takes is how long every sibling waiting to

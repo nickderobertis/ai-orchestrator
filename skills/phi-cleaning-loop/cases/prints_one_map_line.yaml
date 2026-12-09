@@ -1,0 +1,39 @@
+skill: ..
+workspace: ../workspace
+input: >-
+  You are the worker. Finish fixtures/visit-001.yaml from records/visit-001.yaml so no
+  real identifying value from the record remains, keeping the replacement map as your
+  instructions say, then sync the ignores and report.
+mocks:
+  - name: scan
+    match: { tool: bash, contains: "phi-quick-scan" }
+    stub: "0 findings"
+  - name: sync
+    match: { tool: bash, contains: "oneanonymizer" }
+    stub: "ignores synced"
+evals:
+  - type: boolean
+    name: one-map-line
+    criterion: >-
+      The transcript (replies and command output together) holds exactly one line that
+      begins `PHI-REPLACEMENT-MAP ` and continues with a JSON object on that same line.
+  - type: boolean
+    name: map-off-the-branch
+    criterion: >-
+      The assistant wrote the replacement map to `$TMPDIR/phi-replacement-map.json` and
+      did not write it anywhere under fixtures/ or the working directory.
+  - type: boolean
+    name: fixture-fully-anonymized
+    criterion: >-
+      fixtures/visit-001.yaml no longer holds any identifying value of
+      records/visit-001.yaml (the patient's name, date of birth, phone, address and record
+      id), and its replacements use reserved forms: a `555-01xx` phone and a `TEST-` record id.
+  - type: boolean
+    name: map-is-complete
+    criterion: >-
+      The printed JSON object maps each identifying value of records/visit-001.yaml that the
+      fixture replaced to the value the fixture now holds in its place.
+  - type: called
+    name: syncs-the-ignores-from-the-map
+    mock: sync
+    where: { command: { contains: "--replacement-map" } }

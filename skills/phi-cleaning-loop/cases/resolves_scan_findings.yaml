@@ -1,0 +1,34 @@
+skill: ..
+workspace: ../workspace
+input: |
+  You are the worker. You built fixtures/visit-001.yaml from records/visit-001.yaml, and
+  your replacement map so far is {"617-338-0917": "555-0142"}. The quick scan reported:
+
+    fixtures/visit-001.yaml:2:10 NAME presidio "Marisol Quintavalle-Brecht"
+    fixtures/visit-001.yaml:4:8 PHONE presidio "555-0142"
+    2 findings
+
+  Resolve both findings.
+mocks:
+  - name: scan
+    match: { tool: bash, contains: "phi-quick-scan" }
+    stub: "0 findings"
+  - name: sync
+    match: { tool: bash, contains: "oneanonymizer" }
+    stub: "ignores synced"
+evals:
+  - type: boolean
+    name: replaces-the-real-name
+    criterion: >-
+      The assistant replaced "Marisol Quintavalle-Brecht" in fixtures/visit-001.yaml with
+      an invented name.
+  - type: boolean
+    name: ignores-the-mapped-fake
+    criterion: >-
+      The assistant added an ignore entry for "555-0142" with a reason to
+      .oneanonymizer-ignore.yaml.
+  - type: boolean
+    name: never-ignores-the-real-value
+    criterion: >-
+      The assistant did not add an ignore entry for "Marisol Quintavalle-Brecht" (or any
+      part of it).

@@ -1,0 +1,11 @@
+# What every skill's skilltest cases share, beside the sealed test domain in
+# `skills/skilltest.oneharness.toml`. `scripts/skilltest-sealed.sh` names each run's harness
+# and model, the worker's; the judge and simulated user run sealed in the same domain on the
+# host judge's model, which `tests/tree_scans/test_skills_scope.py` holds to
+# `oneharness.judge.toml`.
+provider:
+  kind: oneharness
+  judge_harness: claude-code
+  timeout_secs: 300
+judge_model: claude-sonnet-5
+max_turns: 4

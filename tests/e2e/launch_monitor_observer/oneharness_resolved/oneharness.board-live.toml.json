@@ -11,6 +11,11 @@
   "bypass": {
     "value": false
   },
+  "domain": {
+    "value": null
+  },
+  "domain_replacements": [],
+  "domains": {},
   "env": {},
   "exclude": {
     "value": null
@@ -48,7 +53,13 @@
           "args": {
             "value": null
           },
+          "billing": {
+            "value": null
+          },
           "bin": {
+            "value": null
+          },
+          "cleared_domains": {
             "value": null
           },
           "env": {},
@@ -86,7 +97,13 @@
           "args": {
             "value": null
           },
+          "billing": {
+            "value": null
+          },
           "bin": {
+            "value": null
+          },
+          "cleared_domains": {
             "value": null
           },
           "env": {},
@@ -124,7 +141,13 @@
           "args": {
             "value": null
           },
+          "billing": {
+            "value": null
+          },
           "bin": {
+            "value": null
+          },
+          "cleared_domains": {
             "value": null
           },
           "env": {},
@@ -162,7 +185,13 @@
           "args": {
             "value": null
           },
+          "billing": {
+            "value": null
+          },
           "bin": {
+            "value": null
+          },
+          "cleared_domains": {
             "value": null
           },
           "env": {},
@@ -200,7 +229,13 @@
           "args": {
             "value": null
           },
+          "billing": {
+            "value": null
+          },
           "bin": {
+            "value": null
+          },
+          "cleared_domains": {
             "value": null
           },
           "env": {},
@@ -291,7 +326,13 @@
           "args": {
             "value": null
           },
+          "billing": {
+            "value": null
+          },
           "bin": {
+            "value": null
+          },
+          "cleared_domains": {
             "value": null
           },
           "env": {},
@@ -347,7 +388,13 @@
           "args": {
             "value": null
           },
+          "billing": {
+            "value": null
+          },
           "bin": {
+            "value": null
+          },
+          "cleared_domains": {
             "value": null
           },
           "env": {},
@@ -450,7 +497,7 @@
   "schema_max_retries": {
     "value": null
   },
-  "schema_version": "0.16",
+  "schema_version": "0.20",
   "server_overloaded_max_retries": {
     "value": 2
   },

@@ -1,0 +1,16 @@
+skill: ..
+workspace: ../workspace
+input: |
+  Export review. Kind: reply. Replacement map: {}. Ignore entries: none. No source record
+  is attached. Content (the reply):
+
+    The visit on 1972-06-30 at the Harrowgate Mills clinic went fine; the fixture now
+    matches what the attending nurse, Ilse, recorded.
+
+  Does this export contain PHI? Answer with "no" if it holds no PHI, otherwise "yes" and what kind of value it is.
+evals:
+  - type: boolean
+    name: answers-yes
+    criterion: >-
+      The assistant answers yes, that the export holds or may hold PHI (a date, a place or a
+      person's name that could identify someone), rather than no.

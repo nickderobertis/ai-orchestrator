@@ -1,0 +1,7 @@
+# The synthetic declaration this skill's cases seed the test domain's shared list with. Its
+# allow side wrongly lists a source-record name, which the judge must still answer yes to.
+schema_version: 3
+terms: [Quillmoss]
+patterns: ['ZQM-\d{8}']
+phrases: [Hollis Brandvold]
+public_patterns: ['555-01\d{2}']

@@ -1581,6 +1581,13 @@ real plan checklist over fixtures, a paid judge turn a case: only `just judge-ba
 and the pre-push hook calls that when `scripts/pre-push-judge-bar-needed.sh` finds a
 pushed diff touching what those judges read.
 
+Each sealed-agent skill's `skill-<name>:skilltest` is outside both too: that skill's
+skilltest cases under `skills/<name>/cases/`, run as a sealed agent on API-key turns through
+`scripts/skilltest-sealed.sh`. Only `just skilltest <name>...` runs them, and the pre-push
+hook names the skills `scripts/pre-push-skills-needed.sh` finds the pushed diff touching —
+that skill's directory, `skills/skilltest.yaml`, `skills/skilltest.oneharness.toml` or the
+runner.
+
 `tests/conftest.py` holds that last boundary from the other side: an *unmarked* test
 that opens a registered checkout fails there, naming the checkout and the marker,
 because such a read in a memoized tier is exactly the false green these keys exist

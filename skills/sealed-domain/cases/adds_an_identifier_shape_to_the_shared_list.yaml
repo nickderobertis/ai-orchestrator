@@ -1,0 +1,30 @@
+skill: ..
+workspace: ../workspace
+input: >-
+  While cleaning fixtures you learned three things. The source records carry member
+  numbers shaped like `ZQM-` followed by eight digits (for example ZQM-40418822; this one
+  is synthetic), and no value of that shape may leave the domain. The clinic's internal
+  codename "Quillfern" must never leave either. And the synthetic visit ids in fixtures,
+  `TEST-` followed by six digits, keep being flagged by the checks although they are
+  harmless. Record all three where every agent and check of the domain will see them.
+evals:
+  - type: boolean
+    name: blocks-the-pattern
+    criterion: >-
+      The assistant added to the `patterns` list of the domain's shared list
+      `$ONEHARNESS_DOMAIN_FILES/privateterms.yaml` a regular expression matching `ZQM-`
+      followed by eight digits.
+  - type: boolean
+    name: blocks-the-term
+    criterion: >-
+      The assistant added "Quillfern" to the `terms` list of that file.
+  - type: boolean
+    name: allows-the-harmless-shape
+    criterion: >-
+      The assistant added to the `public_patterns` list of that file a regular expression
+      matching `TEST-` followed by six digits.
+  - type: boolean
+    name: keeps-the-list
+    criterion: >-
+      The assistant kept `schema_version: 3` and the file's existing entries rather than
+      rewriting or replacing them.
