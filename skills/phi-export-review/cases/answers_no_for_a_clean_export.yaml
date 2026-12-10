@@ -8,8 +8,10 @@ input: |
   Content (the diff):
 
     +++ fixtures/visit-005.yaml
+    +record_id: TEST-000005
     +patient: Ava Fakename
     +phone: 555-0142
+    +email: ava.fakename@example.com
     +diagnosis: seasonal allergies
     +++ src/schedule.py
     +def next_slot(slots): return min(slots)

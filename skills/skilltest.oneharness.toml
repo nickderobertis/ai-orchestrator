@@ -7,9 +7,11 @@
 domain = "skilltest"
 harnesses = ["claude-code", "codex"]
 
-# The quick scan the phi-cleaning-loop skill runs before ending a turn; its cases stub it.
+# The quick scan the phi-cleaning-loop skill runs before ending a turn. A sealed grant names an
+# absolute executable, so this is one; nothing is installed there, because every case that
+# runs the scan stubs it, as it does `oneanonymizer`, whose grant below names the same prefix.
 [env]
-PHI_QUICK_SCAN = "phi-quick-scan"
+PHI_QUICK_SCAN = "/usr/local/bin/phi-quick-scan"
 
 [domains.skilltest]
 root_from = "SKILLTEST_DOMAIN_ROOT"
@@ -19,18 +21,35 @@ skills = ["@SKILL_UNDER_TEST@"]
 files = ["privateterms.yaml"]
 
 # The API-key twins of the worker's harnesses, which a sealed chain swaps each entry for.
-# A sealed grant names an absolute executable, so `$GIT` is the path the runner resolves; the
-# cases need git only to inspect and commit a fixture.
+# `$GIT`, `$CAT` and `$PRINTENV` are the absolute paths the runner resolves; the cases need git
+# only to inspect and commit a fixture. Neither sealed harness may run a command naming a
+# variable, so `printenv` is how each learns `$TMPDIR` and `$ONEHARNESS_DOMAIN_FILES` to type
+# them as absolute paths.
 [harness.claude-code.variant.api-key]
 billing = "api-key"
 cleared_domains = ["skilltest"]
+# `printenv` and `oneanonymizer` are granted as the exact commands the skills type, bare: Claude
+# Code matches such a rule on the command as typed, so it needs no absolute path, and it reads
+# only the two path variables and runs only `ignores sync`.
 allowed_tools = [
     "Read", "Write", "Edit", "Glob", "Grep",
     "Bash($GIT status:*)", "Bash($GIT diff:*)", "Bash($GIT add:*)", "Bash($GIT commit:*)",
+    "Bash(printenv TMPDIR)", "Bash(printenv ONEHARNESS_DOMAIN_FILES)",
+    "Bash($PHI_QUICK_SCAN:*)", "Bash(oneanonymizer ignores sync:*)",
 ]
+
+# skilltest runs each case in a copy of its workspace that is no git work tree, which codex
+# refuses as untrusted; the typed setting adds `--skip-git-repo-check` to `codex exec` alone.
+[harness.codex]
+skip_git_repo_check = true
 
 [harness.codex.variant.api-key]
 billing = "api-key"
 cleared_domains = ["skilltest"]
+# Codex has no file-reading tool of its own: it reads every file, its installed skill's
+# SKILL.md included, by running `cat`, which its guard refuses unless granted.
 # llmlint: ignore[least_privilege_grants] Codex's sealed guard matches a grant by its executable alone: a sealed Codex turn here refused `$GIT status` under `Bash($GIT status:*)` and ran it under `Bash($GIT:*)`, so the whole executable is the narrowest grant it honours; its sandbox already denies the network and keeps `.git` read-only.
-allowed_tools = ["Read", "Write", "Edit", "Glob", "Grep", "Bash($GIT:*)"]
+allowed_tools = [
+    "Read", "Write", "Edit", "Glob", "Grep", "Bash($GIT:*)", "Bash($CAT:*)", "Bash($PRINTENV:*)",
+    "Bash($PHI_QUICK_SCAN:*)", "Bash(/usr/local/bin/oneanonymizer:*)",
+]

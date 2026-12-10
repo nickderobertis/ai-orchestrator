@@ -54,7 +54,7 @@ from orchestrator.root import REPO_ROOT
 
 #: The rows this table is fixed to, stated here in full rather than derived from the
 #: module: a test that read them out of the code under test would hold the module to
-#: itself. Eleven producers, the override's order, the engine alone marked as what a
+#: itself. Twelve producers, the override's order, the engine alone marked as what a
 #: dispatch runs, the engine and the read API alone installed from npm, and `llmlint`
 #: alone governed by no pin, naming its installer instead.
 EXPECTED_ROWS = (
@@ -118,6 +118,13 @@ EXPECTED_ROWS = (
         "pypi",
         "pypi:onefollowup-cli",
         "onefollowup",
+        False,
+    ),
+    Installed(
+        "github.com/nickderobertis/skilltest",
+        "python-sdk",
+        "pypi:skilltest-sdk",
+        "skilltest",
         False,
     ),
 )

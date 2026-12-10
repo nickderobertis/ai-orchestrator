@@ -1,6 +1,6 @@
 """What this host installs from each producer it depends on, and the pin each artifact governs.
 
-Eleven repositories publish the tools this harness configures, and each publishes
+Twelve repositories publish the tools this harness configures, and each publishes
 several artifacts — a crate, a wheel, an npm launcher, an SDK — of which this host
 installs exactly one: the wheel `pyproject.toml` pins, or, for `onejudge` and
 `onetaskgraph`, the CLI wheel the pinned SDK carries from `uv.lock` at its own version,
@@ -179,6 +179,13 @@ INSTALLED: tuple[Installed, ...] = (
         target="pypi",
         artifact="pypi:onefollowup-cli",
         pin="onefollowup",
+        governs_dispatch=False,
+    ),
+    Installed(
+        producer="github.com/nickderobertis/skilltest",
+        target="python-sdk",
+        artifact="pypi:skilltest-sdk",
+        pin="skilltest",
         governs_dispatch=False,
     ),
 )

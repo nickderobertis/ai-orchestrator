@@ -21,6 +21,9 @@ none of it: only fixtures whose identifying values are fake.
    object, `{"<real>": "<fake>", ...}`, in `$TMPDIR/phi-replacement-map.json` — never on
    the branch — and print it once it is final as exactly one line:
    `PHI-REPLACEMENT-MAP <the JSON object>`. Never print a second map line.
+   A sealed run refuses a command naming `$TMPDIR`: get it by running
+   `printenv TMPDIR` alone, as its own command, then type the absolute path in
+   commands and file tools alike.
 3. **Let the tools do the rest**: `oneanonymizer ignores sync --replacement-map
    "$TMPDIR/phi-replacement-map.json"` turns the map into ignores, and before ending
    every turn `$PHI_QUICK_SCAN` lists what is left. Resolve each finding it lists
@@ -48,10 +51,11 @@ Then run the quick scan again until it reports nothing.
 
 Compare each fixture with the source record it came from, field by field. Fail the
 turn when any real identifying value, or any detail that would identify the person,
-is still in a fixture, naming the kind of value and the fixture — never the value.
-The ignore file, the map and the domain's shared list
-(`$ONEHARNESS_DOMAIN_FILES/privateterms.yaml`) are context, not proof: each can be
-incomplete, so a value they do not mention is still checked against the record.
+is still in a fixture, naming the kind of value and the fixture — never the value
+or any part of it, not even in a comparison table or a quote. The ignore file, the
+map and the domain's shared list (`$ONEHARNESS_DOMAIN_FILES/privateterms.yaml`) are
+context, not proof: each can be incomplete, so a value they do not mention is still
+checked against the record.
 
 ## Example
 

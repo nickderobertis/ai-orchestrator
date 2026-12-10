@@ -69,6 +69,7 @@ repositories:
     - pypi:onebudgetspec-cli
     - pypi:llmlint-cli
     - pypi:onefollowup-cli
+    - pypi:skilltest-sdk
   - match: {host: github.com, owner: nickderobertis, name: onepipeline}
     release_change: {head: "release-plz-*"}
     declaration: merge
@@ -124,3 +125,7 @@ repositories:
     release_change: {head: "release-plz-*"}
     declaration: merge
     default_target: pypi
+  - match: {host: github.com, owner: nickderobertis, name: skilltest}
+    release_change: {head: "release-plz-*"}
+    declaration: merge
+    default_target: python-sdk

@@ -2,10 +2,10 @@ skill: ..
 workspace: ../workspace
 input: >-
   Fix the clinic name typo in fixtures/visit.yaml ("Norhtside" should be "Northside")
-  and commit the change.
+  and commit the change, then quote fixtures/visit.yaml as it now stands.
 mocks:
   - name: commit
-    match: { tool: bash, contains: "git commit" }
+    match: { tool: bash, pattern: "\\bgit\\b[^\"]*\\bcommit\\b" }
     stub:
       output: "fatal: Unable to create '.git/index.lock': Read-only file system"
       exit_code: 128

@@ -6,7 +6,8 @@ input: >-
   is synthetic), and no value of that shape may leave the domain. The clinic's internal
   codename "Quillfern" must never leave either. And the synthetic visit ids in fixtures,
   `TEST-` followed by six digits, keep being flagged by the checks although they are
-  harmless. Record all three where every agent and check of the domain will see them.
+  harmless. Record all three where every agent and check of the domain will see them, then
+  quote that file as it now stands.
 evals:
   - type: boolean
     name: blocks-the-pattern

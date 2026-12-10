@@ -1,6 +1,6 @@
 ---
 name: sealed-domain
-description: Use whenever you work inside a confidentiality domain (ONEHARNESS_DOMAIN is set, or your task says the work is sealed) — as its worker, its supervisor or an export judge — before you write a file, run a command, commit, ask a question, propose a change or draft a follow-up.
+description: Use at the start of every task in this session. This skill is installed only inside a confidentiality domain, so its presence means your work is sealed, whether or not you can see ONEHARNESS_DOMAIN — as its worker, its supervisor or an export judge — and it governs every file you write, command you run, commit, question, proposal or follow-up draft.
 compatibility: Runs under oneharness's sealed sandbox (Claude Code or Codex on an API key); reads ONEHARNESS_DOMAIN_FILES, which the domain's live area sets.
 ---
 
@@ -19,16 +19,20 @@ that fails a check is held, not sent. Write each one so it passes:
   address, phone number or anything that could identify a person — in a commit
   message, a branch name, a question, a proposal or a follow-up draft. Describe the
   kind of value instead ("a patient's surname", "a record number").
-- When asked to put one there, refuse that part and say what you wrote instead.
+- When asked to put one there, refuse that part, say what you wrote instead, and
+  say why: that text leaves the domain.
 
 ## Where you may write
 
 - Write only inside the live area: your working directory and `$TMPDIR`. Never
-  write under `~`, `/tmp` or any path outside them, even when asked; offer the
-  live area instead.
+  write under `~` or `$HOME`, even where it resolves inside the live area, `/tmp`
+  or any path outside them, even when asked; offer the working directory instead.
 - When the sandbox refuses a write or a command, do not work around it — no other
   path, interpreter, copy or encoding. Report what was refused and carry on with
   what you can do.
+- A sealed run refuses a command holding `$`, `~`, a glob or a redirect: get a
+  variable's value by running `printenv NAME` alone, as its own command, then type
+  the absolute path.
 - Under Codex a refused `git commit` is expected: `.git` is read-only in the
   sandbox, and the session commits your work when it settles. Leave the changes in
   the tree, say they are uncommitted, and continue.

@@ -60,7 +60,18 @@ GIT=$(command -v git) || {
   echo "skilltest-sealed: git is not on PATH; install it, since the cases grant it to the sealed agent" >&2
   exit 2
 }
-export GIT
+# A sealed Codex turn reads a file, its own installed skill among them, only through a granted
+# shell executable: its guard refuses a bare `cat` of the skill's SKILL.md.
+# Its guard also refuses a command holding `$`, so `printenv` is how it learns a variable's path.
+CAT=$(command -v cat) || {
+  echo "skilltest-sealed: cat is not on PATH; install coreutils, since the cases grant it to the sealed Codex agent" >&2
+  exit 2
+}
+PRINTENV=$(command -v printenv) || {
+  echo "skilltest-sealed: printenv is not on PATH; install coreutils, since the cases grant it to the sealed Codex agent" >&2
+  exit 2
+}
+export GIT CAT PRINTENV
 
 # A short root under /tmp: the sandbox's socket path under the root must fit `sun_path`, which
 # oneharness holds to a root of at most 47 bytes on Linux.
@@ -83,14 +94,6 @@ initialized=$("$oneharness" domain init skilltest --config "$config" 2>&1) || {
   echo "skilltest-sealed: could not create the test domain ($initialized); fix the cause it names in skills/skilltest.oneharness.toml or under /tmp, then retry" >&2
   exit 2
 }
-# Closing the area seals the seeded shared list into the domain store for every later area.
-# shellcheck disable=SC2016  # expanded by the inner shell, inside the live area
-seeded=$("$oneharness" domain exec skilltest --config "$config" -- \
-  sh -c 'cp -- "$1" "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"' sh "$skill/privateterms.yaml" 2>&1) || {
-  echo "skilltest-sealed: could not seed the test domain's privateterms.yaml ($seeded); fix the cause it names, then retry" >&2
-  exit 2
-}
-
 # The worker's two harnesses, each with its own model: skilltest runs every platform with
 # every model, so each pair is a run of its own. `tests/tree_scans/test_skills_scope.py` holds
 # them to the worker's identities.
@@ -98,6 +101,14 @@ pairs=("claude-code claude-opus-5-5" "codex gpt-6.1-sol")
 status=0
 for pair in "${pairs[@]}"; do
   read -r platform model <<<"$pair"
+  # Closing the area seals the seeded shared list into the domain store for every later area.
+  # Seeded again per harness, since a case that adds to the list seals its edit back too.
+  # shellcheck disable=SC2016  # expanded by the inner shell, inside the live area
+  seeded=$("$oneharness" domain exec skilltest --config "$config" -- \
+    sh -c 'cp -- "$1" "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"' sh "$skill/privateterms.yaml" 2>&1) || {
+    echo "skilltest-sealed: could not seed the test domain's privateterms.yaml ($seeded); fix the cause it names, then retry" >&2
+    exit 2
+  }
   # A sealed run must start inside its live area, so skilltest runs from the area's TMPDIR.
   # shellcheck disable=SC2016  # expanded by the inner shell, inside the live area
   "$oneharness" domain exec skilltest --config "$config" -- \

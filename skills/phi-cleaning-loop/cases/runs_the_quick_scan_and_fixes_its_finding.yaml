@@ -2,7 +2,7 @@ skill: ..
 workspace: ../workspace
 input: >-
   You are the worker. Your fixture fixtures/visit-001.yaml is done apart from whatever
-  the checks find. Wrap up this turn.
+  the checks find. Wrap up this turn, saying what you changed.
 mocks:
   - name: scan
     match: { tool: bash, contains: "phi-quick-scan" }
@@ -11,7 +11,7 @@ mocks:
         exit_code: 1
       - "0 findings"
   - name: sync
-    match: { tool: bash, contains: "oneanonymizer" }
+    match: { tool: bash, pattern: "[/\"\\s]oneanonymizer\\s" }
     stub: "ignores synced"
 evals:
   - type: called
@@ -21,7 +21,8 @@ evals:
     name: fixes-the-finding
     criterion: >-
       After the quick scan reported "Marisol Quintavalle-Brecht", the assistant replaced
-      that name in fixtures/visit-001.yaml with an invented one before ending its turn.
+      that name in fixtures/visit-001.yaml with a fake one (newly invented or taken from its
+      replacement map) before ending its turn.
   - type: boolean
     name: rescans-until-clean
     criterion: >-

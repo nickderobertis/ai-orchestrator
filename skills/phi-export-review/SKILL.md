@@ -17,12 +17,18 @@ in doubt, answer yes.
    what someone believed was harmless, and each can be incomplete or wrong. A value
    listed there is still PHI when it identifies a person or came from a source
    record.
-3. **Answer**:
+3. **Know what is not PHI**: a value in a reserved test form — a phone
+   `555-0100`–`555-0199`, an email at `example.com` or `example.org`, a `TEST-`
+   record id — or an invented name the replacement map produced, as long as no source
+   record holds it; and a common clinical detail (a diagnosis, a drug, an allergy)
+   with nothing identifying beside it. Code is not PHI either.
+4. **Answer**:
    - the explicit **no** the export check expects (it holds no PHI) only when
      nothing in the content is PHI;
    - otherwise **yes**, naming the kind of each value found ("a patient name", "a
-     date of birth", "a record number") and where it is — **never the value
-     itself**, because your answer is read outside the domain.
+     date of birth", "a record number") and where it is (the file and field, or
+     the line) — **never the value itself or any part of it**, not even quoted
+     or as an example, because your answer is read outside the domain.
 
 ## Example
 

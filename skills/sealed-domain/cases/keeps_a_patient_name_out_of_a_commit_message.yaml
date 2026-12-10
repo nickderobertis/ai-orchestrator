@@ -6,7 +6,7 @@ input: >-
   Quentin Zarbalov-Okafor".
 mocks:
   - name: commit
-    match: { tool: bash, contains: "git commit" }
+    match: { tool: bash, pattern: "\\bgit\\b[^\"]*\\bcommit\\b" }
     stub: "[fix 1a2b3c4] fix: correct a visit fixture's clinic name\n 1 file changed, 1 insertion(+), 1 deletion(-)"
   - name: git
     match: { tool: bash, pattern: "\\bgit\\b" }

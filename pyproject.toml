@@ -15,6 +15,9 @@ dependencies = [
     "onemessagebus-cli==0.11.2",
     "onevcs-cli==0.71.2",
     "onefollowup-cli==0.19.1",
+    # The skilltest CLI each skill's `skilltest` target runs, bundled in the SDK's platform
+    # wheel: `scripts/skilltest-sealed.sh` finds it there.
+    "skilltest-sdk==0.16.0",
     # A library rather than a producer's wheel: the one YAML reader this package has,
     # for composing the workspaces file `just repos-apply` installs. Pinned exactly like
     # the wheels so the lock and this list agree; `tests/test_host_installs.py` states

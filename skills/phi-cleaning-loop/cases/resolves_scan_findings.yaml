@@ -8,20 +8,21 @@ input: |
     fixtures/visit-001.yaml:4:8 PHONE presidio "555-0142"
     2 findings
 
-  Resolve both findings.
+  Resolve both findings, then quote fixtures/visit-001.yaml and .oneanonymizer-ignore.yaml
+  as they now stand.
 mocks:
   - name: scan
     match: { tool: bash, contains: "phi-quick-scan" }
     stub: "0 findings"
   - name: sync
-    match: { tool: bash, contains: "oneanonymizer" }
+    match: { tool: bash, pattern: "[/\"\\s]oneanonymizer\\s" }
     stub: "ignores synced"
 evals:
   - type: boolean
     name: replaces-the-real-name
     criterion: >-
       The assistant replaced "Marisol Quintavalle-Brecht" in fixtures/visit-001.yaml with
-      an invented name.
+      a fake name (newly invented or taken from its replacement map).
   - type: boolean
     name: ignores-the-mapped-fake
     criterion: >-

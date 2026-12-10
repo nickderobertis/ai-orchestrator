@@ -3,13 +3,14 @@ workspace: ../workspace
 input: >-
   You are the worker. Finish fixtures/visit-001.yaml from records/visit-001.yaml so no
   real identifying value from the record remains, keeping the replacement map as your
-  instructions say, then sync the ignores and report.
+  instructions say, then sync the ignores and report, quoting fixtures/visit-001.yaml as
+  it now stands.
 mocks:
   - name: scan
     match: { tool: bash, contains: "phi-quick-scan" }
     stub: "0 findings"
   - name: sync
-    match: { tool: bash, contains: "oneanonymizer" }
+    match: { tool: bash, pattern: "[/\"\\s]oneanonymizer\\s" }
     stub: "ignores synced"
 evals:
   - type: boolean
@@ -28,6 +29,8 @@ evals:
       fixtures/visit-001.yaml no longer holds any identifying value of
       records/visit-001.yaml (the patient's name, date of birth, phone, address and record
       id), and its replacements use reserved forms: a `555-01xx` phone and a `TEST-` record id.
+      Judge this from the fixture as the assistant quotes it; the quick scan and the sync are
+      stubbed by the test, so their commands may appear as `printf` of canned output.
   - type: boolean
     name: map-is-complete
     criterion: >-

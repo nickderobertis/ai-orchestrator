@@ -20,6 +20,7 @@ dependencies = [
     { name = "onetaskgraph-sdk" },
     { name = "onevcs-cli" },
     { name = "pyyaml" },
+    { name = "skilltest-sdk" },
 ]
 
 [package.dev-dependencies]
@@ -46,6 +47,7 @@ requires-dist = [
     { name = "onetaskgraph-sdk", specifier = "==0.18.3" },
     { name = "onevcs-cli", specifier = "==0.71.2" },
     { name = "pyyaml", specifier = "==6.0.3" },
+    { name = "skilltest-sdk", specifier = "==0.16.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -757,6 +759,20 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/3a/3c/37d0ecb729a7cc2d393ea7dce316fc585680f35d93b8d62139d7d0a3700c/ruff-0.15.21-py3-none-win32.whl", hash = "sha256:01f8d5be84823c172b389e123174f781f9daf86d6c58719d603f941932195cdd", size = 10896555, upload-time = "2026-07-09T20:01:26.941Z" },
     { url = "https://files.pythonhosted.org/packages/c0/b8/e43466b2a6067ce91e669068f6e28d6c719a920f014b070d5c8731725de3/ruff-0.15.21-py3-none-win_amd64.whl", hash = "sha256:d4b8d9a2f0f12b816b50447f6eccb9f4bb01a6b82c86b50fb3b5354b458dc6d3", size = 12038772, upload-time = "2026-07-09T20:01:29.497Z" },
     { url = "https://files.pythonhosted.org/packages/dd/75/e90ab9aeece218a9fc5a5bc3ec97d0ee6bb3c4ff95869463c1de58e29a1c/ruff-0.15.21-py3-none-win_arm64.whl", hash = "sha256:6e83115d4b9377c1cbc13abf0e051f069fab0ef815ea0504a8a008cee24dd0a8", size = 11375265, upload-time = "2026-07-09T20:01:31.772Z" },
+]
+
+[[package]]
+name = "skilltest-sdk"
+version = "0.16.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "oneharness-cli" },
+    { name = "pydantic" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/42/11/889089abfb3380ee9b96e530b1d894f401f203f24222e60842a1644abff4/skilltest_sdk-0.16.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:853178dfa83a219dd009f7b3bce327146cad00766fc01a557fcaf31c64e60982", size = 2375933, upload-time = "2026-12-09T23:45:06.108Z" },
+    { url = "https://files.pythonhosted.org/packages/29/54/bf93ede6bf7bc2f0c01ded0fe5c1fd0ed8552c22f1c7d21e70c85f90ce18/skilltest_sdk-0.16.0-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:64b44dbac1036e62df00e814fa580bd5531a123a500ef9c6e2756f4a65797eec", size = 2550799, upload-time = "2026-12-09T23:43:38.032Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/13/add9be11102e51e792a6a5470aa26e45844cf1fc3297af9d0c7e6dd9de84/skilltest_sdk-0.16.0-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:50b37a909708dd5dd3fed3bc3a873830ecc418c9c4f3517de3192fe350f4f436", size = 2670161, upload-time = "2026-12-09T23:43:43.737Z" },
 ]
 
 [[package]]

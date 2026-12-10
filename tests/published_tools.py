@@ -82,9 +82,14 @@ PUBLISHED_TOOLS = (
 )
 #: onejudge and oneharness are pinned here too, but each is read and verified by its
 #: own named function — onejudge's check also proves the `onejudge_sdk` import — so
-#: they stay outside the uniform table. Named so a caller enumerating
-#: `config/*.version` can say which files `PUBLISHED_TOOLS` is deliberately silent about.
-SEPARATELY_GATED_VERSION_FILES = frozenset({"onejudge.version", "oneharness.version"})
+#: they stay outside the uniform table. So is skilltest: `skilltest-sdk` installs no
+#: console script, its CLI being the binary bundled inside the package, which
+#: `tests/release_pins/test_skilltest_version.py` verifies. Named so a caller
+#: enumerating `config/*.version` can say which files `PUBLISHED_TOOLS` is deliberately
+#: silent about.
+SEPARATELY_GATED_VERSION_FILES = frozenset(
+    {"onejudge.version", "oneharness.version", "skilltest.version"}
+)
 #: The two halves of that table: what `uv.lock` installs, and what `bun.lock` does.
 PYPI_TOOLS = tuple(tool for tool in PUBLISHED_TOOLS if tool.registry == "pypi")
 NPM_TOOLS = tuple(tool for tool in PUBLISHED_TOOLS if tool.registry == "npm")
