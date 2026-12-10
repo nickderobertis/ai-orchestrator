@@ -12,6 +12,8 @@ checkout's configuration agrees with onefollowup on where drafts are; and the
 
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -34,6 +36,24 @@ RUNS_ROOT = "ONETASKGRAPH_SOURCES__FOLLOW_UP_RUNS__CONFIG__ROOT"
 #: its own environment layer, `ONEFOLLOWUP_DESTINATION`.
 DESTINATION = "stand-in-followups"
 DESTINATION_ENV = "ONEFOLLOWUP_DESTINATION"
+
+
+#: The ticket-record keys onefollowup leaves a private source's drafts out of when it writes the
+#: record to a source not declared private, as its README's "Private drafts" states: this
+#: checkout's `drafts` source is declared private and its `followups` board public, so a
+#: public ticket's record names none of its drafts in them, and the board's Drafts and
+#: Transcripts fields, which read two of them, stay empty.
+PRIVATE_DRAFT_KEYS = ("drafts", "draft_sources", "transcripts")
+
+
+def names_no_private_draft(record: Mapping[str, object]) -> bool:
+    """Whether a ticket record holds no private draft: each of `PRIVATE_DRAFT_KEYS` empty or
+    absent, and no qualified id in the private `drafts` source anywhere in it."""
+    source = follow_up_variables.source()
+    assert CHECKOUT_STORE["sources"][source]["visibility"] == "private", source
+    return not any(record.get(key) for key in PRIVATE_DRAFT_KEYS) and (
+        f'"{source}:' not in json.dumps(record, default=str)
+    )
 
 
 class Store(NamedTuple):

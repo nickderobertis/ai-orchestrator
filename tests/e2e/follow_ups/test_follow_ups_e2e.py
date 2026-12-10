@@ -622,12 +622,18 @@ def test_one_new_ticket_lands_on_the_destination_in_the_current_record_format(
     assert record["schema"] == 14
     assert record["created_by_run"] == verified.run
     assert front["status"] == "backlog"
+    # The board is public and the drafts private, so the record names none of its drafts, and
+    # every field but the two reading them shows a value.
+    assert follow_up_store.names_no_private_draft(record), record
     for field, path in _record_paths():
         value: object = record
         for key in path:
             assert isinstance(value, dict), (field, record)
             value = value.get(key)
-        assert value, (field, path, record)
+        if path[0] in follow_up_store.PRIVATE_DRAFT_KEYS:
+            assert not value, (field, path, record)
+        else:
+            assert value, (field, path, record)
 
 
 @pytest.mark.xdist_group("follow-ups")
@@ -700,7 +706,8 @@ def test_the_existing_ticket_keeps_its_record_body_and_comment_and_is_re_estimat
 ) -> None:
     """The seeded ticket in the schema-15 shape, after this run's evidence and re-estimate:
     every part but the estimate line as it was, its earlier evidence comment untouched and
-    counted, and its priority the rubric's for its record's `impact` and frequency."""
+    counted, its priority the rubric's for its record's `impact` and frequency, and its record
+    as it was but for the private drafts it named, which a write to the public board leaves out."""
     after = (verified.store.board / "tasks" / f"{EXISTING_ITEM}.md").read_text("utf-8")
     before_front, before_body, before_comments = _parts(verified.seeded)
     after_front, after_body, after_comments = _parts(after)
@@ -711,8 +718,11 @@ def test_the_existing_ticket_keeps_its_record_body_and_comment_and_is_re_estimat
 
     estimated = ("priority_estimate", "board_estimate", "priority")
     record, after_record = _record(before_front), _record(after_front)
-    assert {k: v for k, v in after_record.items() if k not in estimated} == {
-        k: v for k, v in record.items() if k not in estimated
+    assert not follow_up_store.names_no_private_draft(record), record
+    assert follow_up_store.names_no_private_draft(after_record), after_record
+    moved = (*estimated, *follow_up_store.PRIVATE_DRAFT_KEYS)
+    assert {k: v for k, v in after_record.items() if k not in moved} == {
+        k: v for k, v in record.items() if k not in moved
     }
     assert {k: v for k, v in after_front.items() if k not in ("metadata", "priority")} == {
         k: v for k, v in before_front.items() if k not in ("metadata", "priority")

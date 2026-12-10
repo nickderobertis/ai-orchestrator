@@ -1,14 +1,16 @@
 """onefollowup's tickets on the board's fields, through the real store, on both wires.
 
-The adopted onefollowup writes a ticket record carrying every value `onetaskgraph.yaml`'s
+The adopted onefollowup writes a ticket record carrying the values `onetaskgraph.yaml`'s
 `followups` source projects onto the board's seven text fields, and a kind's `projections`
-render more into the record's `projected`. One journey per destination, each driven with the
-real `onefollowup` and the installed plan store over a store of the journey's own, its only
-stand-ins the loopback wires: the GitHub board `tests/github_board.py` serves, and the Linear
-team `tests/linear_board.py` serves, which the journey's store routes every ticket of the
-owner's repositories to. That store is this checkout's `followups` source with its seven
-`metadata_fields` and one more reading `projected.who_is_affected`, which the journey's own
-`root-cause` kind — the shipped one with one `projections` entry — renders.
+render more into the record's `projected`. Its drafts are in a source declared private and the
+destination is public, so the record names none of them, and the Drafts and Transcripts fields
+reading them stay empty while the other five show their values. One journey per destination,
+each driven with the real `onefollowup` and the installed plan store over a store of the
+journey's own, its only stand-ins the loopback wires: the GitHub board `tests/github_board.py`
+serves, and the Linear team `tests/linear_board.py` serves, which the journey's store routes
+every ticket of the owner's repositories to. That store is this checkout's `followups` source
+with its seven `metadata_fields` and one more reading `projected.who_is_affected`, which the
+journey's own `root-cause` kind — the shipped one with one `projections` entry — renders.
 
 * **A new ticket's values reach the fields, and none of them its body**: a batch files one
   ticket in the shipped shape; on GitHub its item holds each record value on its field, as
@@ -18,8 +20,9 @@ owner's repositories to. That store is this checkout's `followups` source with i
   onetaskgraph#4039 as it stands on the `followups` board (its record relabelled 14 with every
   other key as there, and its body), written by the store onto a card its owning run filed, so
   that run's receipt binds it, is re-copied bound by that run, then given a later run's
-  evidence and re-estimate under a route that moves its priority and assignee. Every field
-  holds its value from #4039's record and every visible body part holds through both, the
+  evidence and re-estimate under a route that moves its priority and assignee. Every public
+  field holds its value from #4039's record, the two reading its private drafts are emptied by
+  the first write, and every visible body part holds through both, the
   one-unit fix's opening and the estimate line apart, and the priority and assignee read back
   as the re-estimate set them, on both wires: Linear's bound re-copy lands though the card was
   written since onefollowup's receipt. One known gap is pinned beside it: #4039's real card has
@@ -117,8 +120,15 @@ SEVEN = (
     ("Witnesses", ("witnesses",)),
     ("Verified at", ("verified_at",)),
 )
+#: The two that read a ticket's drafts, which stay empty on a ticket the store wrote to a public
+#: destination, since every draft is in the private `drafts` source; and the five showing a value.
+PRIVATE = tuple(
+    (name, path) for name, path in SEVEN if path[0] in follow_up_store.PRIVATE_DRAFT_KEYS
+)
+PUBLIC = tuple(field for field in SEVEN if field not in PRIVATE)
 PROJECTION = "who_is_affected"
 FIELDS = (*SEVEN, (PROJECTION_FIELD_NAME, ("projected", PROJECTION)))
+SHOWN = (*PUBLIC, (PROJECTION_FIELD_NAME, ("projected", PROJECTION)))
 #: The kind's one projection: the `Who is affected` part of a ticket's `## Impact`.
 PROJECTION_TEMPLATE = (
     "{% for part in ticket.section('Impact').parts if part.label == 'Who is affected' %}"
@@ -173,6 +183,7 @@ class Journey(NamedTuple):
     seeded: Read
     recopy_refused: list[str]
     recopied: Read
+    recopied_record: dict[str, object]
     reestimated: Read
     later_record: dict[str, object]
 
@@ -782,6 +793,7 @@ def _journey(root: Path, destination: Destination) -> Iterator[Journey]:
         # Its owning run's re-copy under the shipped kind, the ticket corrected to pass it.
         refused = _file(wired, plain, run, cause, _corrected(authored))
         recopied = _read(wired, seeded_item)
+        recopied_record = _record_of(wired, seeded_item)
         _reestimate(wired, routed, seeded_item, cause)
         reestimated = _read(wired, seeded_item)
         yield Journey(
@@ -792,6 +804,7 @@ def _journey(root: Path, destination: Destination) -> Iterator[Journey]:
             seeded_read,
             refused,
             recopied,
+            recopied_record,
             reestimated,
             _record_of(wired, seeded_item),
         )
@@ -811,16 +824,22 @@ def test_a_new_ticket_shows_every_record_value_and_the_projection_on_the_board(
     record = journey.new_record
     projected = record.get("projected")
     assert projected == {PROJECTION: "Readers of long listings."}, record
-    for name, path in FIELDS:
+    assert PRIVATE == (("Drafts", ("draft_sources",)), ("Transcripts", ("transcripts",)))
+    for name, path in SHOWN:
         value = _at(record, path)
         assert value, (name, record)
         assert journey.new.fields.get(name) == _shown(value), (name, journey.new.fields)
+    # The destination is public, so the record names none of its private drafts and the two
+    # fields reading them show nothing.
+    assert follow_up_store.names_no_private_draft(record), record
+    for name, _ in PRIVATE:
+        assert not journey.new.fields.get(name), (name, journey.new.fields)
 
 
 @pytest.mark.xdist_group("board-fields")
 def test_a_new_ticket_s_body_shows_none_of_its_metadata_values(journey: Journey) -> None:
     visible = _visible(journey.new.body)
-    for name, path in FIELDS[:-1]:
+    for name, path in PUBLIC:
         for line in _shown(_at(journey.new_record, path)).splitlines():
             assert line not in visible, (name, line, visible)
     assert "## Owning batches" not in visible and "## Owning runs" not in visible, visible
@@ -858,11 +877,17 @@ def test_the_seeded_ticket_stands_on_the_destination_as_the_board_holds_it(
         assert journey.seeded.fields.get(name) == _shown(_at(record, path)), name
 
 
-def _held_fields(read: Read) -> None:
-    """Each of the seven fields still holds the value #4039's own record gives it."""
-    record = _board_record()
-    for name, path in SEVEN:
-        assert read.fields.get(name) == _shown(_at(record, path)), (name, read.fields)
+def _held_fields(read: Read, record: Mapping[str, object]) -> None:
+    """Each of the five public fields still holds the value #4039's own record gives it, and
+    the two reading its drafts are emptied with them by the store's write of ``record`` to the
+    public destination, as the record now held there names none."""
+    board = _board_record()
+    assert not follow_up_store.names_no_private_draft(board), board
+    assert follow_up_store.names_no_private_draft(record), record
+    for name, path in PUBLIC:
+        assert read.fields.get(name) == _shown(_at(board, path)), (name, read.fields)
+    for name, _ in PRIVATE:
+        assert not read.fields.get(name), (name, read.fields)
 
 
 def _without_estimate(body: str) -> str:
@@ -882,7 +907,7 @@ def test_a_bound_recopy_drops_only_the_one_unit_fix_s_opening_paragraph(journey:
     assert _without_estimate(recopied.body) == expected
     assert (recopied.title, recopied.status) == (seeded.title, seeded.status)
     assert (recopied.priority, recopied.assignees) == (seeded.priority, seeded.assignees)
-    _held_fields(recopied)
+    _held_fields(recopied, journey.recopied_record)
 
 
 @pytest.mark.xdist_group("board-fields")
@@ -890,7 +915,7 @@ def test_a_later_re_estimate_moves_priority_and_assignee_and_keeps_the_rest(
     journey: Journey,
 ) -> None:
     recopied, reestimated = journey.recopied, journey.reestimated
-    _held_fields(reestimated)
+    _held_fields(reestimated, journey.later_record)
     assert _without_estimate(reestimated.body) == _without_estimate(recopied.body)
     assert (reestimated.title, reestimated.status) == (recopied.title, recopied.status)
     assert recopied.priority != ROUTED_PRIORITY, recopied
