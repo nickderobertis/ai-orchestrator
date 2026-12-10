@@ -367,6 +367,9 @@ read API and view to 0.97.0, which links that engine: a GitHub Projects or Linea
 its design approval as one comment beside the document, reopening an attested approval item
 runs the adapter's `undo` so a later **Approve** records it again, and the **Action items**
 page answers the approval question itself.
+The adoption after that moves the onetaskgraph CLI alone to 0.18.7, whose `project copy` writes
+each dependency link once, so GitHub no longer refuses a reviewed plan's repeated link as already
+taken and the copy no longer deletes the issues it created.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
