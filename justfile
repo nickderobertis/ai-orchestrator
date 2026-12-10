@@ -425,27 +425,6 @@ review-plan-records plan destination="plans":
     ORCHESTRATOR_REVIEW_DESTINATION={{ quote(destination) }} exec scripts/plan-store.sh scripts/onepipeline.sh plan review {{ quote(plan) }} \
         --kind plan-review --by review-plan --bar "$bar" --launch-config config/onepipeline.launch.yaml
 
-# `just approve-design <source>:<project> [run]` records the user's approval on the board
-# copy's design document — `onetaskgraph document attest --kind design-approval`, under the
-# design-doc template's digest — and, given the planning run, attests its waiting
-# `approve-design` node. The engine keeps driving a run past a human attestation, so the run
-# is not adopted after it. Editing the document or the template voids it; `just orchestrate`'s
-# launch check refuses the plan until it is approved again.
-[group("planning")]
-[doc("Record the user's approval of a plan's design document and release the planning run.")]
-approve-design plan run="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    plan={{ quote(plan) }}
-    document=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
-        --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive |
-        jq -er --arg plan "$plan" '[.items[].id] | if length == 1 then .[0] else error("approve-design: \($plan) holds \(length) design documents rendered from onepipeline:design-doc, not one; write it with just finish-plan \($plan) when there is none, or remove all but the current one with the plan store, then retry") end')
-    bar=$(scripts/onepipeline.sh template resolve design-doc --json | jq -er '.digest | select(type == "string" and . != "")') ||
-        { echo "approve-design: the engine resolved no design-doc template digest to record the approval under; repair the template until 'scripts/onepipeline.sh template check design-doc' passes, then retry" >&2; exit 2; }
-    scripts/plan-store.sh .venv/bin/onetaskgraph document attest "$document" --kind design-approval --by approve-design \
-        --bar "$bar" --no-interactive
-    [ -z {{ quote(run) }} ] || scripts/onepipeline.sh attest {{ quote(run) }} approve-design
-
 # Render one Mermaid source to the PNG a design document references: `just render-diagram
 # <source.mmd> <output.png>`. The locked mermaid-cli draws it in the locked font, on the
 # Chromium the locked Playwright names, at an 880-px page; the committed
@@ -460,11 +439,16 @@ render-diagram *args:
 # `just copy-plan <source>:<project> [destination]` copies a plan, its tasks and its
 # documents with `onetaskgraph project copy`; attestations travel with the copy. Run as the
 # planning road's `copy` step, where the engine names `ONEPIPELINE_STEP_OUTPUTS`, it also
-# publishes `{"design_url": …}`: the location the copy recorded, in the plan's design
-# document's `onetaskgraph.copy_locations`, for the board copy of that document — its `url`,
-# or the `path` a local Markdown destination records. Exit 1 then refuses, publishing
-# nothing, a plan holding no design document rendered from `onepipeline:design-doc` or
-# several, or one whose copy recorded no location for it in `destination`.
+# publishes `{"design_url", "design_document", "design_approval_key"}` for the plan's one
+# design document, the document rendered from `onepipeline:design-doc`: the location of its
+# copy in `destination` as the copy recorded it in `onetaskgraph.copy_locations` — its `url`,
+# or the `path` a local Markdown destination records — the qualified id of that copy as
+# `onetaskgraph.copies` records it, and the key `onetaskgraph document approval snapshot`
+# answers for that copy under kind `design-approval` and the design-doc template's digest. The
+# approval question quotes the id and the key, and the `design-approval` adapter
+# (`scripts/design-approval.sh`) records the approval against them. Exit 1 then refuses,
+# publishing nothing, a plan holding no design document or several, or one whose copy
+# recorded no copy or no location for it in `destination`.
 [group("planning")]
 [doc("Copy a plan, its tasks and its documents onto the plan board.")]
 copy-plan plan destination="plans":
@@ -476,15 +460,26 @@ copy-plan plan destination="plans":
     [ -n "${ONEPIPELINE_STEP_OUTPUTS:-}" ] || exit 0
     listed=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
         --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive)
-    url=$(jq -er --arg plan "$plan" --arg to "$destination" '
-        "copy-plan: the copy of \($plan) into \($to) recorded no design-document location to publish as design_url" as $none
+    copied=$(jq -ec --arg plan "$plan" --arg to "$destination" '
+        "copy-plan: the copy of \($plan) into \($to) recorded no design-document copy to publish" as $none
         | .items
         | if length == 0 then error("\($none): \($plan) holds no design document rendered from onepipeline:design-doc; write it with just finish-plan \($plan), then retry")
           elif length > 1 then error("copy-plan: \($plan) holds \(length) design documents rendered from onepipeline:design-doc, not one, so which to link is unclear; remove all but the current one with the plan store, then retry")
-          else (.[0].item.metadata["onetaskgraph.copy_locations"][$to].location // {}) as $at
-          | ($at.url // $at.path // error("\($none): its design document \(.[0].id) holds no onetaskgraph.copy_locations entry for \($to); rerun just copy-plan \($plan) \($to), then retry")) end' <<<"$listed") ||
+          else .[0] as $design | $design.item.metadata as $metadata
+          | ($metadata["onetaskgraph.copies"][$to] // error("\($none): its design document \($design.id) holds no onetaskgraph.copies entry for \($to); rerun just copy-plan \($plan) \($to), then retry")) as $copy
+          | ($metadata["onetaskgraph.copy_locations"][$to].location // {}) as $at
+          | {design_url: ($at.url // $at.path // error("copy-plan: the copy of \($plan) into \($to) recorded no design-document location to publish as design_url: its design document \($design.id) holds no onetaskgraph.copy_locations entry for \($to); rerun just copy-plan \($plan) \($to), then retry")),
+             design_document: $copy} end' <<<"$listed") ||
         exit 1
-    jq -n --arg url "$url" '{design_url: $url}' >"$ONEPIPELINE_STEP_OUTPUTS"
+    bar=$(scripts/onepipeline.sh template resolve design-doc --json | jq -er '.digest | select(type == "string" and . != "")') ||
+        { echo "copy-plan: the engine resolved no design-doc template digest to read the design document's approval key under; repair the template until 'scripts/onepipeline.sh template check design-doc' passes, then retry" >&2; exit 1; }
+    document=$(jq -r .design_document <<<"$copied")
+    snapshot=$(scripts/plan-store.sh .venv/bin/onetaskgraph document approval snapshot "$document" \
+        --kind design-approval --bar "$bar" --json --no-interactive) || exit 1
+    outputs=$(jq -ec --argjson copied "$copied" '$copied + {design_approval_key: (.key | strings | select(. != ""))}' <<<"$snapshot") ||
+        { echo "copy-plan: the plan store's approval snapshot of $document named no key: $snapshot; repair what it names, then retry" >&2; exit 1; }
+    printf '%s\n' "$outputs" >"$ONEPIPELINE_STEP_OUTPUTS" ||
+        { echo "copy-plan: the step outputs could not be written to $ONEPIPELINE_STEP_OUTPUTS; make its directory writable and free space there, then rerun just copy-plan {{plan}} {{destination}}" >&2; exit 1; }
 
 # Read the next planner surface, with the events that led to it: `just channel-next
 # <run-id>`.

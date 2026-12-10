@@ -43,14 +43,28 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
     # tool and the family, so `tests/test_linked_libraries.py`'s onefollowup gate reads it.
     ONEFOLLOWUP_PLAN_STORE: Divergence(
         linked="0.18.0",
-        pinned="0.18.3",
+        pinned="0.18.6",
         because=(
             "onefollowup-cli 0.19.1, adopted so a refused copy keeps only its own landing "
             "source's tickets from being filed, links onetaskgraph 0.18.0, while this host pins "
-            "0.18.3, the release the adopted engine 0.129.1 links, whose copy keeps a record's "
-            "attestations across a tracker's equivalent formatting and whose GitHub requests "
-            "reconnect after an idle pool; an onefollowup-cli release linking onetaskgraph "
-            "0.18.3, adopted between runs, retires it"
+            "0.18.6, whose copy keeps a record's attestations across a tracker's equivalent "
+            "formatting and whose `document approval` verbs record the design approval, on a "
+            "GitHub Projects or Linear copy as one comment; an onefollowup-cli release linking "
+            "onetaskgraph 0.18.6, adopted between runs, retires it"
+        ),
+    ),
+    "onetaskgraph": Divergence(
+        linked="0.18.3",
+        pinned="0.18.6",
+        because=(
+            "the host's `design-approval` adapter (`scripts/design-approval.sh`) runs the "
+            "onetaskgraph CLI's `document approval` verbs, which from 0.18.6 record a GitHub "
+            "Projects or Linear copy's approval as one comment beside the document, and "
+            "`just copy-plan` runs its `project copy`, which keeps that comment across an "
+            "unchanged re-copy; the adopted engine 0.129.2 links 0.18.3, whose attestation "
+            "check reads the record those verbs write, so its launch accepts what the adapter "
+            "records (`tests/e2e/planning/design_approval.py`); an onepipeline release linking "
+            "onetaskgraph 0.18.6, adopted between runs, retires it"
         ),
     ),
 }

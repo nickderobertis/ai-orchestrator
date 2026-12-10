@@ -6,7 +6,19 @@
 #
 # One phase hook, and no host code beyond the thin command that raises it. A plan's design
 # review is not a hook: it is the planning run's own `approve-design` human node
-# (`templates/planning/`), which `just approve-design` attests.
+# (`templates/planning/`), whose question names the `design-approval` adapter below and the
+# board copy's design document with the key its `copy` step read. Answering it **Approve** — on
+# the Action items page, or by a manager relaying the user's approval with `just human-items
+# answer` — runs that adapter before the engine records the answer and attests the step.
+#
+#   * `design-approval` — `scripts/design-approval.sh`, a thin wrapper over the plan store's
+#     `document approval record` and `undo` under kind `design-approval`, recording against
+#     the design-doc template's current digest, the bar the launch check reads. A key that no
+#     longer names the document's content or that bar records nothing, and the engine raises
+#     a replacement question for the current one. On a GitHub Projects or Linear copy the
+#     record is the one approval comment the store keeps, labelled `Design`. Reopening the
+#     answered question — on the page or with `just human-items reopen`, its step attested or
+#     not — runs the undo, which withdraws the approval until the next Approve records it.
 #
 #   * `follow-up-review` — over every ticket a follow-up batch created or updated; the
 #     engine's `ticket_review` aggregation derives its priority, groups the links, and
@@ -28,6 +40,10 @@
 human_items:
   enabled: true
   task_source: human-public
+  approval_adapters:
+    design-approval:
+      command: [scripts/design-approval.sh, record]
+      undo: [scripts/design-approval.sh, undo]
   hooks:
     - phase: follow-up-review
       kind: task

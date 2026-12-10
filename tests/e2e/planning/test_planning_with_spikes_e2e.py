@@ -16,7 +16,8 @@ One sequence on one bench (`planning_bench`), every step through the real recipe
    every task and the project), write the design document, copy it all to the bench's
    `board` source, and wait at `approve-design`.
 2. The orchestrate recipe on the board copy is refused by the registered launch check
-   naming the missing `design-approval`, and accepted once `just approve-design` records it.
+   naming the missing `design-approval`, and accepted once the person answers Approve on the
+   planning run's design question, whose adapter records it.
 3. Three more launch-gate cases on that copy: its description edited after review, the
    planner graph's judge configuration changed so the bar moves, and its design document
    edited after approval. Each is refused naming the record and its reason, and accepted
@@ -48,6 +49,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
+import design_approval
 import plan_words
 import pytest
 from conftest import git
@@ -491,7 +493,9 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         "FAKE_BACKEND_OBSERVER_LOSES": "1",
     }
     unapproved = just(bench_, "orchestrate", copy, "--dag-graph", "off")
-    assert just(bench_, "approve-design", copy, planning_run).returncode == 0
+    question = design_approval.standing(bench_, planning_run)
+    answered = design_approval.approved_by_person(bench_, str(question["id"]))
+    assert answered.returncode == 0, answered.stdout + answered.stderr
     approved = _launch(bench_, copy, losing)
 
     # A board source stores no template answers, so the edit answers the words every record
@@ -544,7 +548,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         f"graph={graphed.stdout.strip()}",
     )
     design_edited = just(bench_, "orchestrate", copy, "--dag-graph", "off")
-    assert just(bench_, "approve-design", copy).returncode == 0
+    design_approval.approved_without_a_run(bench_, copy)
     failed = _launch(bench_, copy, losing)
     failed_log = _hook_log(bench_, failed.run, "failure") + _hook_log(bench_, failed.run, "success")
     remote_after_failure = _remote_branches(identity)

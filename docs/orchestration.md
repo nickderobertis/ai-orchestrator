@@ -34,7 +34,7 @@ one plan at a time until 2026-08-29, and the local Markdown store this repositor
 to in the meantime is gone: the two defects that forced it were repaired upstream and
 adopted here as onetaskgraph 0.2.12 — a release this host has since moved past — and,
 in the engine that carries the write-back repair and every release since,
-onepipeline 0.129.1. The whole of that reasoning —
+onepipeline 0.129.2. The whole of that reasoning —
 the defects, the releases, what was measured against the real board, and why the retreat
 was undone by deleting a source rather than repointing this one — is recorded once, in
 [Where a plan of this repository
@@ -234,8 +234,8 @@ document, never vote, so a task naming no repository never decides the home; the
   because the store reads the board's `public` field and each named repository's visibility,
   once per store invocation and before that invocation's first write, and creates no issue a
   public repository would expose; an existing issue is never moved.
-- **Such a plan is approved and launched where it lives**: `just approve-design
-  <source>:<project>` records the approval on its private design document, and `just orchestrate
+- **Such a plan is approved and launched where it lives**: answering its planning run's design
+  question **Approve** records the approval on its private design document, and `just orchestrate
   <source>:<project>` runs the canonical graph as one run, each settlement written back to its
   task's own private item and mirrored to a public task's view; the view is never a node. A
   person's edit to the approved document is a change the launch
@@ -270,8 +270,8 @@ elsewhere goes into one member project in that source (never a private plan's pu
 which stay canonical in its home and reach `plans` only as the views above), tied to the home by
 `onetaskgraph.members` on the home and `onetaskgraph.member_of` on the member. The plan's
 `onetaskgraph.copies` metadata names the home's qualified id wherever it landed (`onetaskgraph
-project show <plan> --json`); `just approve-design <home>`
-records the approval on the design document wherever it is, and `just orchestrate <home>` runs
+project show <plan> --json`); the planning run's design question names the design
+document's copy wherever it landed, its **Approve** records the approval there, and `just orchestrate <home>` runs
 the home with its members as one run, writing each settlement to the task's own item.
 
 A public-only plan copies onto `plans` exactly as before.
@@ -304,8 +304,8 @@ board**, and `just plan` performs everything down to the approval as one plannin
 
 ```sh
 just plan brief.md                       # draft → spikes (and finalize) → check → review →
-                                         # design → copy, then waits at approve-design
-just approve-design plans:<project> <run> # the user's approval of the copy they read
+                                         # design → copy, then waits at approve-design,
+                                         # whose question the user answers Approve
 just orchestrate plans:<project>
 ```
 
@@ -329,8 +329,8 @@ which is the point of it. Its members, in order:
 | `check` | command | `just check-plan <plan>`: the engine's plan load, then the user-words check |
 | `review` | command | `just review-plan-records <plan> <destination>`: `onepipeline plan review` through this host's plan-edit hook |
 | `design` | design-doc writer, `graphs/design-doc.yaml` | renders the design document as a document of the plan |
-| `copy` | command | `just copy-plan <plan> <destination>`, publishing the step output `design_url` |
-| `approve-design` | `kind: human` | raises the question asking the user to approve the board copy's design, linking `design_url` |
+| `copy` | command | `just copy-plan <plan> <destination>`, publishing the step outputs `design_url`, `design_document` and `design_approval_key` |
+| `approve-design` | `kind: human` | raises the question asking the user to approve the board copy's design, linking `design_url`; its **Approve** runs the `design-approval` adapter on `design_document` and `design_approval_key` |
 
 **A replan starts from what its run wrote, and the plan it edits holds none of it.** `just
 refresh-plan <source>:<project> [destination]` acts only on a plan that records a copy in
@@ -436,7 +436,7 @@ or under **Decided** in the description's overview; the checklist runs with
 
 **Review records and design approvals written before this road are void.** They were
 records of the retired host modules, and nothing converts them: re-earn each with `just
-review-plan` and a fresh `just approve-design`.
+review-plan` and a fresh approval, answering the design question `just finish-plan` raises.
 
 **`just check-plan <source>:<project>`** is the engine's own plan load, `onepipeline plan
 check`; exit 1 is a refusal. The load asks the `onevcs` it links whether each release
@@ -450,16 +450,21 @@ behind a producer whose default is listed there `default-taken`.
 metadata, its attestations included, and the plan's documents. A copy between local Markdown
 projects files every task under the project it landed as, and a board copy gets the ids the
 board assigns. Run as that step, where the engine names `ONEPIPELINE_STEP_OUTPUTS`, it also
-publishes `design_url`: the location the copy recorded in the design document's
-`onetaskgraph.copy_locations` for the destination, its `url` on a board or its `path` on a
-local Markdown source. A plan with no design document, or several, or a copy that recorded
-no location for it fails the step naming which, and publishes nothing.
+publishes three values for the plan's one design document: `design_url`, the location the copy
+recorded in its `onetaskgraph.copy_locations` for the destination, its `url` on a board or its
+`path` on a local Markdown source; `design_document`, the qualified id of its copy there as
+its `onetaskgraph.copies` records it — never the authoring id or that location; and
+`design_approval_key`, the opaque key `onetaskgraph document approval snapshot <copy> --kind
+design-approval --bar <design-doc digest>` answers for the copy as it stands. A plan with no
+design document, or several, or a copy that recorded no copy or no location for it fails the
+step naming which, and publishes nothing.
 
 **Where the destination holds what landed is read back out of it rather than composed.** A
 destination decides its own native ids, so the copy is found through the store's own
 `onetaskgraph.copies` record on the plan (`onetaskgraph project show <plan> --json`), and the
 planning run's `approve-design` item links the user to the design document there, through
-the `copy` step's published `design_url`.
+the `copy` step's published `design_url`, and approves that copy, through `design_document`
+and `design_approval_key`.
 
 ### Approving the design document a plan is read as
 
@@ -506,14 +511,34 @@ board holds no stored answers, so it is regenerated there with the whole answers
 as `--answers FILE`. Never edit the body by hand: an edited body is no longer the rendering
 its provenance records.
 
-*What is recorded, and where.* `just approve-design <source>:<project> [run]` records an
-attestation of kind `design-approval` on the plan's one document rendered from
-`onepipeline:design-doc` — `onetaskgraph document attest --kind design-approval --by
-approve-design` — under the design-doc template's digest as `onepipeline template resolve
-design-doc --json` states it. It goes on the board copy, because that is the copy the user
-read; given the planning run's id it also attests the run's waiting `approve-design` node,
-which the run's own driver goes on from, so nothing adopts it. Editing the document voids the attestation, and so does
-changing the template; whether it is still `valid` is the store's answer.
+*What is recorded, and where.* The planning run's `approve-design` question carries an
+`approval` the engine binds to the `design-approval` adapter `.onepipeline/config.yaml`
+registers, its reference the copy step's `design_document` and `design_approval_key`.
+Answering it **Approve** — a person on the **Action items** page, or a manager relaying an
+approval the user gave in chat with `just human-items answer <item> --choice approve --text
+"<their words>" --as user` — has the engine run [`scripts/design-approval.sh`](../scripts/design-approval.sh)
+`record` before it records the answer or attests the step. That is `onetaskgraph document
+approval record --kind design-approval`, under the design-doc template's digest as
+`onepipeline template resolve design-doc --json` states it: an attestation of kind
+`design-approval` on the board copy, because that is the copy the user read, `by` the actor
+the engine names and its note naming on whose behalf. The store writes it only while the key
+still names the copy's content and that digest; otherwise it writes nothing and answers the
+current key, and the engine refuses the answer with "Re-read the current document" and raises
+a replacement question for the content as it stands. On a GitHub Projects or Linear copy the
+record is the one approval comment the store keeps on the document, its one visible line naming
+**Design** and the approver, the details collapsed beneath it; a later approval edits that
+comment in place and a withdrawal deletes it. That comment is the store's to write and read:
+nothing here reads, writes or parses it, and `onetaskgraph document attestation check` is how
+it is read. Nothing attests the document or the run directly: an `onepipeline attest` of the
+step is refused until the item records the approval. Editing the document voids the
+attestation, and so does changing the template; whether it is still `valid` is the store's
+answer. An unchanged re-copy keeps it.
+
+*Withdrawing an approval is reopening its item.* `just human-items reopen <item>`, or
+**Reopen** on the **Action items** page, of the answered question — its step attested or not —
+runs the adapter's `undo`, which removes the record (on a board, deletes the comment), and the
+item stands open again: the launch refuses the plan until a later **Approve** on that item
+records it again, with no second attest.
 
 *What the launch refuses, and how it says which.* `config/onepipeline.launch.yaml` registers
 [`scripts/plan-attestation-check.sh`](../scripts/plan-attestation-check.sh) under `checks`,
@@ -522,8 +547,9 @@ the plan once for every record not `valid`, as the store's filtered check answer
 loaded task that is not `done`, not `cancelled` and not a member project's, and the project, for
 `plan-review` under the planner's current bar, and the design document for `design-approval` under the
 template's digest — `absent` when the plan holds no design document. Each refusal names the
-record, its kind, the store's state and reason, and the repair: `just review-plan` or `just
-approve-design`. A planning or follow-up run launches under
+record, its kind, the store's state and reason, and the repair: `just review-plan`, or the
+user's **Approve** on the plan's design question, raised afresh by `just finish-plan` when the
+document or the template changed. A planning or follow-up run launches under
 `config/onepipeline.workflows.yaml`, which registers no check, so nothing about it is
 exempted by recognising its shape.
 
@@ -539,7 +565,7 @@ It never writes the project's title, description or labels, and on an item it na
 the fields a projection changed — the status word, the engine's own `onepipeline.*` keys,
 and, where the node's definition moved, its title, body, `delivers` and `depends_on` — so
 a body somebody authored on the board survives every settlement of every run launched from
-it, re-read on the adopted onepipeline 0.129.1, and a person's edit to any field stands
+it, re-read on the adopted onepipeline 0.129.2, and a person's edit to any field stands
 until the run next changes that same field. Below the 0.16.3 that fixed it, it did not:
 the shadow project a copy wrote over the board was built with the body hardcoded to an
 empty string and the copy is a total replacement by contract, so every destination
@@ -561,7 +587,7 @@ is written, and the destination is left exactly as it was. A read that could fal
 a default is a read that can delete, so this is the property that makes the preservation
 above worth anything. It is held in onepipeline's own suite rather than here: since
 https://github.com/nickderobertis/onepipeline/pull/542 the engine — the adopted onepipeline
-0.129.1 among them — reads and projects plans through the linked onetaskgraph crates and
+0.129.2 among them — reads and projects plans through the linked onetaskgraph crates and
 ignores `ONETASKGRAPH_BIN`, so no host seam can
 inject a refused read into the store in process any more, and
 `store::a_refusal_of_the_member_read_the_copy_or_the_project_read_stops_the_retry_timer`
@@ -574,7 +600,7 @@ prompt first retry to a one-minute ceiling instead of retrying about four times 
 resets that schedule once it recovers, and retries until the projection lands; stopping or
 settling stays prompt during a long backoff. Since
 https://github.com/nickderobertis/onepipeline/pull/285, in force on the adopted onepipeline
-0.129.1, that schedule answers only the failures a retry can change. A projection the store
+0.129.2, that schedule answers only the failures a retry can change. A projection the store
 **refuses**, by the `class` of its own failure document, is reported once and put on no
 timer: the driver's line and the finding the run raises each carry the store's `class` and
 `kind` and say the projection is attempted again when the run's graph next changes. A
@@ -911,7 +937,7 @@ The tracked-plan contract is the published `onepipeline` plan schema, and declar
 a `schema_version` is required: a plan that omits it, or declares a number this
 build does not read, is refused at launch naming the ones it does. **Write version
 3** — what every plan here declares, and the one the fields below describe. The
-adopted `onepipeline` 0.129.1 also still reads 2 and 1, so an older plan file an
+adopted `onepipeline` 0.129.2 also still reads 2 and 1, so an older plan file an
 operator kept a copy of launches rather than failing; that is a courtesy to old
 copies, not a version to write. There is no compatibility ladder to read a version
 number against any more — the node shapes this repository grew through its own
@@ -1090,7 +1116,7 @@ sibling, `oneagentgraph validate graphs/dag-scope.yaml`.
   not claim one. A member's own `task` **replaces** it, so a member that claims one
   must interpolate it back in to learn which run it is on. `onepipeline` does also
   export `ONEPIPELINE_RUN_ID`, set to the run id, to an observer member — measured
-  against onepipeline 0.129.1 by dumping both sides of a monitor member's whole
+  against onepipeline 0.129.2 by dumping both sides of a monitor member's whole
   environment on the suite's real launches, their paid model doubled: the judge side by
   the probe `tests/e2e/observer_environment.py` stands in for the judge command with, the
   agent side by the stand-in harness's monitor turn recording all of it.
@@ -1494,7 +1520,7 @@ from the end of a harness transcript, and named its identity against
 The channel directory is the run's own, and the judge command composes it from
 `ONEPIPELINE_RUNS_DIR` and `ONEPIPELINE_RUN_ID`, which the engine exports to both sides
 of an observer member — `ONEPIPELINE_RUN_ID` set to the run id, measured against
-onepipeline 0.129.1 in the judge command's own environment on a real launch, and re-taken
+onepipeline 0.129.2 in the judge command's own environment on a real launch, and re-taken
 on every gate run by `tests/e2e/launch_monitor_observer/test_orchestrate_launch_e2e.py`.
 
 | Frame | What the binding does |
@@ -1665,7 +1691,7 @@ once](#a-planner-writes-a-reply-once).
 `ONEPIPELINE_RUN_ID` names the run to ask on, and an unset one is refused rather than
 guessed at. What sets it depends on the launch, measured per shape by
 `tests/ask_seam/launch/test_launch_ask_seam_e2e.py`: **every node dispatch of a run carries it
-as of onepipeline 0.129.1**, composed where the dispatch is made, so all three `just
+as of onepipeline 0.129.2**, composed where the dispatch is made, so all three `just
 orchestrate` shapes reach a worker that can ask. That names the release in force rather
 than the one it arrived in — `executor::dispatch_env` has composed the pair since
 https://github.com/nickderobertis/onepipeline/pull/76, and `AGENTS.md` carries that
@@ -1941,7 +1967,7 @@ events stay the record of what an edit became, and are where a `queued` one is r
 **A `queued` receipt resolves even across a driver's death.** A driver claims an
 envelope — moves the channel's command cursor past it — before it answers it, so one
 that died between the two used to take the claimed edits and notes with it. On the
-adopted onepipeline 0.129.1 every record an envelope's effects leave — `edit-committed`,
+adopted onepipeline 0.129.2 every record an envelope's effects leave — `edit-committed`,
 `command-accepted`, `edit-rejected` and `note-shown` — names that `envelope`, and `just
 orchestrate --adopt` replays each envelope the dead driver claimed and never answered
 exactly once: one the journal already shows applied is answered from that record rather
@@ -3599,7 +3625,7 @@ the contract.
 
 **A landing a manager starts is owed the same way, from before it acts until it closes.**
 `just publish-branch`, `just repo-recover` and `just integrate` run the engine's own landing
-verbs, which on the adopted onepipeline 0.129.1 register each landing as supervised work of the
+verbs, which on the adopted onepipeline 0.129.2 register each landing as supervised work of the
 session that started it — in the live flow of that session the verb runs inside, or in a
 flow registered for that landing alone — before drafting, preparing or pushing anything,
 and print it:
@@ -4031,11 +4057,14 @@ going.
   it drops the step and detaches what depends on it.
 * **A planning run's `approve-design` step** is one of those nodes: its item is a question to
   the user, titled with the plan's title, linking the board copy's design document and
-  offering one **Approve** choice, any other answer being the changes they want. The manager
-  reads the answer, and `just approve-design <copy> <run>` records the approval and attests
-  the step, or the plan is revised. Answering the item alone attests the step without
-  recording an approval, so the launch gate, which reads the approval record and never the
-  item, still refuses the plan until `just approve-design` has run.
+  offering one **Approve** choice, any other answer being the changes they want. Its
+  **Approve**, on the **Action items** page or relayed by a manager from chat with `just
+  human-items answer`, runs the `design-approval` adapter, which records the approval the
+  launch gate reads on the board copy, and the engine then attests the step; one page answer
+  needs no manager step after it. Any other answer records nothing and attests nothing, and
+  the plan is revised. Reopening the answered item, on the page or with `just human-items
+  reopen`, withdraws the approval through the adapter's `undo`, and its next **Approve**
+  records it again.
 * **A follow-up batch's review**: one task per batch, holding nothing, linking every ticket
   the batch created or updated once, grouped by priority with a separate "No priority"
   group, by the engine's `ticket_review` rule. onefollowup's `settle` runs the configured
@@ -4163,9 +4192,12 @@ not planned, on GitHub Projects — never as completed.
 whatever else happens, so nothing but a person retires it.
 
 **A resolution can be taken back or annotated.** `just human-items reopen <item>` returns a
-completed, dismissed or expired item to open, its hold with it, and clears its expiry; the engine refuses an answered
-question, a `kind: human` node's item and anything else the engine itself resolved, and says why
-in the item's `reopen` field, so the CLI and the page give one answer. `just human-items
+completed, dismissed or expired item to open, its hold with it, and clears its expiry. An
+answered item bound to an approval adapter — a planning run's design question among them, its
+step attested or not — reopens by running that adapter's `undo` first, which withdraws the
+approval; the engine refuses any other answered question, a `kind: human` node's item and
+anything else the engine itself resolved, and says why in the item's `reopen` field, so the CLI
+and the page give one answer. `just human-items
 note <item>`, its text given as `--text`, comments on a completed item or states a dismissed one's reason, and
 releases nothing.
 
@@ -4274,7 +4306,7 @@ engine collapsed `context` into it and removed `context` from the reply envelope
 outright, so an envelope still carrying that op is refused by name at the wire. The
 field set, each field's default, and the dispositions the op answers with are declared
 once, on `onepipeline::channel::Command::Note`; everything below derives from that
-declaration as it stands in onepipeline 0.129.1 rather than restating it independently.
+declaration as it stands in onepipeline 0.129.2 rather than restating it independently.
 
 A note carries `id`, a required `addressee` of `worker`, `supervisor` or `both`,
 `text`, and four optional fields: a `criterion`; a `deliver` of `live`, `turn-end` or
@@ -4432,7 +4464,7 @@ outcome` — is answered by that next driver before anything it claims itself, s
 lost.
 
 **A `cancel` does not wait behind a note its node never answers.** On the adopted
-onepipeline 0.129.1 a `cancel` its envelope would apply refuses, in its node's
+onepipeline 0.129.2 a `cancel` its envelope would apply refuses, in its node's
 conversation's place, each note to that node still outstanding — offered or waiting
 behind another — with a reason naming the cancelling envelope, so no turn is presented
 with it; each such refusal is the note's own `edit-rejected` record, and the notes'

@@ -2,7 +2,7 @@
 
 The same road `test_linear_copy_keeps_clearance_e2e.py` takes to Linear, onto the board every
 plan of this repository is copied to: review in `authoring`, `just copy-plan`, the engine's
-own review of the copy, `just approve-design` on the copy, an unchanged re-copy, and `just
+own review of the copy, the design question answered Approve, an unchanged re-copy, and `just
 orchestrate` from the copy. GitHub keeps a long form as it is sent, so this is the road with
 no rewrite to survive, held so the store that carries a review across Linear's formatting
 still carries it here.
@@ -14,15 +14,17 @@ layer of the journey's own so no host source is built.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from collections.abc import Iterator
+from typing import NamedTuple
 
 import copied_clearance as road
 import onetaskgraph_user_layer
 import pytest
 from copied_clearance import APPROVAL, REVIEW
-from github_board import _serving_board
+from github_board import BOARD, _serving_board
 from planning_bench import bench
 
 pytestmark = [
@@ -33,8 +35,15 @@ pytestmark = [
 PLANS = "plans"
 
 
+class Kept(NamedTuple):
+    road: road.Kept
+    #: The body of every comment the board holds on the design document's copy, once the
+    #: road has launched.
+    design_comments: list[str]
+
+
 @pytest.fixture(scope="module")
-def kept(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[road.Kept]:
+def kept(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[Kept]:
     if shutil.which("just") is None:
         pytest.skip("just is not installed")
     tmp = tmp_path_factory.mktemp("github-clearance")
@@ -51,36 +60,53 @@ def kept(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Itera
             ONETASKGRAPH_SOURCES__PLANS__CONFIG__PACING__MIN_MUTATION_INTERVAL_MS="0",
         )
         try:
-            yield road.kept(bench_, f"kept-{os.getpid()}", PLANS)
+            travelled = road.kept(bench_, f"kept-{os.getpid()}", PLANS)
+            native = travelled.copy.design.split(":", 1)[1]
+            yield Kept(travelled, BOARD.comments_on(native))
         finally:
             road.stopped(bench_)
 
 
-def test_the_review_travels_to_the_board_and_the_engine_reads_it_valid(kept: road.Kept) -> None:
-    assert len(kept.reviewed) == 3, kept.reviewed
+def test_the_review_travels_to_the_board_and_the_engine_reads_it_valid(kept: Kept) -> None:
+    assert len(kept.road.reviewed) == 3, kept.road.reviewed
     for role in ("project", "route", "docs"):
-        assert kept.copy_attested[role] == kept.source_attested[role], role
-    read = kept.engine_read
+        assert kept.road.copy_attested[role] == kept.road.source_attested[role], role
+    read = kept.road.engine_read
     assert read.returncode == 0, read.stdout + read.stderr
     assert "reviewed 0 records" in read.stdout, read.stdout
     assert "3 already held a valid plan-review attestation" in read.stdout, read.stdout
 
 
-def test_the_board_copy_is_refused_only_for_its_missing_approval(kept: road.Kept) -> None:
-    unapproved = kept.unapproved
+def test_the_board_copy_is_refused_only_for_its_missing_approval(kept: Kept) -> None:
+    unapproved = kept.road.unapproved
     assert unapproved.result.returncode != 0 and unapproved.run is None, unapproved.result.stderr
-    assert unapproved.refusals(kept.copy) == {REVIEW: [], APPROVAL: ["design"]}
+    assert unapproved.refusals(kept.road.copy) == {REVIEW: [], APPROVAL: ["design"]}
 
 
 def test_the_approved_board_copy_launches_with_no_second_review_or_approval(
-    kept: road.Kept,
+    kept: Kept,
 ) -> None:
     """The approval survives the re-copy, and the launch settles with nothing judged again."""
-    approval = kept.approved["design"]
-    assert isinstance(approval, dict) and approval[APPROVAL]["by"] == "approve-design", approval
-    assert kept.recopied == kept.approved
-    assert kept.launch.result.returncode == 0, kept.launch.result.stdout + kept.launch.result.stderr
-    assert kept.nodes == {road.ROUTE: "done", road.DOCS: "done"}, kept.nodes
-    assert kept.judged_after_review == [], kept.judged_after_review
-    assert kept.finished == kept.approved
-    assert kept.human_items == [], kept.human_items
+    approval = kept.road.approved["design"]
+    assert isinstance(approval, dict), approval
+    said = json.loads(approval[APPROVAL]["note"])
+    assert said["actor"].startswith("user:") and said["on_behalf_of"] is None, approval
+    assert kept.road.recopied == kept.road.approved
+    assert kept.road.launch.result.returncode == 0, (
+        kept.road.launch.result.stdout + kept.road.launch.result.stderr
+    )
+    assert kept.road.nodes == {road.ROUTE: "done", road.DOCS: "done"}, kept.road.nodes
+    assert kept.road.judged_after_review == [], kept.road.judged_after_review
+    assert kept.road.finished == kept.road.approved
+    assert kept.road.human_items == [], kept.road.human_items
+
+
+def test_the_board_copy_carries_one_approval_comment_naming_its_approver(kept: Kept) -> None:
+    """The approval is one comment on the copy, its one visible line naming the approver; the
+    re-copy and the launch added none."""
+    (comment,) = kept.design_comments
+    (line,) = road.visible_lines(comment)
+    approval = kept.road.approved["design"]
+    assert isinstance(approval, dict), approval
+    approver = road.approver(approval[APPROVAL])
+    assert "Design" in line and approver in line, (line, approver, comment)

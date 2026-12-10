@@ -120,8 +120,10 @@ a project no row names or an edge no row allows, naming the project, the edge an
 | `type:tests` | `type:test-support` |
 | `scope:orchestrator` | `type:test-support` |
 | `scope:workspace` | nothing |
+| `scope:skills` | nothing |
 
 So no project depends on a project that collects tests, and a test-support unit depends
 only on other units. A unit is `type:test-support` under `tests/support/`; a project
 collecting tests is `type:tests`; the `orchestrator` project depends on units because its
-own test targets import them.
+own test targets import them. A sealed skill under `skills/` is `scope:skills`, its paid
+eval a project of its own that depends on nothing.

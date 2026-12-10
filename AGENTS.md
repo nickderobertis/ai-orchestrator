@@ -332,14 +332,14 @@ them reach you; `manager` names the session role and is never a command.
      person performs — never your own review, acceptance or integration decision, nor a
      wait on an automated release, which is a read you do.
 
-   **What goes to the user is the design document, and their approval of it is what
-   gates dispatch.** A person cannot usefully review a plan node by node; the design
-   document the flow writes they can. Its format — terse prose, complete
+   **The user reads the design document, not the nodes, and their approval of it is what
+   gates dispatch.** Its format — terse prose, complete
    interfaces — is stated once, in the guidance comments of
    [`templates/design-doc.md.j2`](templates/design-doc.md.j2), which a repository's own
    layer may override and which defines the reversibility levels (trivial, low cost, high
-   cost) its decisions are graded by. Put the board copy in front of them, answer what they ask, and record their decision with
-   `just approve-design <source>:<project>`.
+   cost) its decisions are graded by. Show them the board copy; they **Approve** the run's
+   design question on **Action items**, or in chat, recorded as its answer,
+   `--choice approve`; reopening it withdraws.
    Write an `accepted_opaque` pattern onto an export edge only where the manager’s brief or a manager ruling names it on the user’s word, never propose one as a planner or worker unasked; the design document’s **Accepted opaque content** section is where the user sees and approves it.
    Its per-unit **Architecture** — each high-cost decision with its exact contract — is
    where your own reading of the seams goes. A seam is
@@ -497,9 +497,8 @@ as a question item where the user's goal is at stake.
 **A worker's `ORCHESTRATOR_ASK_MANAGER` question is worker-to-manager**, on that run's
 channel: answer it yourself; where only the user can, raise it as a question item, with
 choices where they fit, and relay the answer it records back on that run's channel. Complete an item for the user only after they decided in this chat —
-`just human-items complete <item>`, approved on its own, like `just approve-design`, because
-completing an item attests a step for them; the receipt records this session acting
-for them. Dismiss what nothing needs with `just
+`just human-items complete <item>`, approved on its own, as it attests a step for them,
+its receipt recording this session acting for them. Dismiss what nothing needs with `just
 human-items dismiss <item> [--reason TEXT]`; a run's end dismisses its own as "the run
 ended", and a resolution made while you were away reaches your next `just human-items
 watch` once. **Give every item you raise the expiry that keeps it from going stale**, which
@@ -823,8 +822,8 @@ so nothing runs outside the ledger.
 ### The plan flow
 
 `just plan <brief answers>` runs `templates/planning/` as one flow and `just finish-plan
-<source>:<project>` reruns its tail, and only the edited spikes. Its one wait for a person
-is the design approval, `just approve-design <copy> [run]`. Relay a spikes run's check-in at once: it summarizes each spike, waits on
+<source>:<project>` reruns its tail, and only the edited spikes. Its one human wait
+is the design approval (point 4). Relay a spikes run's check-in at once: it summarizes each spike, waits on
 nobody, and the user may have you `cancel`, `drop`, `retry` or `amend` a spike. A failed
 brief writer is yours: `retry` or `drop` it while spikes run; once the spikes run ended
 `failed` on it alone, `drop` it and `settle` the planning `spikes` node `done`, never
@@ -848,8 +847,9 @@ library verbs it calls; the host-install rules are onevcs's, from `config/onevcs
 - `scripts/review-plan-item.sh` — the plan-edit hook `onepipeline plan review` drives: `oneagentgraph run --judge-only --output`, whose `judge-verdict` envelope it reads, `onetaskgraph task show` for a board copy's amendment, and `onevcs resolve` for each changed repository's checkout.
 - `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline template resolve`, `onetaskgraph project attestation check` (`--not-status`, `--state`), `onetaskgraph document list --metadata` and `onetaskgraph document attestation check`.
 - `scripts/plan-user-words-check.sh` — `onetaskgraph sources list`, `project show`, `project answers`, `project list --metadata`, `task list --metadata`, `task answers` and `template validate --partial`.
+- `scripts/design-approval.sh` — the `design-approval` adapter: `onepipeline template resolve`, `onetaskgraph document approval record` and `undo`.
 - `scripts/run-ended.sh` — its spike-discard lines: `onepipeline status` and `onepipeline unpublished --project --discard`.
-- `justfile` — the recipes `plan`, `refresh-plan`, `finish-plan`, `spikes`, `check-plan`, `review-plan`, `review-plan-records`, `copy-plan` and `approve-design`: `onetaskgraph project create`, `project show`, `project copy`, `task list`, `task update-many`, `task deps`, `task update`, `document list --metadata`, `document attest` and `template render`, `oneagentgraph run --judge-only` (`--bar-fingerprint`), `llmlint rules`, and `onepipeline flow run`, `start`, `plan check`, `plan review`, `plan writeback-keys`, `template resolve`, `attest`, `adopt`, `watch` and `status`, and `scripts/plan-user-words-check.sh`.
+- `justfile` — the recipes `plan`, `refresh-plan`, `finish-plan`, `spikes`, `check-plan`, `review-plan`, `review-plan-records` and `copy-plan`: `onetaskgraph project create`, `project show`, `project copy`, `task list`, `task update-many`, `task deps`, `task update`, `document list --metadata`, `document approval snapshot` and `template render`, `oneagentgraph run --judge-only` (`--bar-fingerprint`), `llmlint rules`, and `onepipeline flow run`, `start`, `plan check`, `plan review`, `plan writeback-keys`, `template resolve`, `adopt`, `watch` and `status`, and `scripts/plan-user-words-check.sh`.
 
 Nothing else under `orchestrator/` or `scripts/` serves planning, and
 `tests/tree_scans/test_planning_ownership.py` holds it.

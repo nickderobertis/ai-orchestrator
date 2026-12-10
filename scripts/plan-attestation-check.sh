@@ -15,8 +15,9 @@
 #   * the plan's design document — the document of the project rendered from
 #     `onepipeline:design-doc`, found with `onetaskgraph document list --metadata
 #     onetaskgraph.template/template=onepipeline:design-doc` — for `design-approval`, under the design-doc template's digest
-#     as `onepipeline template resolve design-doc --json` states it, the bar `just
-#     approve-design` attests under.
+#     as `onepipeline template resolve design-doc --json` states it, the bar the
+#     `design-approval` adapter (`scripts/design-approval.sh`) records an approval under when
+#     the planning run's design question is answered Approve.
 #
 # The store decides each state (`valid`, `void` with its reason, `absent`); this script only
 # relays it. Any read that fails exits non-zero, which the engine reports as a check that
@@ -106,4 +107,4 @@ for document in ${documents[@]+"${documents[@]}"}; do
 done
 
 jq -s '{refusals: [.[] | select(.state != "valid") | {node: null, field: null,
-    reason: "\(.item): \(.kind) is \(.state)\(if .reason then " (\(.reason))" else "" end); \(if .kind == "plan-review" then "re-review it with just review-plan" else "re-approve it with just approve-design" end)"}]}' "$checks"
+    reason: "\(.item): \(.kind) is \(.state)\(if .reason then " (\(.reason))" else "" end); \(if .kind == "plan-review" then "re-review it with just review-plan" else "have the user approve it by answering Approve on the design question of its planning run (the Action items page, or just human-items answer <item> --choice approve relaying their approval), after just finish-plan <authoring plan> raises a fresh one when the document or the design-doc template changed" end)"}]}' "$checks"

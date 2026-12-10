@@ -257,12 +257,13 @@ def local_project(content: str, name: str, *, approve: bool = True) -> str:
 
     The document is rendered the way a design-doc dispatch renders one — the pinned
     engine's `template resolve design-doc` piped into the pinned store's `document create`
-    — and the approval is recorded by the real `just approve-design`, the same seam
-    `reviewed` below reaches its own record through, so no journey built on this begins
-    from state the exercised interface cannot produce. What the recipe *decides* is proven in
-    `tests/plan_tooling/plan_flow/test_approve_design_recipe_e2e.py`; what it does here is put a
-    fixture project into the one state a launch accepts. ``approve=False`` leaves the
-    document unapproved, for a journey whose subject is that recipe's own answer.
+    — and the approval is recorded by the registered `design-approval` adapter
+    (:func:`approve_design`), the seam a person's Approve reaches, so no journey built on
+    this begins from state the exercised interface cannot produce. What the approval
+    *decides* is proven in `tests/e2e/planning/test_design_url_step_output_e2e.py`; what it
+    does here is put a fixture project into the one state a launch accepts.
+    ``approve=False`` leaves the document unapproved, for a journey whose subject is that
+    approval's own answer.
     """
     slug = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-")
     native = f"test-{os.getpid()}-{next(_PROJECT_SEQUENCE)}-{slug}"
@@ -732,25 +733,101 @@ def approved(project: str) -> str:
     `just orchestrate`'s registered check refuses a plan unless every task and the project
     carry a valid `plan-review` attestation and its design document a valid
     `design-approval`. The review is attested through the store's own verb
-    (:func:`attested_reviewed`); the approval through the real `just approve-design`, the
-    recipe a person runs. Answers the project's id.
+    (:func:`attested_reviewed`); the approval through :func:`approve_design`, the adapter
+    the engine runs when a person answers Approve. Answers the project's id.
     """
     environment = resolving(project)
     attested_reviewed(project, environment)
-    recording = subprocess.run(
-        ["just", "approve-design", project],
-        cwd=REPO_ROOT,
-        env=environment,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if recording.returncode != 0:
-        raise AssertionError(
-            f"the fixture could not approve {project} through `just approve-design`: "
-            f"{recording.stdout}{recording.stderr}"
-        )
+    approve_design(project, environment)
     return project
+
+
+class ApprovalBinding(TypedDict):
+    """The board copy's design document and the key an approval of it is taken over: what a
+    design question's `approval` holds and what the `design-approval` adapter answers."""
+
+    board_copy: str
+    key: str
+
+
+class ApprovalRequest(ApprovalBinding):
+    """What the engine hands the adapter on Approve: the binding and who is approving."""
+
+    actor: str
+    on_behalf_of: str | None
+
+
+#: Who a fixture's approval is recorded for: a person, acting for nobody else.
+FIXTURE_APPROVER = "user:fixture"
+
+
+# llmlint: ignore-block[tests_mirror_real_usage] A person approves by answering a planning run's bound design question, and the engine refuses an approval-bound item raised any other way ("an approval reference is accepted only from a configured phase"), so a fixture plan with no planning run reaches the approval only through the adapter the engine runs on that answer, handed the request the engine hands it. Its callers are journeys whose subject is a launch, not the approval; the answer itself is driven through the item by tests/e2e/planning/test_design_url_step_output_e2e.py and the planning journeys.  # noqa: E501 - a directive is one line
+def approve_design(
+    project: str,
+    environment: Mapping[str, str] | None = None,
+    checkout: Path = REPO_ROOT,
+    actor: str = FIXTURE_APPROVER,
+) -> ApprovalBinding:
+    """Approve ``project``'s one design document through the registered adapter.
+
+    What the engine does when a person answers the design question's Approve, without a
+    planning run around it: the store's `document approval snapshot` names the document's
+    current key under this host's design-doc template, and that request, with ``actor`` as
+    the person approving, is handed to `scripts/design-approval.sh record`, the adapter
+    `.onepipeline/config.yaml` registers, on its standard input, run in ``checkout``.
+    Answers the adapter's answer, ``{board_copy, key}``.
+    """
+    if environment is None:
+        environment = resolving(project)
+    env = dict(environment)
+
+    def run(argv: list[str], stdin: str | None = None) -> str:
+        done = subprocess.run(
+            argv, cwd=checkout, env=env, input=stdin, text=True, capture_output=True, check=False
+        )
+        if done.returncode != 0:
+            raise AssertionError(
+                f"the fixture could not approve {project}'s design document: "
+                f"{' '.join(argv)}: {done.stdout}{done.stderr}"
+            )
+        return done.stdout
+
+    store = ["scripts/plan-store.sh", ".venv/bin/onetaskgraph"]
+    listed = json.loads(
+        run(
+            [
+                *store,
+                *("document", "list", "--source", project.split(":", 1)[0]),
+                *("--project", project),
+                *("--metadata", "onetaskgraph.template/template=onepipeline:design-doc"),
+                *("--json", "--no-interactive"),
+            ]
+        )
+    )
+    documents = [item["id"] for item in listed["items"]]
+    if len(documents) != 1:
+        raise AssertionError(f"{project} holds {len(documents)} design documents, not one")
+    bar = json.loads(run(["scripts/onepipeline.sh", "template", "resolve", "design-doc", "--json"]))
+    snapshot = json.loads(
+        run(
+            [
+                *store,
+                *("document", "approval", "snapshot", documents[0]),
+                *("--kind", "design-approval", "--bar", bar["digest"]),
+                *("--json", "--no-interactive"),
+            ]
+        )
+    )
+    request = ApprovalRequest(
+        board_copy=snapshot["board_copy"], key=snapshot["key"], actor=actor, on_behalf_of=None
+    )
+    answered: ApprovalBinding = json.loads(
+        run(["scripts/design-approval.sh", "record"], json.dumps(request))
+    )
+    return answered
+
+
+# llmlint: ignore-end[tests_mirror_real_usage]
 
 
 #: The pinned engine, whose `template resolve` states the design-doc template a fixture's
@@ -797,7 +874,7 @@ class GraphImage(TypedDict):
 def graph_image(directory: Path) -> GraphImage:
     """What a fixture document of a plan with a dependency edge carries to open with its graph.
 
-    `just approve-design` refuses a document listing more than one planned task with a
+    The design-doc template refuses a document listing more than one planned task with a
     dependency between them unless its Planned tasks section opens with an image of the
     plan's graph held as its asset; `just finish-plan` renders that image from the plan. A
     fixture that writes its document directly stands in for the render with one small PNG
@@ -833,7 +910,7 @@ def designed(
     """Render ``native``'s design document into ``source`` the way a design-doc dispatch does.
 
     The pinned engine's `template resolve design-doc` piped into the pinned store's
-    `document create`, titled and identified after the project, so `just approve-design`
+    `document create`, titled and identified after the project, so the launch check
     reads it as a rendering of this host's template rather than a hand-written body it
     refuses. ``environment`` is the store's, for a journey that points ``source`` at a
     root of its own; the planned tasks are the one answer a journey states, because each

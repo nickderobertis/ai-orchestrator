@@ -83,7 +83,7 @@ members:
     title: "Copy {{ plan }} and its documents to {{ destination }}"
     template: {file: step.md.j2}
     answers:
-      description: "`just copy-plan` copies the plan, its tasks and its documents into `{{ destination }}`, and publishes the board copy's location of the design document as the step output `design_url`."
+      description: "`just copy-plan` copies the plan, its tasks and its documents into `{{ destination }}`, and publishes the board copy's design document as the step outputs `design_url`, `design_document` and `design_approval_key`."
     depends_on: ["{{ native }}-finishing-design"]
     metadata:
       onepipeline.id: copy
@@ -93,7 +93,7 @@ members:
     title: "Approve the design of {{ plan }}"
     template: {file: step.md.j2}
     answers:
-      description: "Waits for the user's approval of the design document on the board copy."
+      description: "Waits for the user's approval of the design document on the board copy, which the `design-approval` adapter records when the question is answered Approve."
     depends_on: ["{{ native }}-finishing-copy"]
     metadata:
       onepipeline.id: approve-design
@@ -110,5 +110,10 @@ members:
           - id: approve
             title: Approve
             description: The design is right as written, and the plan may run.
+        approval:
+          adapter: design-approval
+          board_copy: "${steps.copy.design_document}"
+          key: "${steps.copy.design_approval_key}"
+          choice: approve
 ---
 The finishing run of `{{ plan }}`: refresh, changed spikes, check, review, design document, copy to `{{ destination }}`, and the user's approval.

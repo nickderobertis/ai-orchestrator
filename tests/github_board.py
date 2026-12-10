@@ -40,6 +40,10 @@ AUTHORING_SOURCE = "authoring"
 AUTHORING_ROOT_ENV = f"ONETASKGRAPH_SOURCES__{AUTHORING_SOURCE.upper()}__CONFIG__ROOT"
 
 
+#: The login the board's token signs in as: the author of every comment a write adds, and the
+#: `viewer` it answers, which is how the store tells its own approval comment from a person's.
+TOKEN_ACCOUNT = "fixture-token-account"
+
 #: The credential the example user layer's Linear sources name, and the loopback port nothing
 #: listens on that a board journey points those sources at (`tests/onetaskgraph_user_layer.py`).
 LINEAR_KEY_ENV = onetaskgraph_user_layer.LINEAR_KEY_ENV
@@ -1993,7 +1997,7 @@ class _Board:
         )
         comment: dict[str, object] = {
             "id": f"IC_fixture_{self.commented}",
-            "author": {"login": "fixture-token-account"},
+            "author": {"login": TOKEN_ACCOUNT},
             "createdAt": moment,
             "updatedAt": moment,
             "body": payload["body"],
@@ -2016,6 +2020,10 @@ class _Board:
                 if comment["id"] == comment_id:
                     return issue, comment
         raise ValueError(f"the board holds no comment {comment_id!r}")
+
+    def comments_on(self, content_id: str) -> list[str]:
+        """The body of every comment the issue ``content_id`` holds, oldest first."""
+        return [str(comment["body"]) for comment in self._issue(content_id).comments]
 
     def comment_issue_response(self, comment_id: object) -> dict[str, object]:
         """Which issue one comment is on, or the null GitHub answers an unheld node with."""
@@ -2040,6 +2048,17 @@ class _Board:
             else f"2026-08-26T00:{self.commented // 60:02d}:{self.commented % 60:02d}Z"
         )
         return {"data": {"updateIssueComment": {"issueComment": dict(comment)}}}
+
+    def delete_comment(self, variables: dict[str, object]) -> dict[str, object]:
+        """Remove one comment, as GitHub's `deleteIssueComment` does, moving its issue's time."""
+        payload = variables.get("input")
+        if not isinstance(payload, dict):
+            raise ValueError("deleteIssueComment requires an input object with an id")
+        issue, comment = self._commented(payload.get("id"))
+        moved = _one_second_after(issue.updated_at())
+        issue.comments.remove(comment)
+        issue.changed_at = moved
+        return {"data": {"deleteIssueComment": {"clientMutationId": None}}}
 
     def _option_named(self, value: object, options: tuple[_StatusOption, ...] | None = None) -> str:
         """The option a write names, refused when this board's field carries no such option."""
@@ -2476,6 +2495,8 @@ class _Operation(StrEnum):
     COMMENT_ISSUE = "commentIssue"
     UPDATE_COMMENT = "updateComment"
     UPDATE_COMMENT_WHOLE = "updateCommentWhole"
+    DELETE_COMMENT = "deleteComment"
+    VIEWER_LOGIN = "viewerLogin"
     ADD_SUB_ISSUE = "addSubIssue"
     ADD_BLOCKED_BY = "addBlockedBy"
     UPDATE_ISSUE = "updateIssue"
@@ -2526,6 +2547,11 @@ _OPERATIONS: dict[str, _Operation] = {
     # the read of which issue a comment is on that the store sends before an edit it makes
     # without its cache.
     "updateIssueComment(": _Operation.UPDATE_COMMENT,
+    # The removal of one comment, which from onetaskgraph 0.18.6 is how a document's approval
+    # comment is withdrawn, and the read of the login the token signs in as, which tells that
+    # comment from a person's: neither carries any other marker.
+    "deleteIssueComment(": _Operation.DELETE_COMMENT,
+    "viewer{login}": _Operation.VIEWER_LOGIN,
     "... on IssueComment{": _Operation.COMMENT_ISSUE,
     "@include(if:$read0)": _Operation.CREATED_BOARD_ITEMS,
     "create0:createIssue(": _Operation.CREATE_ISSUES,
@@ -3081,6 +3107,13 @@ class _GitHubFixture(BaseHTTPRequestHandler):
                 return self.board.comment_issue_response(request.variables.get("id"))
             case _Operation.UPDATE_COMMENT:
                 return self.board.update_comment(request.variables)
+            case _Operation.DELETE_COMMENT:
+                return self.board.delete_comment(request.variables)
+            case _Operation.VIEWER_LOGIN:
+                data: dict[str, object] = {"viewer": {"login": TOKEN_ACCOUNT}}
+                if "actualCost:rateLimit" in request.query:
+                    data["actualCost"] = {"cost": 1}
+                return {"data": data}
             case _Operation.UPDATE_COMMENT_WHOLE:
                 return self.board.whole_answer("updateIssueComment", self.board.update_comment)(
                     request.variables
@@ -3844,6 +3877,7 @@ REQUEST_PRICES: dict[_Operation, DocumentPrice] = {
     _Operation.ORIGIN_LOOKUP: DocumentPrice("ORIGIN_LOOKUP", 1),
     _Operation.BOARD_FIELDS: DocumentPrice("BOARD_FIELDS", 1),
     _Operation.PROJECT_VISIBILITY: DocumentPrice("PROJECT_VISIBILITY", 1),
+    _Operation.VIEWER_LOGIN: DocumentPrice("VIEWER_LOGIN", 1),
     _Operation.CREATION_CONTEXT: DocumentPrice("CREATION_CONTEXT", 1),
     _Operation.ISSUE_DETAIL: DocumentPrice("ISSUE_DETAIL", 1),
     _Operation.ISSUE_DETAILS: DocumentPrice("ISSUE_DETAILS", 1),

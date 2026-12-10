@@ -68,6 +68,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import design_approval
 import pytest
 import user_turns
 import yaml
@@ -445,8 +446,7 @@ def _launchable_copy(bench_: Bench, plan: str) -> str:
         for node, one in _tasks(bench_, copied).items()
     ]
     designed(BOARD, native, rows, environment)
-    approved = just(bench_, "approve-design", copied, seconds=300)
-    assert approved.returncode == 0, approved.stdout + approved.stderr
+    design_approval.approved_without_a_run(bench_, copied)
     attested_reviewed(copied, environment)
     return copied
 

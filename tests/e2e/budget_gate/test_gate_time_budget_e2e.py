@@ -114,9 +114,17 @@ class Host:
         environment = {
             key: value
             for key, value in os.environ.items()
-            # A push the enclosing process names, or a sampling cadence it set, is not
-            # this journey's: the step mints its own push and the journey its cadence.
-            if key not in {"ORCHESTRATOR_GATE_PUSH", "ORCHESTRATOR_GATE_SAMPLE_SECONDS"}
+            # A push the enclosing process names, a sampling cadence it set, or the
+            # scratch of the gate recorder running it, is not this journey's: the step
+            # mints its own push and the journey its cadence, and an inherited scratch
+            # roots the step's recorder in the journey's TMPDIR, creating one a journey
+            # left missing on purpose.
+            if key
+            not in {
+                "ORCHESTRATOR_GATE_PUSH",
+                "ORCHESTRATOR_GATE_SAMPLE_SECONDS",
+                "ORCHESTRATOR_GATE_SCRATCH",
+            }
         }
         environment.update(
             {

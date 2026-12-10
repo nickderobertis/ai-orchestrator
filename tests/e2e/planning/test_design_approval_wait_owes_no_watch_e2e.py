@@ -14,7 +14,8 @@ the paid model doubled:
    `unwatched` owes nothing — neither the planning run nor its flow — naming the run as
    waiting on that item, and the `Stop` hook this repository's `.claude/settings.json`
    registers, run as the harness runs it, lets the turn end.
-2. `just approve-design` attests the node, the run moves on and settles, and both again
+2. The person answers Approve on that item, which records the approval and attests the
+   node, the run moves on and settles, and both again
    require the manager's attention: `unwatched` names the run owed, and the hook blocks the
    stop naming it.
 """
@@ -28,6 +29,7 @@ import subprocess
 from collections.abc import Iterator
 from typing import NamedTuple
 
+import design_approval
 import pytest
 from drafting import brief, drafting
 from planning_bench import BOARD, Bench, bench, just, run, runs_of, status
@@ -114,7 +116,8 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     planned = just(bench_, "plan", brief(bench_, native), BOARD)
     (planning_run,) = [one for one in runs_of(bench_) if one.endswith("-planning")]
     waiting = _reading(bench_, planning_run)
-    approved = just(bench_, "approve-design", f"{BOARD}:{native}", planning_run)
+    question = design_approval.standing(bench_, planning_run)
+    approved = design_approval.approved_by_person(bench_, str(question["id"]))
     moved_on = _reading(bench_, planning_run)
     yield Sequence(planned, planning_run, waiting, approved, moved_on)
     just(bench_, "stop", planning_run, seconds=120)

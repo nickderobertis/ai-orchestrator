@@ -18,8 +18,9 @@ One sequence on one bench (`planning_bench`), each step through the real recipe:
 2. `just finish-plan` over the same plan, whose draft is done, creates the `finishing`
    template's members alone and runs them, rewriting the design document. Each of the two
    planning projects loads under the engine's own `plan check`.
-3. The board copy is approved while the finishing run's own driver still drives it, which
-   the approval attests without adopting, and one reviewed task's criteria are edited on it. The
+3. The person answers Approve on the finishing run's design question while that run's own
+   driver still drives it, which records the approval through the adapter and attests the
+   step without adopting, and one reviewed task's criteria are edited on it. The
    orchestrate recipe refuses the plan naming that task; `just review-plan` spends exactly
    one judge-only call, for that task; the orchestrate recipe then launches the plan.
 
@@ -40,6 +41,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import design_approval
 import pytest
 import yaml
 from drafting import (
@@ -290,7 +292,8 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     ).stdout.strip()
 
     driven_at_approval = status(bench_, finishing_run)["driven"]
-    approved = just(bench_, "approve-design", f"{BOARD}:{native}", finishing_run)
+    question = design_approval.standing(bench_, finishing_run)
+    approved = design_approval.approved_by_person(bench_, str(question["id"]))
     tasks = store_json(bench_, "task", "list", "--source", BOARD, "--project", f"{BOARD}:{native}")
     edited_task = next(
         str(one["id"])

@@ -196,7 +196,6 @@ _STOP = (
     "`just stop` refuses another manager's run and is deliberately outside the manager's allowlist"
 )
 _SHUTDOWN = "`just shutdown` is outside it for the same reason and more so"
-_APPROVE = "record their decision with `just approve-design <source>:<project>`"
 _HUMAN_ITEMS = (
     "`just human-items report` with no flags is the engine's short view of exactly those items"
 )
@@ -218,9 +217,7 @@ _HUMAN_ITEMS_DISMISS = (
 _HUMAN_ITEMS_WATCH = (
     "a resolution made while you were away reaches your next `just human-items watch` once"
 )
-_HUMAN_ITEMS_COMPLETE = (
-    "`just human-items complete <item>`, approved on its own, like `just approve-design`"
-)
+_HUMAN_ITEMS_COMPLETE = "`just human-items complete <item>`, approved on its own, because"
 _ACK_BRANCH = (
     "acknowledge work deliberately kept with `just unpublished --acknowledge <branch> "
     '--reason "<why>"`'
@@ -441,7 +438,6 @@ INVOCATIONS: tuple[Invocation, ...] = (
     ),
     _refuse("stop", "just stop {run}", _STOP),
     _refuse("shutdown", "just shutdown --mine", _SHUTDOWN),
-    _refuse("approve-design", "just approve-design {project}", _APPROVE),
     _refuse("human-items-complete", "just human-items complete hi-0a1b2c3d", _HUMAN_ITEMS_COMPLETE),
     _refuse(
         "unpublished-acknowledge",

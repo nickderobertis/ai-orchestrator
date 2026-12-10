@@ -80,6 +80,7 @@ from plan_store_pin import (
     held_below_the_pacing_floor,
 )
 from project_fixtures import (
+    approve_design,
     attested_reviewed,
     budgeted,
     designed,
@@ -382,17 +383,7 @@ def _write_local_project(root: Path) -> None:
         ],
         {**os.environ, AUTHORING_ROOT_ENV: str(root)},
     )
-    recording = subprocess.run(
-        ["just", "approve-design", LOCAL_QUALIFIED],
-        cwd=REPO_ROOT,
-        env={**os.environ, AUTHORING_ROOT_ENV: str(root)},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert recording.returncode == 0, (
-        f"the fixture could not approve {LOCAL_QUALIFIED}: {recording.stdout}{recording.stderr}"
-    )
+    approve_design(LOCAL_QUALIFIED, {**os.environ, AUTHORING_ROOT_ENV: str(root)})
     # Reviewed as a passing `just review-plan` leaves it, which the launch check reads.
     attested_reviewed(LOCAL_QUALIFIED, {**os.environ, AUTHORING_ROOT_ENV: str(root)})
 
@@ -2768,18 +2759,7 @@ def _write_delivering_plan_records(root: Path, delivers: str) -> None:
         {**os.environ, AUTHORING_ROOT_ENV: str(root)},
         **graph_image(root.parent / "delivering-graph"),
     )
-    recording = subprocess.run(
-        ["just", "approve-design", DELIVERING_QUALIFIED],
-        cwd=REPO_ROOT,
-        env={**os.environ, AUTHORING_ROOT_ENV: str(root)},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert recording.returncode == 0, (
-        f"the fixture could not approve {DELIVERING_QUALIFIED}: "
-        f"{recording.stdout}{recording.stderr}"
-    )
+    approve_design(DELIVERING_QUALIFIED, {**os.environ, AUTHORING_ROOT_ENV: str(root)})
 
 
 def _read_item(environment: dict[str, str], qualified: str) -> Mapping[str, object]:
@@ -3011,17 +2991,8 @@ def _prepare_claiming_launch(
 
 
 def _approved_on_the_board(environment: dict[str, str], project: str) -> None:
-    """Record the approval of ``project``'s board copy through the real recipe."""
-    approved = subprocess.run(
-        ["just", "approve-design", project],
-        cwd=REPO_ROOT,
-        env=environment,
-        text=True,
-        capture_output=True,
-        timeout=e2e_timeout(300),
-        check=False,
-    )
-    assert approved.returncode == 0, approved.stdout + approved.stderr
+    """Record the approval of ``project``'s board copy through the registered adapter."""
+    approve_design(project, environment)
 
 
 def _launching(claiming: _Claiming) -> subprocess.Popen[str]:
@@ -3408,15 +3379,7 @@ def _write_rendered_project(
         {**os.environ, AUTHORING_ROOT_ENV: str(root)},
         **graph_image(root.parent / "rendered-graph"),
     )
-    approved = subprocess.run(
-        ["just", "approve-design", RENDERED_QUALIFIED],
-        cwd=REPO_ROOT,
-        env={**os.environ, AUTHORING_ROOT_ENV: str(root)},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert approved.returncode == 0, approved.stdout + approved.stderr
+    approve_design(RENDERED_QUALIFIED, {**os.environ, AUTHORING_ROOT_ENV: str(root)})
     return created
 
 

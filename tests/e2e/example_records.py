@@ -22,7 +22,7 @@ from pathlib import Path
 
 import user_turns
 from plan_sources import read_plan_sources
-from project_fixtures import attested_reviewed, resolving
+from project_fixtures import approve_design, attested_reviewed, resolving
 
 from orchestrator.root import REPO_ROOT
 
@@ -106,8 +106,8 @@ def _approved_in_the_copy(root: Path, history: Path | None) -> None:
     them; `just orchestrate`'s launch check refuses a plan whose attestations are not valid. A
     journey launching an example is about the launch, so in its own copy, and nowhere else,
     each example's records are attested as a passing review leaves them and its document is
-    approved through the real `just approve-design`; `ExampleCopy.assert_tracked_untouched`
-    proves the tracked records were not touched.
+    approved through the registered `design-approval` adapter;
+    `ExampleCopy.assert_tracked_untouched` proves the tracked records were not touched.
 
     Each example's description claims, as `onepipeline.user_words`, the session whose user
     said its quotes, and the launch refuses a claim the history it reads does not bear out.
@@ -153,15 +153,4 @@ def approved_in(project: str, base: dict[str, str]) -> None:
     """Attest ``project``'s review and approve its design document, under ``base``."""
     environment = resolving(project, base)
     attested_reviewed(project, environment)
-    done = subprocess.run(
-        ["just", "approve-design", project],
-        cwd=REPO_ROOT,
-        env=environment,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        raise AssertionError(
-            f"the copy of {project} could not be approved: {done.stdout}{done.stderr}"
-        )
+    approve_design(project, environment)

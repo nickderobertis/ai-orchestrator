@@ -137,10 +137,17 @@ items. Each item shows its **source** — the plan and run it came from, the man
 for a question raised outside a run, or the host — and whether it blocks work, as
 "blocks N steps in <plan>", "blocks all of <plan>" or "blocks all work on this host";
 the scope behind that is the engine's internal record, never a filter or a column.
-Answering a planning run's `approve-design` question here, by **Approve** or in a person's
-own words, attests that step and records no approval, which is `just approve-design`'s alone.
+A planning run's `approve-design` question names the `design-approval` approval adapter, so
+its **Approve** runs that adapter — which records the design approval the launch reads on the
+board copy, or refuses a copy that changed since the question was raised — before the step is
+attested, and an answer in a person's own words alone asks for revision and records nothing.
+That one press is the whole approval: the launch accepts the plan with no manager step after
+it, and a manager relaying an approval the user gave in chat answers the same item with `just
+human-items answer --as user`.
 **Reopen** puts a resolved item back; each item says whether it can be reopened and, where
-it cannot, why. A note is a completed
+it cannot, why. Reopening an answered design question withdraws its approval through the
+adapter's `undo`, its step attested or not, so the launch refuses the plan until the next
+**Approve** on that item records it again. A note is a completed
 item's comment or a dismissed item's reason. A write here records actor
 `browser:session:<id>` when the server has an acting session, or `browser` when it has
 none, with `on_behalf_of: null`, which tells a press in the browser from a manager's
@@ -148,8 +155,9 @@ none, with `on_behalf_of: null`, which tells a press in the browser from a manag
 no items, or no session can list every open item, read any owner's detail, and answer,
 complete or dismiss any owner's item. Resolution preserves ownership and delivers the
 result to that owner. This is the accepted approval authority: access to this host's
-server permits completing a design review through the same approval authority as
-`just approve-design`; no additional browser authentication is imposed here.
+server permits completing a design review through the same approval authority as a
+manager's relayed answer, the same approval adapter; no additional browser authentication is
+imposed here.
 Raising an item still requires an acting session and assigns that session ownership;
 other supervisory ownership rules below remain unchanged. The CLI report default
 remains scoped to its session; `onepipeline human-items report --all` requests the
@@ -312,7 +320,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.96.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.97.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, each launching session above the runs it launched
 with their child runs nested under them, question cards answered by choice or in a

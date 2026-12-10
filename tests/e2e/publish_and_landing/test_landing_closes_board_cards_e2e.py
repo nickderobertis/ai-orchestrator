@@ -67,7 +67,7 @@ from github_board import (
     _Operation,
     _serving_configured_boards,
 )
-from project_fixtures import helper, project_from_plan
+from project_fixtures import approve_design, helper, project_from_plan
 from scratch_identity import Identity, seeded
 from waits import deadline
 from waits import timeout as e2e_timeout
@@ -901,8 +901,7 @@ def _homed(bench: Bench, name: str) -> Homed:
         bench, "plans", "document", "copy", f"{local}-design", "--to", "plans", "--json"
     )
     assert document.returncode == 0, document.stdout + document.stderr
-    approved = _just(bench, "approve-design", project, seconds=300)
-    assert approved.returncode == 0, approved.stdout + approved.stderr
+    approve_design(project, bench.environment)
     (home,) = [issue for issue in BOARD.issues_created_and_kept() if _is(issue, project)]
     (task,) = [issue for issue in BOARD.issues_created_and_kept() if _is(issue, copied_task)]
     assert task.parent_id == home.content_id, (home, task)

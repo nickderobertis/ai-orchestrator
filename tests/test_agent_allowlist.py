@@ -65,10 +65,9 @@ SESSION_START_HOOKS = [
 #: The hook's own bound, in seconds. Fixed rather than floored: the guard answers well inside
 #: it, and raising a deadline is not how a slow verdict is answered here.
 HOOK_TIMEOUT = 30
-#: The recipes that act on runs or record an approval, each withheld so that every use is
-#: approved on its own: `stop` ends a run, `shutdown` at `--host` acts on runs this session
-#: does not own, and `approve-design` records the user's own approval.
-WITHHELD = ("just stop", "just shutdown", "just approve-design")
+#: The recipes that act on runs, each withheld so that every use is approved on its own:
+#: `stop` ends a run, and `shutdown` at `--host` acts on runs this session does not own.
+WITHHELD = ("just stop", "just shutdown")
 #: A grant of every shell command, and the bare version-control and GitHub CLI wildcards.
 BLANKET = {"*", "Bash", "Bash(*)", "Bash(:*)"}
 BLANKET_PREFIXES = {"git", "gh", "just", "git -C", "gh api"}

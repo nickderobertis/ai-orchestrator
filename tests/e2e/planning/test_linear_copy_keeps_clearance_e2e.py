@@ -21,98 +21,49 @@ its own, whose task, description and design document change after its approval.
 
 from __future__ import annotations
 
+import json
 import os
-import shutil
 from collections.abc import Iterator
-from contextlib import contextmanager
-from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import copied_clearance as road
-import onetaskgraph_user_layer
 import pytest
 from copied_clearance import APPROVAL, REVIEW
-from linear_board import LinearBoard, linear_board
-from planning_bench import Bench, bench
 
 pytestmark = [
     pytest.mark.usefixtures("module_tmpdir"),
     pytest.mark.xdist_group("linear-copy-clearance"),
 ]
 
-#: The example user layer's Linear source an organization's plans land on.
-LINEAR = onetaskgraph_user_layer.ORGANIZATION_PLANS
-#: The one Linear credential name `scripts/dispatch-env.sh` hands a launch's driver, which
-#: the journey's layer names in place of the example's own so the launch can read the copy.
-DRIVER_LINEAR_KEY_ENV = "HELLOPATIENT_LINEAR_API_KEY"
-
-
-def _layer(endpoint: str) -> dict[str, Any]:
-    """A user layer declaring the example's Linear plans source alone, served at ``endpoint``."""
-    declared = dict(onetaskgraph_user_layer.example()["sources"][LINEAR])
-    declared["config"] = {
-        **declared["config"],
-        "endpoint": endpoint,
-        "api_key_env": DRIVER_LINEAR_KEY_ENV,
-    }
-    # Human tasks go to the bench's own local source, so the tracker projects none.
-    del declared["task_projection"]
-    return {"sources": {LINEAR: declared}}
-
-
-class Hosted(NamedTuple):
-    """A planning host whose user layer declares the Linear tracker, and that tracker's wire."""
-
-    bench: Bench
-    board: LinearBoard
-
-
-@contextmanager
-def _hosted(tmp: Path, oneharness_bin: str, session: str) -> Iterator[Hosted]:
-    if shutil.which("just") is None:
-        pytest.skip("just is not installed")
-    # llmlint: ignore[e2e_not_mocked] Only Linear's HTTP API is substituted, by a wire that stores what the plan store writes as Linear stores it.  # noqa: E501 - a directive is one line
-    with linear_board() as board:
-        layer = _layer(board.endpoint)
-        settings = {
-            f"sources.{LINEAR}.config.{key}": value
-            for key, value in layer["sources"][LINEAR]["config"].items()
-        }
-        bench_ = bench(
-            tmp,
-            oneharness_bin,
-            session,
-            **board.environment(LINEAR, settings),
-            XDG_CONFIG_HOME=str(onetaskgraph_user_layer.installed(tmp / "config-home", layer)),
-        )
-        try:
-            yield Hosted(bench_, board)
-        finally:
-            road.stopped(bench_)
+LINEAR = road.LINEAR
 
 
 class Kept(NamedTuple):
     road: road.Kept
     #: Every record the wire stored other than as it was sent, by its native id.
     rewritten: frozenset[str]
+    #: The body of every comment Linear holds on the design document's copy, once the road
+    #: has launched.
+    design_comments: list[str]
 
 
 @pytest.fixture(scope="module")
 def kept(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[Kept]:
     tmp = tmp_path_factory.mktemp("linear-kept")
-    with _hosted(tmp, oneharness_bin, "e2e-linear-kept") as hosted:
+    with road.linear_hosted(tmp, oneharness_bin, "e2e-linear-kept") as hosted:
         travelled = road.kept(hosted.bench, f"kept-{os.getpid()}", LINEAR)
         rewritten = frozenset(
             str(request["written"]) for request in hosted.board.requests() if request["rewritten"]
         )
-        yield Kept(travelled, rewritten)
+        native = travelled.copy.design.split(":", 1)[1]
+        yield Kept(travelled, rewritten, hosted.board.document_comments(native))
 
 
 @pytest.fixture(scope="module")
 def edited(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[road.Edited]:
     """Its own host and team: the two plans' tasks carry the same titles."""
     tmp = tmp_path_factory.mktemp("linear-edited")
-    with _hosted(tmp, oneharness_bin, "e2e-linear-edited") as hosted:
+    with road.linear_hosted(tmp, oneharness_bin, "e2e-linear-edited") as hosted:
         yield road.edited(hosted.bench, f"edited-{os.getpid()}", LINEAR)
 
 
@@ -151,7 +102,9 @@ def test_an_approval_recorded_on_the_copy_survives_the_unchanged_recopy(kept: Ke
     travelled = kept.road
     assert travelled.source_attested["design"] is None, travelled.source_attested
     approval = travelled.approved["design"]
-    assert isinstance(approval, dict) and approval[APPROVAL]["by"] == "approve-design", approval
+    assert isinstance(approval, dict), approval
+    said = json.loads(approval[APPROVAL]["note"])
+    assert said["actor"].startswith("user:") and said["on_behalf_of"] is None, approval
     assert travelled.recopied == travelled.approved
 
 
@@ -191,3 +144,14 @@ def test_an_edited_design_alone_needs_approval_again_before_the_launch(
     assert launch.returncode == 0, launch.stdout + launch.stderr
     assert edited.nodes == {road.ROUTE: "done", road.DOCS: "done"}, edited.nodes
     assert edited.judged_after_rereview == [], edited.judged_after_rereview
+
+
+def test_the_copy_carries_one_approval_comment_naming_its_approver(kept: Kept) -> None:
+    """The approval is one comment on the Linear document, its one visible line naming the
+    approver; the re-copy and the launch added none."""
+    (comment,) = kept.design_comments
+    (line,) = road.visible_lines(comment)
+    approval = kept.road.approved["design"]
+    assert isinstance(approval, dict), approval
+    approver = road.approver(approval[APPROVAL])
+    assert "Design" in line and approver in line, (line, approver, comment)

@@ -29,6 +29,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import design_approval
 import engine_writeback_keys
 import plan_words
 import pytest
@@ -256,8 +257,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     undesigned = just(bench_, "orchestrate", plan, "--dag-graph", "off")
     for line in design_commands(native):
         _sh(bench_, line)
-    approved = just(bench_, "approve-design", plan)
-    assert approved.returncode == 0, approved.stdout + approved.stderr
+    design_approval.approved_without_a_run(bench_, plan)
     # The design-doc template the approval was recorded under changes: the approval is void
     # until it is recorded again, under the template as it now resolves.
     template = bench_.checkout / "templates" / "design-doc.md.j2"
@@ -266,8 +266,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         encoding="utf-8",
     )
     retemplated = just(bench_, "orchestrate", plan, "--dag-graph", "off")
-    reapproved = just(bench_, "approve-design", plan)
-    assert reapproved.returncode == 0, reapproved.stdout + reapproved.stderr
+    design_approval.approved_without_a_run(bench_, plan)
 
     before = set(runs_of(bench_))
     losing = {

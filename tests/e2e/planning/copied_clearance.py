@@ -2,9 +2,12 @@
 
 A plan is reviewed where it is authored, copied onto a tracker, approved there by its design
 document, copied again unchanged, and launched from the copy. Each step is the recipe a
-manager runs for it (`just review-plan`, `just copy-plan`, `just approve-design`, `just
-orchestrate`) on a `planning_bench` host, and each reading is the plan store's own answer,
-the launch gate's own refusal, or what the doubled judge was handed.
+manager runs for it (`just review-plan`, `just copy-plan`, `just orchestrate`) on a
+`planning_bench` host, and the approval is the planning road's own question answered
+(`design_approval`): the copy step and the `approve-design` node as the real planning
+templates render them, Approve answered by the person or relayed by a manager. Each reading
+is the plan store's own answer, the launch gate's own refusal, or what the doubled judge was
+handed.
 
 `kept` is that road with nothing edited; `edited` changes a task and the description, then
 the design document, in `authoring` after the approval, as a replan does.
@@ -12,12 +15,22 @@ the design document, in `authoring` after the approval, as a replan does.
 
 from __future__ import annotations
 
+import json
+import re
 import shlex
+import shutil
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, NamedTuple, NewType
 
+import design_approval
+import onetaskgraph_user_layer
+import pytest
 from drafting import RESOLVE, STORE, design_commands, fixed_words_commands, plan_commands
-from planning_bench import Bench, judge_only_turns, just, run, runs_of, status, store_json
+from linear_board import LinearBoard, linear_board
+from planning_bench import Bench, bench, judge_only_turns, just, run, runs_of, status, store_json
 
 #: A record's qualified id, `<source>:<native id>`, as the plan store names it.
 QualifiedId = NewType("QualifiedId", str)
@@ -34,6 +47,62 @@ DESIGN_EDIT = "W, polled by operators."
 OVERVIEW = (
     "Add a health route and document it.\n\n- answers within ~5 ms\n- lists its [draft] fields"
 )
+
+
+#: The example user layer's Linear source an organization's plans land on.
+LINEAR = onetaskgraph_user_layer.ORGANIZATION_PLANS
+#: The one Linear credential name `scripts/dispatch-env.sh` hands a launch's driver, which
+#: the journey's layer names in place of the example's own so the launch can read the copy.
+DRIVER_LINEAR_KEY_ENV = "HELLOPATIENT_LINEAR_API_KEY"
+
+
+def linear_layer(endpoint: str) -> dict[str, Any]:
+    """A user layer declaring the example's Linear plans source alone, served at ``endpoint``."""
+    declared = dict(onetaskgraph_user_layer.example()["sources"][LINEAR])
+    declared["config"] = {
+        **declared["config"],
+        "endpoint": endpoint,
+        "api_key_env": DRIVER_LINEAR_KEY_ENV,
+    }
+    # Human tasks go to the bench's own local source, so the tracker projects none.
+    del declared["task_projection"]
+    return {"sources": {LINEAR: declared}}
+
+
+class LinearHosted(NamedTuple):
+    """A planning host whose user layer declares the Linear tracker, and that tracker's wire."""
+
+    bench: Bench
+    board: LinearBoard
+
+
+@contextmanager
+def linear_hosted(
+    tmp: Path, oneharness_bin: str, session: str, **environment: str
+) -> Iterator[LinearHosted]:
+    """A planning bench whose `LINEAR` source is the loopback Linear wire, every run it started
+    stopped on the way out."""
+    if shutil.which("just") is None:
+        pytest.skip("just is not installed")
+    # llmlint: ignore[e2e_not_mocked] Only Linear's HTTP API is substituted, by a wire that stores what the plan store writes as Linear stores it.  # noqa: E501 - a directive is one line
+    with linear_board() as board:
+        layer = linear_layer(board.endpoint)
+        settings = {
+            f"sources.{LINEAR}.config.{key}": value
+            for key, value in layer["sources"][LINEAR]["config"].items()
+        }
+        bench_ = bench(
+            tmp,
+            oneharness_bin,
+            session,
+            **board.environment(LINEAR, settings),
+            **environment,
+            XDG_CONFIG_HOME=str(onetaskgraph_user_layer.installed(tmp / "config-home", layer)),
+        )
+        try:
+            yield LinearHosted(bench_, board)
+        finally:
+            stopped(bench_)
 
 
 def sh(bench: Bench, script: str) -> str:
@@ -127,12 +196,39 @@ def copied(bench: Bench, plan: QualifiedId, destination: str) -> Records:
 
 
 def attestations(bench: Bench, held: Records) -> dict[str, object]:
-    """Every attestation each of ``held``'s records carries, by the record's role."""
-    kinds = {"project": "project", "route": "task", "docs": "task", "design": "document"}
-    return {
+    """Every attestation each of ``held``'s records carries, by the record's role: the design
+    document's approval as the store's own check answers it, wherever the destination keeps
+    it, and every other record's from its metadata."""
+    kinds = {"project": "project", "route": "task", "docs": "task"}
+    found: dict[str, object] = {
         role: item(bench, kinds[role], qualified)["metadata"].get("onetaskgraph.attestations")
         for role, qualified in held.named().items()
+        if role != "design"
     }
+    approved = design_approval.approval_of(bench, held.design)
+    found["design"] = None if approved is None else {APPROVAL: approved}
+    return found
+
+
+def visible_lines(comment: str) -> list[str]:
+    """The lines of ``comment`` a reader sees with every collapsed block closed: each non-blank
+    line outside a collapsed block — GitHub's `<details>`, Linear's `+++` — and outside an
+    HTML comment."""
+    hidden = re.sub(
+        r"<details>.*?</details>|^\+\+\+.*?^\+\+\+$|<!--.*?-->",
+        "",
+        comment,
+        flags=re.DOTALL | re.MULTILINE,
+    )
+    return [line.strip() for line in hidden.splitlines() if line.strip()]
+
+
+def approver(record: dict[str, Any]) -> str:
+    """The name an approval comment's visible line gives: the person the approval was given on
+    behalf of where a manager relayed it, else the person who gave it, without the label's
+    `user:` prefix."""
+    said = json.loads(str(record["note"]))
+    return str(said["on_behalf_of"] or said["actor"]).rsplit(":", 1)[-1]
 
 
 def judged_since(bench: Bench, before: int) -> list[str]:
@@ -219,6 +315,27 @@ def _recipe(bench: Bench, *arguments: str) -> None:
     assert done.returncode == 0, f"just {' '.join(arguments)}\n{done.stdout}{done.stderr}"
 
 
+def _approved(
+    bench: Bench,
+    plan: QualifiedId,
+    native: str,
+    destination: str,
+    template: design_approval.Template,
+) -> None:
+    """Answer Approve on ``template``'s design question for ``plan``'s copy, and see the run
+    released: the person answers on the planning template, a manager relays the user's chat
+    approval on the finishing one."""
+    waiting = design_approval.launched(bench, plan, native, template, destination)
+    approve = {
+        "planning": design_approval.approved_by_person,
+        "finishing": design_approval.approved_by_manager,
+    }[template]
+    answered = approve(bench, str(waiting.item["id"]))
+    assert answered.returncode == 0, answered.stdout + answered.stderr
+    states = design_approval.nodes(bench, waiting.run_id)
+    assert states[design_approval.APPROVE] == "done", (states, answered.stderr)
+
+
 class Kept(NamedTuple):
     """What the unedited road left, step by step."""
 
@@ -240,6 +357,7 @@ class Kept(NamedTuple):
     unapproved: Launch
     launch: Launch
     nodes: dict[str, str]
+    #: The human items the launch from the copy raised, beside the approval's own question.
     human_items: list[str]
 
 
@@ -254,10 +372,11 @@ def kept(bench: Bench, native: str, destination: str) -> Kept:
     source_attested, copy_attested = attestations(bench, source), attestations(bench, copy)
     engine_read = just(bench, "review-plan-records", copy.project, destination)
     unapproved = launched(bench, copy.project)
-    _recipe(bench, "approve-design", copy.project)
+    _approved(bench, plan, native, destination, "planning")
     approved = attestations(bench, copy)
     assert copied(bench, plan, destination) == copy
     recopied = attestations(bench, copy)
+    asked = human_items(bench)
     launch = launched(bench, copy.project)
     return Kept(
         source,
@@ -273,7 +392,7 @@ def kept(bench: Bench, native: str, destination: str) -> Kept:
         unapproved,
         launch,
         node_states(bench, launch.run) if launch.run else {},
-        human_items(bench),
+        [one for one in human_items(bench) if one not in asked],
     )
 
 
@@ -298,7 +417,7 @@ def edited(bench: Bench, native: str, destination: str) -> Edited:
     _recipe(bench, "review-plan", plan, destination)
     designed(bench, native)
     copy = copied(bench, plan, destination)
-    _recipe(bench, "approve-design", copy.project)
+    _approved(bench, plan, native, destination, "planning")
     source = records(bench, plan)
 
     task_edited(bench, source.route)
@@ -313,7 +432,7 @@ def edited(bench: Bench, native: str, destination: str) -> Edited:
     design_edited(bench, source.design)
     assert copied(bench, plan, destination) == copy
     design_refused = launched(bench, copy.project)
-    _recipe(bench, "approve-design", copy.project)
+    _approved(bench, plan, native, destination, "finishing")
     launch = launched(bench, copy.project)
     return Edited(
         copy,

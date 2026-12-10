@@ -203,8 +203,8 @@ DELEGATIONS = (
     # engine's own plan load, whose linked onevcs holds release waits to this host's
     # installs, then the same load given only the user-words check, so the first keeps the
     # bare form the wrapper reads a spikes project's rendered-only answer from. `just plan`,
-    # `just finish-plan`, `just review-plan` and `just approve-design` compose several
-    # library verbs and are driven whole by `tests/e2e/planning/`.
+    # `just finish-plan`, `just review-plan` and `just copy-plan` compose several library
+    # verbs and are driven whole by `tests/e2e/planning/`.
     Delegation(
         "check-plan",
         ("authoring:probe",),
@@ -1823,8 +1823,8 @@ PLANTED_CREDENTIAL = "not-a-real-token-planted-by-this-journey"
 
 #: Records whether the board credential reached the delegated command, which the shared
 #: trace cannot say: it records argv, and a credential is not on one. As the plan store it
-#: answers a document listing with one design document, which `just approve-design` reads
-#: before it attests, the plan's own record, which `just refresh-plan` reads, and the
+#: answers a document listing with one design document, which `just copy-plan` reads
+#: after it copies, the plan's own record, which `just refresh-plan` reads, and the
 #: planner member's bar fingerprint, which `just review-plan-records` hands the engine.
 CREDENTIAL_RECORDING_UV = """#!/usr/bin/env bash
 set -euo pipefail
@@ -1861,7 +1861,6 @@ BOARD_RECIPES = (
     BoardRecipe("refresh-plan", ("authoring:example",)),
     BoardRecipe("review-plan-records", ("plans:example",)),
     BoardRecipe("copy-plan", ("authoring:example",)),
-    BoardRecipe("approve-design", ("plans:example",)),
     BoardRecipe("finish-plan", ("plans:example",)),
 )
 

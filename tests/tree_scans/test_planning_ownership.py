@@ -105,8 +105,9 @@ RETIRED_SCRIPTS = (
     "spike-evidence-check",
     "spike-records",
 )
-#: The planning recipes the cutover deleted, as `just <name>` invokes them.
-RETIRED_RECIPES = ("spike-unaffected",)
+#: The planning recipes the cutover deleted, as `just <name>` invokes them: `approve-design`
+#: since a design approval is the planning run's own question, recorded by its adapter.
+RETIRED_RECIPES = ("spike-unaffected", "approve-design")
 #: The attestation kinds spike staleness kept, which nothing reads or writes since the engine's
 #: redo of changed work carries it; records already in a store stay as inert metadata.
 RETIRED_ATTESTATIONS = ("spike-definition", "spike-evidence")
@@ -131,6 +132,7 @@ WRAPPERS = (
     "scripts/review-plan-item.sh",
     "scripts/plan-attestation-check.sh",
     "scripts/plan-user-words-check.sh",
+    "scripts/design-approval.sh",
     "scripts/run-ended.sh",
     "justfile",
 )
@@ -144,7 +146,6 @@ RECIPES = (
     "review-plan",
     "review-plan-records",
     "copy-plan",
-    "approve-design",
 )
 
 
@@ -442,6 +443,7 @@ def _wrapper_bodies() -> Iterator[tuple[str, str]]:
         "scripts/review-plan-item.sh",
         "scripts/plan-attestation-check.sh",
         "scripts/plan-user-words-check.sh",
+        "scripts/design-approval.sh",
     ):
         yield path, _text(path)
     yield "scripts/run-ended.sh (spike discard)", _discard_lines()
@@ -500,7 +502,11 @@ def _reached() -> set[str]:
         seeds |= _references_in(_recipe(recipe))
     for template in sorted((REPO_ROOT / "templates" / "planning").glob("*.j2")):
         seeds |= _references_in(_text(str(template.relative_to(REPO_ROOT))))
-    for config in ("config/onepipeline.launch.yaml", "config/onepipeline.workflows.yaml"):
+    for config in (
+        "config/onepipeline.launch.yaml",
+        "config/onepipeline.workflows.yaml",
+        ".onepipeline/config.yaml",
+    ):
         seeds |= _references_in(_code(config))
     reached: set[str] = set()
     pending = sorted(seeds)

@@ -17,6 +17,7 @@
   "namedInputs": {
     "testSupport": [
       "{workspaceRoot}/tests/e2e/project_fixtures.py",
+      "{workspaceRoot}/scripts/design-approval.sh",
       "{workspaceRoot}/orchestrator/npm_installs.py",
       "{workspaceRoot}/orchestrator/record_shapes.py",
       "{workspaceRoot}/orchestrator/root.py",

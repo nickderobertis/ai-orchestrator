@@ -7,7 +7,7 @@ requires-python = ">=3.13"
 # classifier is the truthful statement of that, and the one PyPI refuses an upload over.
 classifiers = ["Private :: Do Not Upload"]
 dependencies = [
-    "onetaskgraph-sdk==0.18.3",
+    "onetaskgraph-sdk==0.18.6",
     "onebudgetspec-cli==0.3.0",
     "oneagentgraph-cli==0.18.0",
     "oneharness-cli==0.37.0",

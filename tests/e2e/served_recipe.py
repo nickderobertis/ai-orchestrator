@@ -33,6 +33,7 @@ import signal
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 from typing import IO
 
 from waits import timeout as e2e_timeout
@@ -50,15 +51,17 @@ def serve(
     stdin: Stream = None,
     stdout: Stream = subprocess.PIPE,
     stderr: Stream = subprocess.PIPE,
+    cwd: Path = REPO_ROOT,
 ) -> subprocess.Popen[str]:
-    """Start ``command`` from the repository root, in a session of its own.
+    """Start ``command`` from ``cwd``, the repository root unless a journey's own checkout copy
+    is named, in a session of its own.
 
     Its streams are pipes unless the caller names others: an attached launch streams a
     run's whole merged feed, which a pipe nobody drains fills until the launch wedges.
     """
     return subprocess.Popen(
         command,
-        cwd=REPO_ROOT,
+        cwd=cwd,
         env=environment,
         text=True,
         stdin=stdin,

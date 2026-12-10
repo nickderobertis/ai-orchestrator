@@ -424,7 +424,20 @@ class Document(Record):
 @dataclass(kw_only=True)
 class Comment(Record):
     body: str = ""
-    issue_id: NativeId
+    #: The issue the comment is on, or None for one on a document's content record.
+    issue_id: NativeId | None = None
+    #: The document content record the comment is on, as Linear hangs a document's comments.
+    document_content_id: str | None = None
+
+
+#: The id of the user the source's own key signs in as: the `viewer` the wire answers and the
+#: author of every comment it holds, which is how the store tells its approval comment apart.
+VIEWER_ID = "synthetic-user"
+
+
+def document_content_id(document: NativeId) -> str:
+    """The id of the content record Linear hangs ``document``'s comments off."""
+    return f"content-{document}"
 
 
 @dataclass(kw_only=True)
@@ -584,15 +597,27 @@ class LinearBoard:
                 )
                 kind, relations = "project", self._project_relations
             case Document():
+                content = document_content_id(item.id)
                 held.update(
-                    title=item.title, content=item.content, project=_reference(item.project_id)
+                    title=item.title,
+                    content=item.content,
+                    project=_reference(item.project_id),
+                    documentContentId=content,
+                    comments=_connection(
+                        [
+                            self._wire(comment)
+                            for comment in self._comments.values()
+                            if comment.document_content_id == content
+                        ]
+                    ),
                 )
                 return held
             case Comment():
                 held.update(
                     body=item.body,
                     issue=_reference(item.issue_id),
-                    user={"displayName": "Synthetic Person"},
+                    documentContentId=item.document_content_id,
+                    user={"id": VIEWER_ID, "displayName": "Synthetic Person"},
                 )
                 return held
             case Relation():
@@ -639,6 +664,15 @@ class LinearBoard:
 
     def documents(self) -> list[dict[str, Any]]:
         return self._observations(self._documents)
+
+    def document_comments(self, document: str) -> list[str]:
+        """The body of every comment on the document ``document``'s content record."""
+        content = document_content_id(NativeId(document))
+        return [
+            comment.body
+            for comment in self._comments.values()
+            if comment.document_content_id == content
+        ]
 
     def requests(self) -> list[dict[str, Any]]:
         """GraphQL operations and asset HTTP methods, whose variables name their path."""
@@ -802,7 +836,12 @@ class LinearBoard:
             case "comment":
                 comment = self._comments.get(native)
                 if comment is None:
-                    comment = Comment(id=native, issue_id=NativeId(_text(fields, "issueId")))
+                    if "documentContentId" in fields:
+                        comment = Comment(
+                            id=native, document_content_id=_text(fields, "documentContentId")
+                        )
+                    else:
+                        comment = Comment(id=native, issue_id=NativeId(_text(fields, "issueId")))
                     self._comments[native] = comment
                 if "body" in fields:
                     comment.body = _text(fields, "body")
@@ -969,7 +1008,7 @@ class LinearBoard:
                     **resolution,
                 }
             case "viewer":
-                return {operation: {"id": "synthetic-user"}}
+                return {operation: {"id": VIEWER_ID}}
             case "users":
                 # Every display name an assignee write looks up names a user of the workspace.
                 names = variables.get("names") or []
@@ -1171,12 +1210,10 @@ def _page(nodes: list[dict[str, Any]], first: Any) -> dict[str, Any]:
 
 
 def _in_project(nodes: list[dict[str, Any]], query_filter: Any) -> list[dict[str, Any]]:
-    """The ``nodes`` a filter naming one project's id keeps; every node for any other filter."""
-    project_filter = (query_filter or {}).get("project", {})
-    if "id" not in project_filter:
-        return nodes
-    wanted = project_filter["id"]["eq"]
-    return [node for node in nodes if (node.get("project") or {}).get("id") == wanted]
+    """The ``nodes`` a list read's filter keeps: one naming a project's id keeps that project's
+    alone, alone or among the `and` parts the store scopes a read with, and every member this
+    wire does not model narrows nothing (:func:`_matches`)."""
+    return [node for node in nodes if _matches(node, query_filter)]
 
 
 @contextmanager

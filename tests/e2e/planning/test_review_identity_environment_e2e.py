@@ -31,6 +31,7 @@ import subprocess
 from collections.abc import Iterator
 from typing import Any, NamedTuple, cast
 
+import design_approval
 import pytest
 from drafting import design_commands, fixed_words_commands, plan_commands
 from fake_backend import TURN_GATE_ENV, TURN_GATE_REACHED, TURN_GATE_RELEASED
@@ -179,8 +180,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
 
     for line in design_commands(native):
         _sh(bench_, line)
-    approved = just(bench_, "approve-design", plan)
-    assert approved.returncode == 0, approved.stdout + approved.stderr
+    design_approval.approved_without_a_run(bench_, plan)
 
     # Every worker turn is held at the gate until released, then lost, so `route` fails and
     # `docs` behind it is skipped: the run ends with nothing driving it.
