@@ -108,6 +108,13 @@ def _hosted(root: Path) -> Registry:
     )
     environment["FAKE_CODEX_ANSWERS"] = json.dumps([json.dumps({"body": DRAFTED_BODY})])
     environment["FAKE_CODEX_PROMPT_LOG"] = str(root / "prompts.jsonl")
+    # Codex serves `app-server` whenever it is launched, and oneharness launches it around
+    # every Codex turn on this host: `oneharness.identities.toml` declares a confidentiality
+    # domain, so each unsealed run is held out of it through a per-run home overlay whose
+    # thread index a helper `app-server` seeds (`thread/list`) and repairs (`thread/read`).
+    # Served, those exchanges are not turns; answered as a launch, each would be counted as one.
+    # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
+    environment["FAKE_CODEX_SERVES_APP_SERVER"] = "1"
     environment["FAKE_CODEX_ATTEMPT_LOG"] = str(root / "launches")
     environment["XDG_STATE_HOME"] = str(short_state.state_home(root))
     environment.update(established_indirections(INDIRECTION_CALLER))

@@ -381,6 +381,11 @@ linked copy.
 The onetaskgraph CLI 0.19.1 also accepts a document's `<name>.svg` asset, stores and copies it
 byte for byte and reports it as `image/svg+xml`, so a design document's diagrams are published as
 SVG.
+The adoption after that moves the engine to 0.131.0, which links `onevcs` 0.73.0, for the
+confidentiality domains [docs/phi-domain.md](phi-domain.md) describes, the `onevcs` CLI staying
+at 0.73.2. Its store schema is version 7 at both 0.73.0 and 0.73.2, so the CLI still forces no
+registry migration on the engine's linked copy; `tests/test_engine_contracts.py` reads that version
+out of each release's own `store.rs` and holds this sentence to it.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

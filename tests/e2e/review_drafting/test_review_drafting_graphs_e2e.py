@@ -210,6 +210,12 @@ def _environment(tmp_path: Path, answers: list[str]) -> dict[str, str]:
     # scripted answer rather than the first one again.
     environment["FAKE_CODEX_ATTEMPT_LOG"] = str(tmp_path / "launches")
     environment["FAKE_CODEX_PROMPT_LOG"] = str(tmp_path / "prompts.jsonl")
+    # Codex serves `app-server` whenever it is launched, and oneharness launches it around
+    # every Codex turn on this host: `oneharness.identities.toml` declares a confidentiality
+    # domain, so each unsealed run is held out of it through a per-run home overlay whose
+    # thread index a helper `app-server` seeds (`thread/list`) and repairs (`thread/read`).
+    # Served, those exchanges are not turns; answered as a launch, each would be counted as one.
+    environment["FAKE_CODEX_SERVES_APP_SERVER"] = "1"
     environment["PATH"] = f"{PAID_PROVIDER_GUARD}{os.pathsep}{environment['PATH']}"
     # llmlint: ignore-end[e2e_not_mocked]
     environment.update(established_indirections(INDIRECTION_CALLER))
