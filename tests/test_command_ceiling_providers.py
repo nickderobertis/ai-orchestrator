@@ -5,8 +5,8 @@
 providers' own, and every other journey only checks that oneharness forwards them, which
 it would do for a misspelling too. This gate asks the installed providers, with no paid
 turn: codex's own configuration parser, which refuses a wrongly typed value under a key it
-knows and ignores one it does not, and the Claude Code bundle, which reads each variable
-as a property of the environment. Its subject is the host's installed providers, outside
+knows and ignores one it does not, and the Claude Code bundle, which names each variable
+it reads from the environment. Its subject is the host's installed providers, outside
 this workspace and every cache key, hence `reads_checkouts`.
 """
 
@@ -140,11 +140,52 @@ def test_claude_code_reads_each_named_timeout_from_its_environment(variable: str
     worker roles' `[harness.claude-code] env` sets for nothing.
     """
     executable = _executable("claude")
-    bundle = executable.read_bytes()
 
-    assert re.search(rb"\." + variable.encode() + rb"\b", bundle), (
+    assert _bundle_names(executable.read_bytes(), variable), (
         f"the Claude Code bundle at {executable} reads no `{variable}` from its environment"
     )
+
+
+def _bundle_names(bundle: bytes, variable: str) -> bool:
+    """Whether ``bundle`` carries ``variable`` in a form Claude Code reads it through.
+
+    Either a property read, `.VARIABLE`, as a JavaScript bundle spells it, or an entry of the
+    packed table of environment names the native 2.1.341 bundle carries instead, whose names
+    abut with no separator: `...SESSION_IDBASH_DEFAULT_TIMEOUT_MSCLAUDE_CODE_MEMORY_API_TOKEN...`.
+    A table entry is the whole name between two others, so it abuts a name's last character
+    before it and a name's first letter after it, never an underscore continuing a longer
+    name; the name in prose, space-delimited, is neither form.
+    """
+    name = re.escape(variable.encode())
+    property_read = rb"\." + name + rb"\b"
+    table_entry = rb"[A-Z0-9_]{15}[A-Z0-9]" + name + rb"[A-Z][A-Z0-9_]{15}"
+    return re.search(property_read + rb"|" + table_entry, bundle) is not None
+
+
+@pytest.mark.parametrize(
+    "bundle",
+    [
+        b"const t = process.env.BASH_MAX_TIMEOUT_MS;",
+        b"GIT_ALTERNATE_OBJECT_DIRECTORIESBASH_MAX_TIMEOUT_MSCLAUDE_CODE_MEMORY_API_BASE_URL",
+    ],
+    ids=["property-read", "packed-name-table"],
+)
+def test_a_bundle_carrying_the_name_in_either_form_reads_it(bundle: bytes) -> None:
+    assert _bundle_names(bundle, CLAUDE_CODE_CEILING)
+
+
+@pytest.mark.parametrize(
+    "bundle",
+    [
+        b"GIT_ALTERNATE_OBJECT_DIRECTORIESCLAUDE_CODE_MEMORY_API_BASE_URL",
+        b"allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings",
+        b"GIT_ALTERNATE_OBJECT_DIRECTORIESBASH_MAX_TIMEOUT_MS_LEGACYCLAUDE_CODE_MEMORY_API",
+        b"GIT_ALTERNATE_OBJECT_DIRECTORIES_BASH_MAX_TIMEOUT_MSCLAUDE_CODE_MEMORY_API_BASE",
+    ],
+    ids=["absent", "prose-only", "longer-name-after", "longer-name-before"],
+)
+def test_a_bundle_not_reading_the_name_fails(bundle: bytes) -> None:
+    assert not _bundle_names(bundle, CLAUDE_CODE_CEILING)
 
 
 def _stand_in(path: Path, content: str) -> Path:

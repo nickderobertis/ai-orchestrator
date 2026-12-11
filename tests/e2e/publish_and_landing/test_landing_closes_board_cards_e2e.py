@@ -56,6 +56,7 @@ from github_board import (
     LINEAR_FOLLOWUPS_ENDPOINT_ENV,
     LINEAR_KEY_ENV,
     LINEAR_PLANS_ENDPOINT_ENV,
+    SEARCH_BATCH_SLOTS,
     _Board,
     _BoardField,
     _BoardItemId,
@@ -279,6 +280,22 @@ def _board_requests() -> list[_GraphQLRequest]:
 
 #: A read of a board's own `items` connection: the board walk no closure may make.
 ITEMS_READ = re.compile(r"(?<![A-Za-z])items\(")
+
+
+def _reads_items(request: _GraphQLRequest) -> bool:
+    """Whether ``request`` asked GitHub for a board's ``items`` connection.
+
+    The store's batched find carries its origins' ``items`` halves in every document and
+    asks one only by setting its ``origin<n>`` to true, as GitHub answers no alias its
+    ``@include(if:)`` excludes: a find of the follow-ups board for a duplicate ticket,
+    every origin off, searches issues and reads no board's items.
+    """
+    if not ITEMS_READ.search(request.query):
+        return False
+    if request.operation is not _Operation.SEARCH_BATCH:
+        return True
+    origins = SEARCH_BATCH_SLOTS[1].slots
+    return any(request.variables.get(f"origin{n}") is True for n in range(origins))
 
 
 class Bench(NamedTuple):
@@ -535,9 +552,7 @@ def _assert_closed(bench: Bench, closed: list[_Issue], run: str | None) -> None:
         and key not in {(issue.held_by.number, issue.number) for issue in closed}
     }
     assert moved == {}, f"items no landing closed moved: {moved}"
-    walked = [
-        request.operation for request in _board_requests() if ITEMS_READ.search(request.query)
-    ]
+    walked = [request.operation for request in _board_requests() if _reads_items(request)]
     assert walked == [], f"a board's items were read: {walked}"
     if run is not None:
         keys = sorted(_setting_keys(_launch_record(bench, run)))
@@ -857,7 +872,7 @@ def test_the_on_demand_reconcile_moves_home_cards_with_their_issues_closure(
         walked = [
             (request.operation, request.variables.get("filter"))
             for request in _board_requests()
-            if ITEMS_READ.search(request.query)
+            if _reads_items(request)
         ]
         assert walked == [(_Operation.CLOSED_ITEMS, "is:closed")], (
             f"the reconcile read a board's items other than through its closed filter: {walked}"
@@ -971,7 +986,7 @@ def test_a_run_settling_with_every_node_done_moves_its_plan_home_to_done(
         walked = [
             request.operation
             for request in _GitHubFixture.requests[homed.asked :]
-            if ITEMS_READ.search(request.query)
+            if _reads_items(request)
         ]
         assert walked == [], f"the run read the plans board's items: {walked}"
         (recorded,) = _home_records(bench, homed.run)

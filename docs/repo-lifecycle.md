@@ -370,6 +370,14 @@ page answers the approval question itself.
 The adoption after that moves the onetaskgraph CLI alone to 0.18.7, whose `project copy` writes
 each dependency link once, so GitHub no longer refuses a reviewed plan's repeated link as already
 taken and the copy no longer deletes the issues it created.
+The adoption after that moves the `onevcs` CLI alone to 0.73.2 and the onetaskgraph CLI alone to
+0.19.1, the engine staying at 0.129.2 and linking `onevcs` 0.71.2: the plan store's public
+boundary spawns the host's `onevcs boundary inspect`, which now answers a GitHub repository's
+visibility through GraphQL when its REST read goes unanswered, so editing or copying a public plan
+item no longer fails whenever the shared REST quota is spent, and the store refuses an item whose
+visibility it still cannot confirm as unconfirmed rather than as private. Its store schema is
+version 7 at both 0.71.2 and 0.73.2, so the CLI forces no registry migration on the engine's
+linked copy.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
