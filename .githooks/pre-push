@@ -5,10 +5,11 @@
 # Activated by `just bootstrap` (git config core.hooksPath .githooks).
 set -euo pipefail
 
-if ! command -v llmlint >/dev/null 2>&1; then
-  echo "pre-push: llmlint not installed — run 'just setup-llmlint' to enable the LLM-judge gate" >&2
-  exit 1
-fi
+hook_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+# The cheapest refusal of all, before provisioning and the gate: a linter below the floor
+# `scripts/setup-llmlint.sh` declares fails a correct change through unrelated test
+# failures only at the end of the gate. Read-only; installing is `just setup-llmlint`.
+"$hook_root/scripts/setup-llmlint.sh" --check || exit 1
 
 remote=${1:-origin}
 # The base the *worker's* gate cleared, so this hook replays that verdict instead of
@@ -16,7 +17,6 @@ remote=${1:-origin}
 # is what exports it now, under its own name; `scripts/comparison-base.sh` carries
 # the same precedence and says why.
 base=${ORCHESTRATOR_COMPARISON_BASE:-${ONEVCS_COMPARISON_BASE:-}}
-hook_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 updates=$(mktemp)
 trap 'rm -f "$updates"' EXIT
 cat >"$updates"

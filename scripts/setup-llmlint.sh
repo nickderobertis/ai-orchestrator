@@ -9,6 +9,12 @@
 # `just setup-llmlint`; safe to run by hand. Always exits 0 so a flaky install
 # never aborts session startup.
 #
+# `--check` installs nothing: it holds the `llmlint` PATH resolves to `LLMLINT_MIN` and
+# exits non-zero, naming the repair, when it is absent or older. `.githooks/pre-push`
+# runs it first, so a host whose linter predates the floor is refused before the
+# provisioning and gate that would otherwise fail on it an hour later; installing stays
+# this script's default mode, a deliberate host step.
+#
 # Harness selection: `llmlint.yml` names `oneharness.llmlint.toml` under `oneharness.config`,
 # which owns the judged tier's routing and models — no ONEHARNESS_* override needed.
 #
@@ -21,7 +27,7 @@
 # written; `tests/test_llmlint_release_pin.py` holds the installed release to the pin.
 # When nothing satisfies the rule, or the pin cannot be read, the installed llmlint is
 # left as it is.
-# llmlint: ignore-file[robust_shell, tool_output_is_signal, boundary_inputs_validated] deliberate for a session-startup installer (see header): `set -e` is omitted so a flaky install can't abort the hook — the script owns its exit codes and always exits 0; success logs progress while failures log-and-continue rather than block startup; and the toolchain is installed from PyPI (`uv tool install llmlint-cli`) whose wheels ship with Trusted Publishing + PEP 740 attestations, so no unvalidated external input is executed.
+# llmlint: ignore-file[robust_shell, tool_output_is_signal, boundary_inputs_validated] deliberate for a session-startup installer (see header): `set -e` is omitted so a flaky install can't abort the hook — the script owns its exit codes and, outside the read-only `--check`, always exits 0; success logs progress while failures log-and-continue rather than block startup; and the toolchain is installed from PyPI (`uv tool install llmlint-cli`) whose wheels ship with Trusted Publishing + PEP 740 attestations, so no unvalidated external input is executed.
 set -uo pipefail
 
 # Floor: llmlint >= 0.4.13: `llmlint rules` prints the rules that would judge given paths
@@ -63,6 +69,48 @@ readonly ONEHARNESS_PIN_FILE="$repo_root/config/oneharness.version"
 readonly BIN_DIR="${UV_TOOL_BIN_DIR:-$HOME/.local/bin}"
 
 log() { printf 'setup-llmlint: %s\n' "$*" >&2; }
+
+# Whether dotted release $1 is at or above $2, compared component by component as
+# integers (a missing component reads 0); pure bash, since macOS `sort` has no `-V`.
+release_at_least() {
+  local -a have need
+  local i
+  IFS=. read -ra have <<<"$1"
+  IFS=. read -ra need <<<"$2"
+  for ((i = 0; i < ${#have[@]} || i < ${#need[@]}; i++)); do
+    if ((10#${have[i]:-0} != 10#${need[i]:-0})); then
+      ((10#${have[i]:-0} > 10#${need[i]:-0}))
+      return
+    fi
+  done
+}
+
+# The `--check` mode. Its words open `pre-push:` because the hook is its caller and
+# prints nothing of its own around them.
+check_floor() {
+  local repair="run 'just setup-llmlint', then retry" reported detected
+  if ! command -v llmlint >/dev/null 2>&1; then
+    printf 'pre-push: llmlint is not installed; required %s or later; %s\n' \
+      "$LLMLINT_MIN" "$repair" >&2
+    return 1
+  fi
+  reported=$(llmlint --version 2>/dev/null) || reported=''
+  detected=$(printf '%s\n' "$reported" | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)
+  if [ -z "$detected" ]; then
+    printf "pre-push: llmlint reports no version ('%s'), so it cannot be held to required %s; %s\n" \
+      "$reported" "$LLMLINT_MIN" "$repair" >&2
+    return 1
+  fi
+  if ! release_at_least "$detected" "$LLMLINT_MIN"; then
+    printf 'pre-push: llmlint %s is below required %s; %s\n' "$detected" "$LLMLINT_MIN" "$repair" >&2
+    return 1
+  fi
+}
+
+if [ "${1:-}" = "--check" ]; then
+  check_floor
+  exit
+fi
 
 # The pinned `oneharness-cli` release, or a logged failure naming the file.
 read_oneharness_pin() {

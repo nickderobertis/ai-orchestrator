@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from llmlint_install import installer_floor
 from nx_workspace import (
     copy_working_tree,
     missing_plan_roots,
@@ -24,6 +26,8 @@ from nx_workspace import (
     read_a_plan_graph,
 )
 from offline_installs import NO_NETWORK
+
+from orchestrator.root import REPO_ROOT
 
 #: Every way a caller points uv at an environment, or the hook at a comparison base,
 #: dropped so the hook provisions the copy's own and compares against the base named here.
@@ -40,6 +44,25 @@ PROVIDED_ENVIRONMENT = (
 #: published CLI the gate delegates to, doubled at that boundary so the gate ends at its
 #: first step rather than spending a judged turn.
 LLMLINT_REFUSAL = "stand-in llmlint refuses"
+#: The floor `scripts/setup-llmlint.sh` declares, which the hook refuses below.
+FLOOR = installer_floor()
+#: The hook under test and the installer whose `--check` it runs, relative to a checkout.
+HOOK = Path(".githooks") / "pre-push"
+INSTALLER = Path("scripts") / "setup-llmlint.sh"
+#: The repair every floor refusal names.
+REPAIR = "run 'just setup-llmlint', then retry"
+
+
+def _stand_in_llmlint(directory: Path, version: object) -> None:
+    """A stand-in `llmlint` answering `--version` with `version` and refusing anything else."""
+    llmlint = directory / "llmlint"
+    llmlint.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$1" = --version ]; then echo "llmlint {version}"; exit 0; fi\n'
+        f'echo "{LLMLINT_REFUSAL}: $*" >&2\nexit 1\n',
+        encoding="utf-8",
+    )
+    llmlint.chmod(0o755)
 
 
 @dataclass(frozen=True)
@@ -89,9 +112,7 @@ def pushed(tmp_path_factory: pytest.TempPathFactory) -> Pushed:
     tools = base / "tools"
     tools.mkdir()
     # llmlint: ignore[e2e_not_mocked] The subject is the hook's provisioning, which runs real; `llmlint` is the published CLI the gate's next step delegates to, whose judged tier is a paid model turn, and AGENTS.md's "Tests are realistic" doubles exactly that boundary, so the gate ends there.  # noqa: E501
-    llmlint = tools / "llmlint"
-    llmlint.write_text(f'#!/bin/sh\necho "{LLMLINT_REFUSAL}: $*" >&2\nexit 1\n', encoding="utf-8")
-    llmlint.chmod(0o755)
+    _stand_in_llmlint(tools, FLOOR)
     listing = base / "checkouts"
     listing.write_text("", encoding="utf-8")
     for directory in ("oneagentgraph-state", "tmp"):
@@ -129,8 +150,10 @@ def test_the_hook_provisions_an_unprovisioned_worktree_before_its_gate(pushed: P
     root = pushed.root
     said = pushed.ran.stdout + pushed.ran.stderr
 
-    # The gate ran, and ended at its first step: the stand-in llmlint's refusal.
+    # The gate ran, and ended at its first step: the stand-in llmlint's refusal. That
+    # stand-in reports exactly the floor, so the hook's floor check let it through.
     assert pushed.ran.returncode != 0, said
+    assert "is below required" not in said
     assert f"{LLMLINT_REFUSAL}: validate" in pushed.ran.stderr, said
     assert "gate: llmlint validate failed" in pushed.ran.stderr, said
     # It did not end on the toolchain it found missing.
@@ -205,3 +228,81 @@ def test_the_hooks_provisioning_leaves_its_own_timing_record(pushed: Pushed) -> 
         if line["event"] == "step"
     ]
     assert steps == PROVISION_ONLY_STEPS
+
+
+def _refused_push(
+    base: Path, llmlint_version: object
+) -> tuple[Path, subprocess.CompletedProcess[str]]:
+    """The real hook in a copied checkout, with a stand-in `llmlint` reporting
+    `llmlint_version`, or with none on PATH at all when it is `None`.
+
+    The copy holds the files the hook reads before its floor check refuses — the hook and
+    the installer whose `--check` it runs — and no toolchain. A whole-tree copy would read
+    every tracked file, which this project's key does not and should not cover. A hook
+    that failed to refuse would print its `complete gate` line next, which the tests
+    reject. Every directory holding this host's `llmlint` is dropped from PATH, so a
+    refusal is the hook's own floor check and nothing else.
+    """
+    root = base / "checkout"
+    for relative in (HOOK, INSTALLER):
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / relative, root / relative)
+    tools = base / "tools"
+    tools.mkdir()
+    if llmlint_version is not None:
+        # llmlint: ignore[e2e_not_mocked] The subject is the hook and the installer's `--check`, which run real; `llmlint` is the published CLI they read `--version` from, which AGENTS.md's "Tests are realistic" doubles at its binary, and a real release below `LLMLINT_MIN` could only be had by installing a superseded wheel from the network.  # noqa: E501
+        _stand_in_llmlint(tools, llmlint_version)
+    path = [
+        entry
+        for entry in os.environ["PATH"].split(os.pathsep)
+        if entry and not (Path(entry) / "llmlint").exists()
+    ]
+    environment = {
+        **{name: value for name, value in os.environ.items() if name not in PROVIDED_ENVIRONMENT},
+        "PATH": os.pathsep.join([str(tools), *path]),
+        "XDG_CACHE_HOME": str(base / "cache"),
+        "UV_TOOL_DIR": str(base / "uv-tools"),
+        "UV_TOOL_BIN_DIR": str(base / "uv-tool-bin"),
+    }
+    ran = subprocess.run(
+        [str(root / HOOK), "origin", str(base / "origin.git")],
+        cwd=root,
+        env=environment,
+        input="",
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return root, ran
+
+
+def _refused_before_provisioning_or_gate(root: Path, ran: subprocess.CompletedProcess[str]) -> None:
+    said = ran.stdout + ran.stderr
+    assert ran.returncode != 0, said
+    assert "pre-push: complete gate" not in said
+    assert LLMLINT_REFUSAL not in said
+    assert not (root / ".venv").exists() and not (root / "node_modules").exists()
+
+
+def _below_floor() -> str:
+    """A release under the floor in its last component, the closest a host can lag."""
+    if FLOOR.micro:
+        return f"{FLOOR.major}.{FLOOR.minor}.{FLOOR.micro - 1}"
+    return f"{FLOOR.major}.{FLOOR.minor - 1}.99"
+
+
+def test_the_hook_refuses_a_linter_below_the_floor_before_provisioning(tmp_path: Path) -> None:
+    """Below the floor, the hook names the detected and required releases and the repair,
+    and stops before session setup provisions anything or the gate starts."""
+    root, ran = _refused_push(tmp_path, _below_floor())
+
+    _refused_before_provisioning_or_gate(root, ran)
+    assert f"pre-push: llmlint {_below_floor()} is below required {FLOOR}; {REPAIR}" in ran.stderr
+
+
+def test_the_hook_refuses_an_absent_linter_with_the_repair(tmp_path: Path) -> None:
+    """With no `llmlint` at all, the hook names the floor and the same repair command."""
+    root, ran = _refused_push(tmp_path, None)
+
+    _refused_before_provisioning_or_gate(root, ran)
+    assert f"pre-push: llmlint is not installed; required {FLOOR} or later; {REPAIR}" in ran.stderr

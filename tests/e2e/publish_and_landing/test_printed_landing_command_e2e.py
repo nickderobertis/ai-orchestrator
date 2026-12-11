@@ -116,6 +116,11 @@ def _hosted(root: Path) -> Registry:
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment["FAKE_CODEX_SERVES_APP_SERVER"] = "1"
     environment["FAKE_CODEX_ATTEMPT_LOG"] = str(root / "launches")
+    # Served as codex serves it: the adopted oneharness starts a promptless `codex app-server`
+    # for its shared model catalog, which the stand-in otherwise answers as a turn, logging
+    # it as a prompt and spending the one scripted drafting answer on it. That handshake asks
+    # no model anything, so it is no drafting turn and must not count as one.
+    environment["FAKE_CODEX_SERVES_APP_SERVER"] = "1"
     environment["XDG_STATE_HOME"] = str(short_state.state_home(root))
     environment.update(established_indirections(INDIRECTION_CALLER))
     registry = Registry(home=home, checkout=checkout, identity="", environment=environment)

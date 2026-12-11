@@ -11,5 +11,8 @@ touching nothing of this host's.
   base would.
 - **The gate ends at a stand-in `llmlint`**, the published CLI whose next step is a paid
   judged turn; everything before it is real.
+- **The floor refusals copy only what the hook reads before refusing** — the hook and
+  `scripts/setup-llmlint.sh` — since a whole-tree copy reads files this key does not
+  cover; the provisioning journey's stand-in reports exactly the floor, so it passes.
 - **The key names the hook's scripts file by file**, and this project is separate from
   `session-setup` so an edit to the hook does not rebuild those toolchains.

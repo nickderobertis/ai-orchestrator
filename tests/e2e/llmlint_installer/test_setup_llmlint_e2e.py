@@ -777,3 +777,125 @@ def test_an_llmlint_uv_did_not_install_is_handed_to_uv_which_keeps_it(
     assert "leaving the installed llmlint as it is" in completed.stderr, completed.stderr
     assert link.read_text(encoding="utf-8") == foreign
     assert f"ready ({ENTRY_POINT}: {ENTRY_POINT} foreign)" in completed.stderr, completed.stderr
+
+
+#: The repair every `--check` refusal names.
+REPAIR = "run 'just setup-llmlint', then retry"
+
+
+def _path_without_llmlint() -> list[str]:
+    """This host's PATH, less every directory holding an `llmlint`, so absence is real."""
+    return [
+        entry
+        for entry in os.environ["PATH"].split(os.pathsep)
+        if entry and not (Path(entry) / ENTRY_POINT).exists()
+    ]
+
+
+def _check(tmp_path: Path, answer: str | None) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Run `--check` with a stand-in `llmlint` whose `--version` runs `answer`, or none at all.
+
+    The stand-in is the published CLI's `--version`, the one thing the check reads. The
+    run names a throwaway `uv tool` bin dir, returned so a test can show nothing was
+    installed into it.
+    """
+    stand_in = tmp_path / "stand-in"
+    stand_in.mkdir()
+    if answer is not None:
+        llmlint = stand_in / ENTRY_POINT
+        llmlint.write_text(f"#!/bin/sh\n{answer}\n", encoding="utf-8")
+        llmlint.chmod(0o755)
+    bin_dir = tmp_path / "uv-tool-bin"
+    bin_dir.mkdir()
+    env = {
+        **os.environ,
+        "PATH": os.pathsep.join([str(stand_in), *_path_without_llmlint()]),
+        "UV_TOOL_DIR": str(tmp_path / "uv-tools"),
+        "UV_TOOL_BIN_DIR": str(bin_dir),
+    }
+    completed = subprocess.run(
+        ["bash", str(INSTALLER), "--check"], text=True, capture_output=True, env=env
+    )
+    return completed, bin_dir
+
+
+def _reporting(version: object) -> str:
+    """A stand-in answer naming `version` the way the real CLI does."""
+    return f'echo "{ENTRY_POINT} {version}"'
+
+
+def _just_below_floor() -> Version:
+    """The release just before the floor, the closest a host's linter can lag behind it."""
+    if FLOOR.micro:
+        return Version(f"{FLOOR.major}.{FLOOR.minor}.{FLOOR.micro - 1}")
+    return Version(f"{FLOOR.major}.{FLOOR.minor - 1}.99")
+
+
+@pytest.mark.parametrize("below", [_below_floor(), _just_below_floor()], ids=str)
+def test_the_check_refuses_a_linter_below_the_floor(tmp_path: Path, below: Version) -> None:
+    """Below the floor: non-zero, naming both versions and the repair, and nothing installed."""
+    completed, bin_dir = _check(tmp_path, _reporting(below))
+
+    assert completed.returncode != 0, completed.stderr
+    assert f"pre-push: llmlint {below} is below required {FLOOR}; {REPAIR}" in completed.stderr, (
+        completed.stderr
+    )
+    assert not any(bin_dir.iterdir())
+    assert not (tmp_path / "uv-tools").exists()
+
+
+def test_the_check_refuses_an_absent_linter(tmp_path: Path) -> None:
+    """No `llmlint` on PATH: non-zero, naming the floor and the same repair."""
+    completed, bin_dir = _check(tmp_path, None)
+
+    assert completed.returncode != 0, completed.stderr
+    assert (
+        f"pre-push: llmlint is not installed; required {FLOOR} or later; {REPAIR}"
+        in completed.stderr
+    ), completed.stderr
+    assert not any(bin_dir.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("answer", "reported"),
+    [
+        ('echo "llmlint: unknown flag" >&2; exit 2', ""),
+        ('echo "llmlint (development build)"', "llmlint (development build)"),
+    ],
+    ids=["version-command-fails", "no-version-in-output"],
+)
+def test_the_check_refuses_a_linter_reporting_no_version(
+    tmp_path: Path, answer: str, reported: str
+) -> None:
+    """A `--version` that fails or names no release cannot be held to the floor, so it is
+    refused with what it printed and the same repair, rather than let through."""
+    completed, bin_dir = _check(tmp_path, answer)
+
+    assert completed.returncode != 0, completed.stderr
+    assert (
+        f"pre-push: llmlint reports no version ('{reported}'), so it cannot be held to "
+        f"required {FLOOR}; {REPAIR}"
+    ) in completed.stderr, completed.stderr
+    assert not any(bin_dir.iterdir())
+
+
+@pytest.mark.parametrize(
+    "release",
+    [
+        FLOOR,
+        ADMISSIBLE,
+        INCOMPATIBLE,
+        # More digits in the last component than the floor's, which only a numeric
+        # comparison of components ranks above it.
+        Version(f"{FLOOR.major}.{FLOOR.minor}.{FLOOR.micro + 100}"),
+        Version(f"{FLOOR.major}.{FLOOR.minor + 1}.0"),
+    ],
+    ids=str,
+)
+def test_the_check_admits_a_linter_at_or_above_the_floor(tmp_path: Path, release: Version) -> None:
+    """At the floor or any later release: exit 0, silent, nothing installed."""
+    completed, bin_dir = _check(tmp_path, _reporting(release))
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stderr == "", completed.stderr
+    assert not any(bin_dir.iterdir())
