@@ -90,8 +90,8 @@ POST_CHECKOUT_PROVISIONING_WORKSPACE = "postCheckoutProvisioningWorkspace"
 # rather than in `tests/host_sweep/`, which the guard reads before collecting it.
 #: The key `host-sweep:test` is memoized on: the files its journeys copy into a fixture
 #: repository and run there — session setup, the host sweep script it starts detached,
-#: the `justfile` whose `sweep` recipe that job runs, the real `setup-llmlint.sh` and
-#: `repos-bootstrap.sh` session setup hands off to, the list reader and checkout list the
+#: the `justfile` whose `sweep` recipe that job runs, the real `repos-bootstrap.sh`
+#: session setup hands off to, the list reader and checkout list the
 #: latter reads, and every adopted pin (`config/*.version`, which the copied setup
 #: verifies) — beside the lock and the modules the test imports. A key of its own rather
 #: than a widening of `sessionSetupWorkspace`, so an edit to the `justfile` or a pin pays
@@ -885,6 +885,11 @@ E2E_JOURNEYS: tuple[JourneyProject, ...] = (
     # The renderings of the criteria groups through the host's templates and the pinned
     # engine and store, keyed on those alone rather than on planning's whole checkout copy.
     JourneyProject("criteria-groups", f"{E2E_ROOT}/criteria_groups", "criteriaGroupsWorkspace"),
+    # Every llmlint consumer resolving this checkout's own `.venv/bin/llmlint` past a
+    # host-wide decoy, keyed on the recipes, hooks, scripts and configs that run it.
+    JourneyProject(
+        "llmlint-resolution", f"{E2E_ROOT}/llmlint_resolution", "llmlintResolutionWorkspace"
+    ),
     JourneyProject("review-drafting", f"{E2E_ROOT}/review_drafting", "reviewDraftingWorkspace"),
     JourneyProject(
         "publish-and-landing", f"{E2E_ROOT}/publish_and_landing", "publishAndLandingWorkspace"
@@ -911,12 +916,6 @@ E2E_JOURNEYS: tuple[JourneyProject, ...] = (
         "hostLocalRegistrationWorkspace",
     ),
     JourneyProject("release-adoption", f"{E2E_ROOT}/release_adoption", "releaseAdoptionWorkspace"),
-    # The installer journeys drive the real `scripts/setup-llmlint.sh` and `uv tool install`
-    # against a throwaway tool directory, so they sit behind an edge of their own, keyed on
-    # the script, the pin it reads and the lock that decides which `uv` resolves.
-    JourneyProject(
-        "llmlint-installer", f"{E2E_ROOT}/llmlint_installer", "llmlintInstallerWorkspace"
-    ),
     # The journey modules left directly under `tests/e2e/`, which the families above leave
     # alone: today the registry installer's, kept at its path because the docs and the
     # scripts it covers name it there. The nested projects own their own

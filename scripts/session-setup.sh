@@ -18,7 +18,8 @@
 #      installed into this worktree's project venv by the same `uv sync` and
 #      verified as both a distribution and CLI.
 #   3. The published tools this repository is a configuration layer over —
-#      oneagentgraph, onevcs, onemessagebus, onetaskgraph, onebudgetspec, and onefollowup — arrive from
+#      oneagentgraph, onevcs, onemessagebus, onetaskgraph, onebudgetspec, onefollowup, and
+#      llmlint, the LLM-judge tier — arrive from
 #      PyPI through that same `uv sync` at the versions adopted in `config/`, and are
 #      verified as both a distribution and a CLI (see PUBLISHED_TOOL_SPECS below). The
 #      engine (`onepipeline`) and the read API (`onepipeline-api`) arrive from npmjs.com
@@ -33,18 +34,17 @@
 #      only what differs from the lock and never rewrites it.
 #      Setup is the one place a worktree is provisioned (AGENTS.md, "The checks"):
 #      `scripts/nx.sh` installs nothing, so without this step no Nx target can run.
-#   7. Hands off to `setup-llmlint.sh` to install the llmlint LLM-judge tier.
-#   8. The onetaskgraph SDK dependency installs its matching CLI from the lock at the
+#   7. The onetaskgraph SDK dependency installs its matching CLI from the lock at the
 #      version in `config/onetaskgraph.version`, into this checkout's own `.venv/bin`.
-#   9. The schema cache holds every bundle `config/onemessagebus.yaml` links, so the
+#   8. The schema cache holds every bundle `config/onemessagebus.yaml` links, so the
 #      monitor's judge side never waits on the network (`serve` uses a cached bundle
 #      without revalidating). Never fatal: each link is reported by name with the
 #      version it stored, or why it could not be warmed, and a cold link is fetched on
 #      first use instead.
-#  10. `scripts/host-sweep.sh --detach`, which starts `just sweep` as this hook's own
+#   9. `scripts/host-sweep.sh --detach`, which starts `just sweep` as this hook's own
 #      detached job and never waits on it; docs/host-setup.md, "The host sweep", is the
 #      account of when it starts one and what it reports.
-#  11. Last, `just repos-bootstrap --detach`: every registered sibling checkout's own
+#  10. Last, `just repos-bootstrap --detach`: every registered sibling checkout's own
 #      `just bootstrap`, memoized per checkout, started as a job detached from this
 #      hook so the gate a dispatch publishes through gets its tools however long they
 #      take to fetch. Last because it is the one step about other repositories, and a
@@ -83,6 +83,7 @@ readonly PUBLISHED_TOOL_SPECS=(
   "onetaskgraph|onetaskgraph-cli|onetaskgraph.version"
   "onebudgetspec|onebudgetspec-cli|onebudgetspec.version"
   "onefollowup|onefollowup-cli|onefollowup.version"
+  "llmlint|llmlint-cli|llmlint.version"
 )
 # The published tools installed from npmjs.com instead, through `bun.lock`, as
 # `<CLI binary>|<npm package>|<config version file>`: the engine, and the read API whose
@@ -223,9 +224,10 @@ ensure_just() {
   hash -r
   # `uv tool` links into its own bin directory, which a caller may have moved with
   # UV_TOOL_BIN_DIR; put it on PATH so the steps below and the persisted session
-  # environment both resolve what was installed.
+  # environment both resolve what was installed, still behind this checkout's `.venv/bin`
+  # so a tool it pins, llmlint among them, is never shadowed by a host-wide copy there.
   if ! command -v just >/dev/null 2>&1; then
-    PATH="$(uv tool dir --bin):$PATH"
+    PATH="$PROJECT_VENV_BIN:$(uv tool dir --bin):$PATH"
     hash -r
   fi
 }
@@ -655,7 +657,7 @@ if [ "$provision_only" -eq 1 ]; then
   timed_step report_npm_tools report_npm_tools || toolchain_failed=1
   finish "$toolchain_failed"
 fi
-# The host sweep, detached (step 10 above): never waited on, and a report from it — the
+# The host sweep, detached (step 9 above): never waited on, and a report from it — the
 # last sweep having failed — never touches `toolchain_failed`.
 if [ -f "$REPO_ROOT/justfile" ] && command -v just >/dev/null 2>&1; then
   timed_step host_sweep detached_start host_sweep bash "$SCRIPT_DIR/host-sweep.sh" --detach \
@@ -674,8 +676,6 @@ timed_step ensure_codex ensure_codex
 timed_step ensure_codex_gate ensure_codex_gate
 timed_step persist_session_env persist_session_env
 
-# Install the llmlint LLM-judge tier (llmlint + its bundled oneharness).
-timed_step setup_llmlint bash "$SCRIPT_DIR/setup-llmlint.sh" || log "setup-llmlint failed (continuing)"
 
 if timed_step verify_onejudge verify_onejudge; then
   onejudge_binary="$(command -v onejudge)"
@@ -695,7 +695,7 @@ if timed_step verify_published_tools verify_published_tools; then
   done
   timed_step warm_schema_cache warm_schema_cache
 else
-  log "the adopted oneagentgraph, onevcs, onemessagebus, onetaskgraph, onebudgetspec, and onefollowup releases are required — 'just check' will fail until setup succeeds"
+  log "the adopted oneagentgraph, onevcs, onemessagebus, onetaskgraph, onebudgetspec, onefollowup, and llmlint releases are required — 'just check' will fail until setup succeeds"
   toolchain_failed=1
   skipped_step warm_schema_cache
 fi
@@ -704,7 +704,7 @@ if ! timed_step verify_bun verify_bun; then
   log "bun is required — the oneharness sdk-check gate will fail until setup succeeds"
   toolchain_failed=1
 fi
-# The sibling gates, detached (step 11 above). A non-zero exit is a report to relay,
+# The sibling gates, detached (step 10 above). A non-zero exit is a report to relay,
 # never a reason for this session to be without a toolchain: it never touches
 # `toolchain_failed`.
 if [ -f "$REPO_ROOT/justfile" ] && command -v just >/dev/null 2>&1; then

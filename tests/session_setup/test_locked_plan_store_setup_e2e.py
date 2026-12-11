@@ -239,7 +239,6 @@ SESSION_STEPS = (
     "ensure_codex",
     "ensure_codex_gate",
     "persist_session_env",
-    "setup_llmlint",
     "verify_onejudge",
     "verify_oneharness",
     "verify_published_tools",
@@ -518,9 +517,7 @@ def test_session_setup_keeps_the_locked_plan_store_and_plan_root_in_force(
 ) -> None:
     """The real setup verifies the locked CLI, ensures the plan root, and detaches the siblings.
 
-    Its own exit status stays the one its toolchain earned whatever the sibling jobs do,
-    and the `llmlint` it installs lands in the tool directories the journey handed it,
-    never this host's shared ones, which every dispatch's pre-push gate runs.
+    Its own exit status stays the one its toolchain earned whatever the sibling jobs do.
     """
     plans = setup_root / ".plans"
     marks = tmp_path / "marks"
@@ -558,8 +555,8 @@ def test_session_setup_keeps_the_locked_plan_store_and_plan_root_in_force(
         # oneagentgraph runs and scratch.
         "ONEAGENTGRAPH_STATE_DIR": str(graph_state),
         "TMPDIR": str(scratch),
-        # This journey keeps the real home, so without these setup's `llmlint` install
-        # would replace the one this host's other dispatches run.
+        # This journey keeps the real home, so any `uv tool install` setup makes lands in
+        # tool directories of its own rather than the ones this host's sessions share.
         **tools,
     }
 
@@ -585,13 +582,6 @@ def test_session_setup_keeps_the_locked_plan_store_and_plan_root_in_force(
         assert (plans / "tasks").is_dir()
         assert (plans / "projects").is_dir()
         assert (setup_root / ".follow-ups" / "runs").is_dir()
-
-        # The install landed where the journey said, by uv's own account of where that is.
-        tool_dir, tool_bin = (Path(tools[name]) for name in ("UV_TOOL_DIR", "UV_TOOL_BIN_DIR"))
-        assert _uv_tool_dir(environment) == tool_dir
-        assert _uv_tool_dir(environment, "--bin") == tool_bin
-        assert (tool_dir / "llmlint-cli" / "uv-receipt.toml").is_file(), first.stderr
-        assert (tool_bin / "llmlint").is_file(), first.stderr
 
         # Each stand-in's job was started and the absent one skipped the way the
         # registration recipe skips it; the setup returned with the held jobs still
@@ -880,6 +870,95 @@ def test_session_setup_puts_a_moved_uv_tool_bin_on_the_persisted_path(
         resolved = session.resolve_just()
         assert resolved.returncode == 0, resolved.stdout + resolved.stderr
         assert Path(resolved.stdout.splitlines()[0]) == tool_bin / "just", resolved.stdout
+    finally:
+        _await_host_sweeps(sweeps)
+
+
+#: The release of llmlint this checkout pins, which setup installs into its `.venv`.
+PINNED_LLMLINT = (REPO_ROOT / "config" / "llmlint.version").read_text(encoding="utf-8").strip()
+
+
+@dataclass(frozen=True)
+class FileSnapshot:
+    """What a file must still be afterwards: its bytes, mode and modification time."""
+
+    content: bytes
+    mode: int
+    mtime: float
+
+    @classmethod
+    def of(cls, path: Path) -> FileSnapshot:
+        held = path.stat()
+        return cls(path.read_bytes(), held.st_mode, held.st_mtime)
+
+
+def _decoy_llmlint(path: Path, calls: Path) -> FileSnapshot:
+    """A host-wide `llmlint` another repository installed: it records each call and answers
+    as an older release. Returned as what must be unchanged afterwards."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f'#!/bin/sh\nprintf \'%s\\n\' "$*" >>"{calls}"\necho "llmlint 0.0.1-decoy"\n',
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
+    return FileSnapshot.of(path)
+
+
+def test_session_setup_runs_its_own_llmlint_and_leaves_a_host_wide_one_alone(
+    tmp_path: Path, setup_root: Path
+) -> None:
+    """A session whose home already holds another repository's `llmlint`, first on its PATH,
+    ends setup with this checkout's pinned llmlint in `.venv` and reached by a bare `llmlint`
+    under the PATH setup persists, the home's copy untouched and never run, and no llmlint
+    installed into the home's `uv tool` directories."""
+    session = _session(setup_root, tmp_path)
+    home_bin = session.home / ".local" / "bin"
+    calls = tmp_path / "decoy-llmlint.calls"
+    decoy = home_bin / "llmlint"
+    before = _decoy_llmlint(decoy, calls)
+    session.env["PATH"] = f"{home_bin}{os.pathsep}{session.env['PATH']}"
+    sweeps: list[int] = []
+    try:
+        started = session.start(sweeps)
+
+        assert started.returncode == 0, started.stdout + started.stderr
+        venv_llmlint = setup_root / ".venv" / "bin" / "llmlint"
+        reported = subprocess.run(
+            [str(venv_llmlint), "--version"], text=True, capture_output=True, check=False
+        )
+        assert reported.returncode == 0, reported.stderr
+        assert reported.stdout.strip() == f"llmlint {PINNED_LLMLINT}", reported.stdout
+        assert f"ready (llmlint: {PINNED_LLMLINT} at {venv_llmlint})" in started.stderr, (
+            started.stderr
+        )
+
+        # Nothing was installed or replaced in the home: the one llmlint there is the decoy,
+        # byte for byte, and no `uv tool` environment of llmlint-cli exists under it.
+        assert FileSnapshot.of(decoy) == before
+        assert sorted(entry.name for entry in home_bin.iterdir() if "llmlint" in entry.name) == [
+            "llmlint"
+        ]
+        tool_dir = _uv_tool_dir(session.env)
+        assert tool_dir == session.home / ".local" / "share" / "uv" / "tools", tool_dir
+        assert not (tool_dir / "llmlint-cli").exists()
+
+        # A bare `llmlint` a later command of the session types reaches the `.venv` copy.
+        bare = subprocess.run(
+            [
+                "bash",
+                "-c",
+                f'source "{session.env_file}" && command -v llmlint && llmlint --version',
+            ],
+            env=session.env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert bare.returncode == 0, bare.stdout + bare.stderr
+        located, version = bare.stdout.splitlines()
+        assert Path(located) == venv_llmlint, bare.stdout
+        assert version == f"llmlint {PINNED_LLMLINT}", bare.stdout
+        assert not calls.exists(), calls.read_text(encoding="utf-8")
     finally:
         _await_host_sweeps(sweeps)
 

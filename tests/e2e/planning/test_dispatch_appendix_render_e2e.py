@@ -30,7 +30,7 @@ PLANNED_TASK_ANSWERS = (
 #: whitespace collapsed, as the rendered body states it.
 READ_THE_RULES_FIRST = (
     "**Read the lint rules for what you will change before you change it.** Before "
-    "implementing, run `llmlint rules --files <the paths you expect to change>` in the "
+    "implementing, run `just lint-llm rules --files <the paths you expect to change>` in the "
     "repository you work in"
 )
 
@@ -45,7 +45,7 @@ def test_a_task_rendered_as_a_planner_renders_it_tells_its_worker_to_read_the_ru
     its judge are handed; the appendix reaches it only through the template's include. So
     a task is rendered that way here, by the real `scripts/onepipeline.sh` and the locked
     `onetaskgraph`, into a scratch `local-md` source, and its notes are read for the
-    instruction to run `llmlint rules --files` before implementing: an include dropped, a
+    instruction to run `just lint-llm rules --files` before implementing: an include dropped, a
     loader resolving another template, or the paragraph rewritten away each fails it.
     """
     root = tmp_path / "store"

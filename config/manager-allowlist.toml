@@ -25,8 +25,6 @@ allowed_tools = [
     "Bash(just validate-personas)",
     "Bash(just session-setup)",
     "Bash(just sync-allowlist)",
-    "Bash(just setup-llmlint)",
-    "Bash(./scripts/setup-llmlint.sh)",
     "Bash(./scripts/session-setup.sh)",
     # Exact forms over this checkout's own lockfile: a prefix would admit `--project` or
     # `--directory` naming another project's.

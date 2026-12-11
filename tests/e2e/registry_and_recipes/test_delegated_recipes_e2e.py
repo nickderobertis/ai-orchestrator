@@ -821,9 +821,10 @@ def test_a_review_recipe_runs_its_verb_unattended_with_a_drafting_turns_environm
 
 
 def test_lint_llm_validate_reaches_the_validator(tmp_path: Path) -> None:
-    """The validation-only recipe reaches llmlint without entering a judging path."""
+    """The validation-only recipe reaches this checkout's own llmlint, in its `.venv`, without
+    entering a judging path."""
     checkout, trace = _checkout(tmp_path)
-    llmlint = checkout / "bin" / "llmlint"
+    llmlint = checkout / ".venv" / "bin" / "llmlint"
     llmlint.write_text(
         '#!/usr/bin/env bash\nset -euo pipefail\nprintf \'llmlint %s\\n\' "$*" >>"$TRACE_FILE"\n'
     )

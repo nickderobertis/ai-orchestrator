@@ -30,6 +30,9 @@ if ! script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) ||
     exit 2
 fi
 store="$root/.venv/bin/onetaskgraph"
+# The bar's fingerprint covers the planner graph's llmlint judge, which `oneagentgraph` reads
+# from the llmlint on its PATH: this checkout's pinned one, first.
+export PATH="$root/.venv/bin:$PATH"
 if ! input=$(cat) || ! plan=$(jq -er '.project | strings | select(test("^[^:\\s]+:\\S+$"))' <<<"$input"); then
     echo "plan-attestation-check: the engine handed this check no loaded plan naming its project on stdin; run it as a check the engine registers ('onepipeline plan check --check' or a launch config's 'checks'), then retry" >&2
     exit 2

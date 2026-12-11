@@ -148,7 +148,6 @@ def setup_repo(
             encoding="utf-8",
         )
     shutil.copy2(REPO_ROOT / "scripts" / "session-setup.sh", scripts / "session-setup.sh")
-    shutil.copy2(REPO_ROOT / "scripts" / "setup-llmlint.sh", scripts / "setup-llmlint.sh")
     # The sweep session setup starts detached is the justfile's own recipe over two
     # published verbs, started through `host-sweep.sh`. `HOME` above already points every
     # family it judges, and the lock it takes, inside `tmp_path`, so the sweep it performs
@@ -244,7 +243,7 @@ def setup_environment(tmp_path: Path, *, path: str | None = None) -> dict[str, s
         "PATH": path or os.environ["PATH"],
         "TMPDIR": str(scratch_root),
         # Where uv puts its tools under that home anyway, named so that no tool
-        # directory this process inherited sends setup's `llmlint` install elsewhere.
+        # directory this process inherited is where setup's `uv` would write one.
         "UV_TOOL_DIR": str(tmp_path / ".local" / "share" / "uv" / "tools"),
         "UV_TOOL_BIN_DIR": str(tmp_path / ".local" / "bin"),
         # A shared cache and a suite that corrupts what it installed cannot both

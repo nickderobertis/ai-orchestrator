@@ -272,8 +272,8 @@ plan brief destination="plans":
         { echo "plan: the planning project's answers could not be written to $scratch/answers.json; free space under ${TMPDIR:-/tmp} or point TMPDIR at a writable directory, then retry" >&2; exit 2; }
     native=${plan#*:}
     id="$native-planning-$(date +%Y%m%d%H%M%S)"
-    checklist=$(llmlint rules -c config/plan-checklist.llmlint.yml --files "projects/$native.md" "tasks/$native-task.md" --format markdown) ||
-        { echo "plan: llmlint could not print the plan checklist's rules (its diagnostic is above); repair config/plan-checklist.llmlint.yml or run 'just setup-llmlint', then retry" >&2; exit 2; }
+    checklist=$(.venv/bin/llmlint rules -c config/plan-checklist.llmlint.yml --files "projects/$native.md" "tasks/$native-task.md" --format markdown) ||
+        { echo "plan: this checkout's llmlint could not print the plan checklist's rules (its diagnostic is above); repair config/plan-checklist.llmlint.yml, or run 'just bootstrap' if .venv/bin/llmlint is missing, then retry" >&2; exit 2; }
     .venv/bin/onetaskgraph project create "${plan%%:*}" --id "$id" --title "$title planning" \
         --template templates/planning/planning.md.j2 --metadata onepipeline.schema_version=3 \
         --metadata "onepipeline.user_words=$claim" \
@@ -420,6 +420,9 @@ review-plan plan destination="plans":
 review-plan-records plan destination="plans":
     #!/usr/bin/env bash
     set -euo pipefail
+    # The planner graph's `plan-checklist` judge is llmlint, which oneagentgraph spawns from its
+    # PATH: this checkout's `.venv/bin` first, so the fingerprint is its pinned llmlint's.
+    export PATH="{{repo_root}}/.venv/bin:$PATH"
     bar=$(scripts/plan-store.sh .venv/bin/oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint) && [ -n "$bar" ] ||
         { echo "review-plan: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint' answers, then retry" >&2; exit 2; }
     ORCHESTRATOR_REVIEW_DESTINATION={{ quote(destination) }} exec scripts/plan-store.sh scripts/onepipeline.sh plan review {{ quote(plan) }} \
@@ -1301,25 +1304,26 @@ plans *args:
 # Non-deterministic, harness-backed, and kept OUT of `just check`. It runs at
 # pre-push (.githooks/pre-push) and on demand. Config is the composed llmlint.yml.
 
-# Install/refresh the llmlint toolchain (llmlint + its oneharness). Idempotent.
-setup-llmlint:
-    ./scripts/setup-llmlint.sh
+# Every recipe here runs this checkout's own llmlint, `.venv/bin/llmlint`, which `uv.lock`
+# installs at the release `config/llmlint.version` pins, and never the first `llmlint` on the
+# caller's PATH: a copy another repository installs host-wide is not this repository's to run.
+# `just bootstrap` (or session setup) is what installs it.
 
-# LLM-judge lint over the whole tree (or pass paths to narrow). Run once with
-# `just setup-llmlint` first in a plain terminal.
+# LLM-judge lint over the whole tree (or pass paths to narrow); `just lint-llm rules
+# --files <paths>` previews the rules that would judge them, with no model call.
 #
 # The judge runs under `oneharness.llmlint.toml`, which `llmlint.yml` names and whose
 # `history_labels` stamp `role=llmlint` over any labels a dispatch inherits; the
 # identity directories its variants map are exported from the shared resolvers.
 lint-llm *paths: _provisioned
-    @command -v llmlint >/dev/null 2>&1 || { echo "llmlint not installed — run 'just setup-llmlint'"; exit 1; }
-    @source ./scripts/codex-alt-home.sh || { echo "lint-llm: scripts/codex-alt-home.sh could not be loaded; restore it from the repository, then retry" >&2; exit 1; }; ensure_codex_alt_home lint-llm; source ./scripts/claude-alt-config-dir.sh || { echo "lint-llm: scripts/claude-alt-config-dir.sh could not be loaded; restore it from the repository, then retry" >&2; exit 1; }; resolve_claude_alt_config_dir lint-llm; PATH="{{repo_root}}/.venv/bin:$PATH" llmlint "$@"
+    @[ -x "{{repo_root}}/.venv/bin/llmlint" ] || { echo "llmlint is not installed in this checkout's .venv — run 'just bootstrap'" >&2; exit 1; }
+    @source ./scripts/codex-alt-home.sh || { echo "lint-llm: scripts/codex-alt-home.sh could not be loaded; restore it from the repository, then retry" >&2; exit 1; }; ensure_codex_alt_home lint-llm; source ./scripts/claude-alt-config-dir.sh || { echo "lint-llm: scripts/claude-alt-config-dir.sh could not be loaded; restore it from the repository, then retry" >&2; exit 1; }; resolve_claude_alt_config_dir lint-llm; PATH="{{repo_root}}/.venv/bin:$PATH" "{{repo_root}}/.venv/bin/llmlint" "$@"
 
 # Deterministic, model-free llmlint gate: config structure, ignore directives name
 # real rules, edited fragments bumped their version. The fast pre-flight.
 lint-llm-validate *args:
-    @command -v llmlint >/dev/null 2>&1 || { echo "llmlint not installed — run 'just setup-llmlint'"; exit 1; }
-    @llmlint validate "$@"
+    @[ -x "{{repo_root}}/.venv/bin/llmlint" ] || { echo "llmlint is not installed in this checkout's .venv — run 'just bootstrap'" >&2; exit 1; }
+    @PATH="{{repo_root}}/.venv/bin:$PATH" "{{repo_root}}/.venv/bin/llmlint" validate "$@"
 
 # llmlint scoped to the merge-base diff with main — judges only what the branch
 # changed. This is the blocking pre-push check.
@@ -1343,7 +1347,7 @@ lint-llm-validate *args:
 # nothing else removes them; Nx stays on the caller's, whose sockets a deeper directory
 # would push past the Unix address limit.
 lint-llm-diff base="origin/main" *nx_args:
-    @command -v llmlint >/dev/null 2>&1 || { echo "llmlint not installed — run 'just setup-llmlint'"; exit 1; }
+    @[ -x "{{repo_root}}/.venv/bin/llmlint" ] || { echo "llmlint is not installed in this checkout's .venv — run 'just bootstrap'" >&2; exit 1; }
     @# Nx 23.1 resolves a run-commands task on the child's `exit` before its pipes drain, so with no terminal (CI, the gate, the pre-push hook) a fast failure's output is lost; NX_RUN_COMMANDS_DIRECTLY=false lost none in 750 runs (the spike-nx-output-loss report). Remove it once Nx collects run-commands output on `close`.
     @# llmlint: ignore[tool_output_is_signal] The judge's per-rule report and the base it is for are this tier's product, replayed as Nx prints it; a quiet success here would delete the tier's result. The unresolvable-base refusal is one line naming the base with no remedy clause, by the manager's ruling for this tier. `@#` so the directive itself stays out of that report.
     @base_sha=$(git rev-parse --verify --quiet "{{base}}^{commit}") || { echo "lint-llm-diff: '{{base}}' does not resolve to a commit" >&2; exit 1; }; behind=$(./scripts/base-freshness.sh "{{base}}") || { echo "lint-llm-diff: whether '{{base}}' still matches its own origin ref could not be decided; run 'scripts/base-freshness.sh {{base}}' to see why" >&2; exit 1; }; if [[ -n "$behind" ]]; then echo "lint-llm-diff: $behind, so judging it would judge commits this branch does not carry; fetch and fast-forward '{{base}}', or name the origin ref as the base" >&2; exit 1; fi; source ./scripts/codex-alt-home.sh || { echo "lint-llm-diff: scripts/codex-alt-home.sh could not be loaded; restore it from the repository, then retry" >&2; exit 1; }; ensure_codex_alt_home lint-llm-diff; source ./scripts/claude-alt-config-dir.sh || { echo "lint-llm-diff: scripts/claude-alt-config-dir.sh could not be loaded; restore it from the repository, then retry" >&2; exit 1; }; resolve_claude_alt_config_dir lint-llm-diff; export PATH="{{repo_root}}/.venv/bin:$PATH" LLMLINT_DIFF_BASE_SHA="$base_sha"; echo "lint-llm-diff: judging this diff against base $base_sha"; NX_RUN_COMMANDS_DIRECTLY=false AI_ORCHESTRATOR_NX_SHOW_OUTPUT=1 ./scripts/nx.sh run workspace:lint-llm-diff {{nx_args}}

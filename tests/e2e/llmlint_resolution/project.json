@@ -1,0 +1,113 @@
+{
+  "//": "llmlint: ignore-file[expensive_tests_stay_behind_their_own_edge] The budget scripts, orchestrator/instruction_tokens.py, AGENTS.md, skills/*/SKILL.md and tests/fixtures/budgets/issue-1568.json are read by these journeys: the pre-push journey runs the real .githooks/pre-push, whose gate_within_budgets measures every root budgets.yaml budget even when the gate refuses, which an execve/openat trace of this project's run attributed to each of them. A key leaving them out would replay a verdict those files can change. JSON has no comment to scope this to the one input list it is about.",
+  "name": "llmlint-resolution",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "tests/e2e/llmlint_resolution",
+  "tags": [
+    "scope:llmlint-resolution",
+    "type:tests"
+  ],
+  "implicitDependencies": [
+    "support-conftest",
+    "support-fake-backend",
+    "support-fake-codex",
+    "support-harness-indirections",
+    "support-identity-stand-in",
+    "support-no-paid-provider",
+    "support-nx-workspace",
+    "support-offline-installs",
+    "support-plan-root-variable",
+    "support-project-fixtures",
+    "support-short-state",
+    "support-waits"
+  ],
+  "namedInputs": {
+    "llmlintResolutionWorkspace": [
+      "{workspaceRoot}/.githooks/pre-push",
+      "{workspaceRoot}/.gitignore",
+      "{workspaceRoot}/.puppeteerrc.json",
+      "{workspaceRoot}/AGENTS.md",
+      "{workspaceRoot}/budgets.yaml",
+      "{workspaceRoot}/bun.lock",
+      "{workspaceRoot}/config/*.version",
+      "{workspaceRoot}/config/onejudge.base.yaml",
+      "{workspaceRoot}/config/onemessagebus.yaml",
+      "{workspaceRoot}/config/onepipeline.launch.yaml",
+      "{workspaceRoot}/config/plan-checklist.llmlint.yml",
+      "{workspaceRoot}/graphs/node-scope.yaml",
+      "{workspaceRoot}/graphs/planner.yaml",
+      "{workspaceRoot}/justfile",
+      "{workspaceRoot}/llmlint.yml",
+      "{workspaceRoot}/nx.json",
+      "{workspaceRoot}/oneharness.dispatch.toml",
+      "{workspaceRoot}/oneharness.identities.toml",
+      "{workspaceRoot}/oneharness.judge.toml",
+      "{workspaceRoot}/oneharness.llmlint.toml",
+      "{workspaceRoot}/oneharness.toml",
+      "{workspaceRoot}/onetaskgraph.yaml",
+      "{workspaceRoot}/orchestrator/gate_impact.py",
+      "{workspaceRoot}/orchestrator/instruction_tokens.py",
+      "{workspaceRoot}/orchestrator/redaction.py",
+      "{workspaceRoot}/orchestrator/root.py",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/personas/planner.yaml",
+      "{workspaceRoot}/project.json",
+      "{workspaceRoot}/pyproject.toml",
+      "{workspaceRoot}/scripts/base-freshness.sh",
+      "{workspaceRoot}/scripts/budget-design-doc-summary.sh",
+      "{workspaceRoot}/scripts/budget-dispatches.sh",
+      "{workspaceRoot}/scripts/budget-gate-time.sh",
+      "{workspaceRoot}/scripts/claude-alt-config-dir.sh",
+      "{workspaceRoot}/scripts/codex-alt-home.sh",
+      "{workspaceRoot}/scripts/comparison-base.sh",
+      "{workspaceRoot}/scripts/credentials-env.sh",
+      "{workspaceRoot}/scripts/decline-ruling-env.sh",
+      "{workspaceRoot}/scripts/design-approval.sh",
+      "{workspaceRoot}/scripts/dispatch-env.sh",
+      "{workspaceRoot}/scripts/gate-budgets.sh",
+      "{workspaceRoot}/scripts/install-lock.sh",
+      "{workspaceRoot}/scripts/launcher-session.sh",
+      "{workspaceRoot}/scripts/lock-timeout.sh",
+      "{workspaceRoot}/scripts/nx-selection.sh",
+      "{workspaceRoot}/scripts/nx.sh",
+      "{workspaceRoot}/scripts/onepipeline.sh",
+      "{workspaceRoot}/scripts/phi-sealed-env.sh",
+      "{workspaceRoot}/scripts/plan-attestation-check.sh",
+      "{workspaceRoot}/scripts/plan-store.sh",
+      "{workspaceRoot}/scripts/pre-push-judge-bar-needed.sh",
+      "{workspaceRoot}/scripts/pre-push-paths-touched.sh",
+      "{workspaceRoot}/scripts/pre-push-skills-needed.sh",
+      "{workspaceRoot}/scripts/pre-push-smoke-needed.sh",
+      "{workspaceRoot}/scripts/preserved-log.sh",
+      "{workspaceRoot}/scripts/require-provisioned.sh",
+      "{workspaceRoot}/scripts/review-plan-item.sh",
+      "{workspaceRoot}/scripts/session-setup.sh",
+      "{workspaceRoot}/scripts/setup-record.sh",
+      "{workspaceRoot}/scripts/template-env.sh",
+      "{workspaceRoot}/scripts/workspace-install.sh",
+      "{workspaceRoot}/skills/*/SKILL.md",
+      "{workspaceRoot}/templates/brief.md.j2",
+      "{workspaceRoot}/templates/design-doc.md.j2",
+      "{workspaceRoot}/templates/templates.yaml",
+      "{workspaceRoot}/tests/fixtures/budgets/issue-1568.json",
+      "{workspaceRoot}/uv.lock",
+      "{projectRoot}/**/*"
+    ]
+  },
+  "targets": {
+    "test": {
+      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/e2e/llmlint_resolution -n 4 --dist loadgroup --no-cov",
+      "options": {
+        "cwd": "."
+      },
+      "inputs": [
+        "llmlintResolutionWorkspace",
+        {
+          "input": "testSupport",
+          "dependencies": true
+        }
+      ]
+    }
+  }
+}

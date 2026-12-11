@@ -4,8 +4,7 @@ Twelve repositories publish the tools this harness configures, and each publishe
 several artifacts — a crate, a wheel, an npm launcher, an SDK — of which this host
 installs exactly one: the wheel `pyproject.toml` pins, or, for `onejudge` and
 `onetaskgraph`, the CLI wheel the pinned SDK carries from `uv.lock` at its own version,
-which is the one `config/onetaskgraph.version` names, or, for `llmlint`, the wheel its
-row's ``installer`` puts in place with no pin of its own, or, for `onepipeline` and
+which is the one `config/onetaskgraph.version` names, or, for `onepipeline` and
 `onepipeline-ui`, the npm package `package.json` pins and `bun.lock` installs from
 npmjs.com — the engine's `onepipeline-cli` and the read API's `onepipeline-api-cli`,
 whose ``npm:`` artifacts are the only ones here not from PyPI. A node waiting on a release
@@ -14,8 +13,7 @@ out" are different waits, and `config/onevcs.releases.yml` says it once per prod
 that producer's ``default_target``. This module is the one table the pieces of that
 answer are held to: the producer, the short target name the override names, the
 registry-qualified artifact the producer's own declaration gives that name, and the
-``config/<pin>.version`` file the installed artifact governs — or, where no pin governs
-it, the script that installs it. `tests/test_host_installs.py`
+``config/<pin>.version`` file the installed artifact governs. `tests/test_host_installs.py`
 reconciles the table against `pyproject.toml` (or `package.json` for an ``npm:``
 artifact), `config/`, and the override; its
 `reads_checkouts` tier reads each producer's own declaration for a contradiction of a
@@ -30,13 +28,10 @@ pin governs only the host's own commands. Reading the wrong pin has produced a w
 diagnosis here twice, both times with every pin looking current while a real run came
 out empty; `AGENTS.md`'s "Which pin governs a dispatch" is the account of it.
 
-`llmlint` is the one row with no pin. `scripts/setup-llmlint.sh` installs its
-`llmlint-cli` wheel with `uv tool`, outside `pyproject.toml`, taking the newest release
-whose declared `oneharness-cli` requirement `config/oneharness.version` admits — so its
-``pin`` is None and its ``installer`` names that script, and a release of it is adopted
-by that script's next run rather than by moving a pin. It is still a row because a
-`published` node of this repository waits on that wheel like any other: without it, the
-override would name a ``default_target`` nothing here installs.
+`llmlint` is pinned like the rest: `pyproject.toml` pins `llmlint-cli` exactly and
+`uv.lock` installs it into this checkout's `.venv`, so the lock is what holds its
+declared `oneharness-cli` requirement to the release `config/oneharness.version` pins,
+and nothing here installs a copy the whole host shares.
 
 Not every producer the override gives a ``default_target`` is one this host installs
 from. ``CONSUMER_DEFAULTS`` names the producers whose default is instead the artifact a
@@ -88,14 +83,10 @@ class Installed(NamedTuple):
     #: ``<registry>:<distribution>``; its distribution is what `pyproject.toml` pins, or
     #: `package.json` for an ``npm:`` one.
     artifact: str
-    #: The stem of the ``config/<pin>.version`` file this artifact governs, or None for a
-    #: wheel no pin governs, which names its ``installer`` instead.
-    pin: str | None
+    #: The stem of the ``config/<pin>.version`` file this artifact governs.
+    pin: str
     #: Whether a dispatched node runs this artifact: true for the engine alone.
     governs_dispatch: bool
-    #: The script that installs a wheel no pin governs, from this repository's root;
-    #: None for every pinned artifact, which `uv.lock` or `bun.lock` installs.
-    installer: str | None = None
 
 
 # llmlint: ignore-end[modern_domain_modeling]
@@ -170,9 +161,8 @@ INSTALLED: tuple[Installed, ...] = (
         producer="github.com/nickderobertis/llmlint",
         target="cli",
         artifact="pypi:llmlint-cli",
-        pin=None,
+        pin="llmlint",
         governs_dispatch=False,
-        installer="scripts/setup-llmlint.sh",
     ),
     Installed(
         producer="github.com/nickderobertis/onefollowup",
@@ -218,8 +208,7 @@ def rendered() -> str:
     """The table as prose, one line per row, for a prompt a judge reads.
 
     Each line names the producer, the target name a consumer waits on, the artifact
-    that target is, and the pin it moves — or, for a row no pin governs, the script
-    that installs it and that no pin is moved; the one row a dispatch runs says so,
+    that target is, and the pin it moves; the one row a dispatch runs says so,
     because that is the distinction a reader deciding which pin to move has to hold.
     """
     return "".join(f"- {_governed(row)}.\n" for row in INSTALLED)
@@ -228,11 +217,6 @@ def rendered() -> str:
 def _governed(row: Installed) -> str:
     """One row's line of :func:`rendered`, without its bullet and full stop."""
     released = f"{row.producer} releases its `{row.target}` target as `{row.artifact}`"
-    if row.pin is None:
-        return (
-            f"{released}, which `{row.installer}` installs with no `config/` pin, so "
-            f"adopting a release of it moves no pin and names that script instead"
-        )
     return f"{released}, which `config/{row.pin}.version` pins" + (
         " and which every dispatched node runs" if row.governs_dispatch else ""
     )

@@ -2118,12 +2118,12 @@ def test_every_key_covers_the_declarations_its_resolution_reads() -> None:
 # Nx replays or re-runs over them is Nx's own suite's job, so each is held here as written,
 # as every other key in this module is.
 #: What the judged tier's verdict depends on beyond the tree: the base it is judged
-#: against and the judge itself — its rules, plugins and model — as `llmlint fingerprint`
-#: prints them.
+#: against and the judge itself — its rules, plugins and model — as the checkout's own
+#: pinned `llmlint fingerprint` prints them.
 LLMLINT_TIER_INPUTS = (
     WHOLE_WORKSPACE,
     {"env": "LLMLINT_DIFF_BASE_SHA"},
-    {"runtime": "llmlint fingerprint"},
+    {"runtime": "./.venv/bin/llmlint fingerprint"},
 )
 #: What a deterministic budget's verdict depends on beyond its project's own tree: its
 #: dependencies' production inputs, and the pinned and locked checker that measures it.

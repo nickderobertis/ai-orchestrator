@@ -9,7 +9,6 @@
   ],
   "implicitDependencies": [
     "support-conftest",
-    "support-llmlint-install",
     "support-nx-workspace",
     "support-offline-installs"
   ],
@@ -24,7 +23,6 @@
       "{workspaceRoot}/.githooks/pre-push",
       "{workspaceRoot}/budgets.yaml",
       "{workspaceRoot}/scripts/session-setup.sh",
-      "{workspaceRoot}/scripts/setup-llmlint.sh",
       "{workspaceRoot}/scripts/comparison-base.sh",
       "{workspaceRoot}/scripts/pre-push-smoke-needed.sh",
       "{workspaceRoot}/scripts/pre-push-judge-bar-needed.sh",
@@ -40,6 +38,7 @@
       "{workspaceRoot}/orchestrator/root.py",
       "{workspaceRoot}/onetaskgraph.yaml",
       "{workspaceRoot}/config/onetaskgraph.version",
+      "{workspaceRoot}/config/llmlint.version",
       "{workspaceRoot}/examples/**/*",
       "{workspaceRoot}/tests/pre_push_provisioning/**/*"
     ]

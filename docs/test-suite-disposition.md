@@ -33,7 +33,7 @@ items were replaced by three recipe-coverage items.
 | `tests/tree_scans/test_nx_cache_scope.py` | Convert | Keeps the static drift gates over this checkout's Nx keys and tiers; its scans of which tier a diff can deselect are removed with the journeys they kept valid. |
 | `tests/test_oneharness_usage_wrapper.py` | Keep all | Proves this checkout's usage/fallback wrapper. |
 | `tests/release_pins/test_onejudge_version.py` | Keep all | Drift gate over this checkout's adopted pin. |
-| `tests/test_published_tools.py` | Keep all | Drift gate from this checkout's four pins to dependencies and installed entry points. |
+| `tests/release_pins/test_published_tools.py` | Keep all | Drift gate from this checkout's four pins to dependencies and installed entry points. |
 | `tests/test_redaction.py` | Keep all | Unit contract for surviving `orchestrator/redaction.py`. |
 | `tests/test_session_setup.py` | Keep all | Each case covers provisioning logic still implemented by `scripts/session-setup.sh`; size is not upstream ownership. |
 | `tests/tree_scans/test_smoke_selector.py` | Keep | Proves the selector in this checkout's `scripts/smoke.sh`. |
@@ -109,8 +109,8 @@ Every listed recipe is covered by one of four real e2e tables/journeys:
 - `repos-apply` and `repo-policy` are driven in
   `test_repo_registry_apply_e2e.py`.
 
-`default` is `just --list` itself. `setup-llmlint` and `session-setup` are exercised
-through their real setup journeys. `test-e2e` is the sole recipe that cannot invoke
+`default` is `just --list` itself. `session-setup` is exercised through its real setup
+journeys. `test-e2e` is the sole recipe that cannot invoke
 itself from its own e2e suite without infinite recursion; its exact pytest command
 is held by the workspace recipe-routing journey, and this entire tier is its
 product. This reconciliation was repeated after the edit by comparing the output

@@ -1535,7 +1535,7 @@ no-unprivileged-userns host, dispatch codex with
 The same constraint applies inside a worker's gate: llmlint normally requests a
 read-only oneharness judge, which makes codex create a bubblewrap network
 namespace and can fail at loopback setup with `RTM_NEWADDR`. llmlint still has no
-mode override at the `LLMLINT_MIN` floor that `scripts/setup-llmlint.sh` declares,
+mode override at the release `config/llmlint.version` pins,
 so `oneharness.llmlint.toml`, which every llmlint run here judges under, keeps Codex
 in `read-only` mode and adds only its network permission in `[harness.codex] args`,
 avoiding the unsupported network namespace while retaining the OS-enforced
@@ -1742,11 +1742,9 @@ For a bundled plugin such as `config_lint`, land the rule change in llmlint and
 release that llmlint version to PyPI first. The consumer gate resolves bundled
 plugins offline from its installed llmlint binary, not from the plugin URL, so an
 unreleased rule cannot be activated downstream. After the release is available,
-bump each consumer's `LLMLINT_MIN` floor and refresh its lock/install state; that
-floor bump is the rollout switch that makes the normal gate use the new bundled
-rule. The floor declared in `scripts/setup-llmlint.sh` also makes `--diff` review
-renamed files by their
-edits and holds edited renames to the version-bump rule. Run the llmlint release
+bump each consumer's llmlint pin — here `config/llmlint.version`, the
+`llmlint-cli` pin in `pyproject.toml` and `uv.lock` — and re-provision; that pin
+bump is the rollout switch that makes the normal gate use the new bundled rule. Run the llmlint release
 gate before downstream consumer gates.
 
 ## Testing against a harness without a paid model

@@ -37,7 +37,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,8 +60,8 @@ from orchestrator.root import REPO_ROOT
 
 pytestmark = [
     pytest.mark.skipif(
-        shutil.which("llmlint") is None,
-        reason="the judged tier runs the installed llmlint; run 'just setup-llmlint'",
+        not (REPO_ROOT / ".venv" / "bin" / "llmlint").is_file(),
+        reason="the judged tier runs this checkout's own llmlint; run 'just bootstrap'",
     ),
     # Copying the whole tree is this journey's premise, and the tree includes its prose:
     # this belongs to the whole-workspace tier by construction.

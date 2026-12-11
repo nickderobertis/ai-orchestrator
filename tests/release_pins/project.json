@@ -16,6 +16,7 @@
     "support-plan-fixture-source",
     "support-plan-root-variable",
     "support-plan-sources",
+    "support-published-tools",
     "support-registered-checkouts",
     "support-short-state",
     "support-test-linked-libraries",
@@ -25,6 +26,9 @@
     "releasePinsWorkspace": [
       "{workspaceRoot}/pyproject.toml",
       "{workspaceRoot}/uv.lock",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/bun.lock",
+      "{workspaceRoot}/scripts/session-setup.sh",
       "{workspaceRoot}/AGENTS.md",
       "{workspaceRoot}/oneharness*.toml",
       "{workspaceRoot}/config/**/*",

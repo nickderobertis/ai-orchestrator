@@ -190,7 +190,6 @@ SHARED: dict[str, Shared] = {
     "scripts/lock-timeout.sh": Shared("exports the publication lock timeout"),
     "scripts/nx.sh": Shared("runs Nx for the checks a dispatch's gate measures"),
     "scripts/preserved-log.sh": Shared("keeps a stage's redacted log"),
-    "scripts/setup-llmlint.sh": Shared("installs the judged lint tier"),
     "orchestrator/host_installs.py": Shared(
         "the table of what this host installs, which the release-pin tests and "
         "`config/onevcs.releases.yml`'s `installs` are held to"
@@ -224,8 +223,10 @@ FOREIGN = re.compile(
     re.MULTILINE,
 )
 #: Every path a thin wrapper may run, besides the named wrappers and `SHARED` helpers: the
-#: locked library CLIs.
-LIBRARY_PATHS = frozenset({".venv/bin/onetaskgraph", ".venv/bin/oneagentgraph", ".venv/bin/onevcs"})
+#: locked library CLIs, llmlint among them.
+LIBRARY_PATHS = frozenset(
+    {".venv/bin/onetaskgraph", ".venv/bin/oneagentgraph", ".venv/bin/onevcs", ".venv/bin/llmlint"}
+)
 
 
 def _tracked() -> list[str]:

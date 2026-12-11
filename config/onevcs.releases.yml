@@ -34,10 +34,9 @@
 #     rule is one of two kinds, and `orchestrator/host_installs.py` says which:
 #
 #       - A producer this host installs, whose `default_target` is the wheel this host
-#         installs — a row of `INSTALLED`. `llmlint` is one of them though no `config/`
-#         pin governs it: its `cli` is the `llmlint-cli` wheel
-#         `scripts/setup-llmlint.sh` installs, and its row names that script in place
-#         of a pin.
+#         installs — a row of `INSTALLED`. `llmlint` is one of them: its `cli` is the
+#         `llmlint-cli` wheel `pyproject.toml` pins and `uv.lock` installs into this
+#         checkout's `.venv`, at the release `config/llmlint.version` names.
 #
 #       - A producer this host installs nothing of, whose `default_target` is the
 #         artifact a consumer outside this repository waits on — named in

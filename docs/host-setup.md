@@ -32,8 +32,10 @@ idempotent. It:
 - `uv sync`s the exact `onejudge` (`config/onejudge.version`) and `oneharness`
   (`config/oneharness.version`) versions into the worktree's `.venv` and verifies
   each as both a distribution and a CLI;
-- brings the published tools this repository configures — `oneagentgraph` and
-  `onevcs` from PyPI through that same `uv sync`, verified the same two ways, and the
+- brings the published tools this repository configures — `oneagentgraph`, `onevcs`
+  and the judged-lint tier's `llmlint` from PyPI through that same `uv sync`, into
+  the worktree's own `.venv` rather than anywhere the host shares, verified the same
+  two ways, and the
   engine `onepipeline` (`onepipeline-cli`) and the read API `onepipeline-ui`
   (`onepipeline-api-cli`) from npmjs.com through `bun.lock`, installed frozen — at the
   releases adopted in `config/<tool>.version` — refusing a checkout whose installed
@@ -51,9 +53,6 @@ idempotent. It:
   already installed** (see [step 6](#6-install-allowlister-nothing-automates-this));
 - persists the session's `PATH` into Claude Code's
   session env file, creating its parent directory when the config directory is new;
-- hands off to `scripts/setup-llmlint.sh`, which installs `llmlint-cli` with
-  `uv tool` — that one install brings the llmlint judge tier and its bundled
-  oneharness;
 - last, runs `just repos-bootstrap`, which provisions the **registered sibling
   checkouts' gates** and relays its report without letting a sibling's failure
   change this session's exit status;
@@ -248,7 +247,7 @@ of each pid its `live` named.
 | --- | --- |
 | `git` | every checkout, worktree, clone, and merge in the lifecycle |
 | `just` | the whole command surface; the host sweep session setup starts detached is the `just sweep` recipe |
-| `uv` | installs the pinned onejudge/oneharness into `.venv` and llmlint via `uv tool` |
+| `uv` | installs the pinned onejudge, oneharness and llmlint into `.venv` |
 | `gh` | GitHub publication (PRs, checks) and repository-type inference (`gh api user --jq .login`) |
 | `node` / `npm` | how the codex CLI and bun are installed |
 
@@ -524,9 +523,8 @@ just repos-apply
   on a producer's node waits for the release carrying that work rather than adopting
   its branch. Every other rule names a producer's `default_target`, which is what a
   consumer naming no `consumes` waits for, and is one of two kinds. Each producer this
-  host installs — those `pyproject.toml` and `config/*.version` pin, and `llmlint`,
-  whose wheel `scripts/setup-llmlint.sh` installs with no pin — names the wheel this
-  host installs. A producer this host installs nothing of — `printobserver`, whose
+  host installs — those `pyproject.toml` and `config/*.version` pin, `llmlint` among
+  them — names the wheel this host installs. A producer this host installs nothing of — `printobserver`, whose
   default is `github-release` — names the artifact a consumer outside this repository
   waits on, so a `published` node of a `local-direct` repository elsewhere can wait on
   its release; `orchestrator/host_installs.py`'s `CONSUMER_DEFAULTS` lists those. Every rule merges the

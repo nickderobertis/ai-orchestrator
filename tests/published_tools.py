@@ -1,7 +1,7 @@
 """The published tools this repository pins, shared by every check that reads them.
 
 `scripts/session-setup.sh` carries the same table as `PUBLISHED_TOOL_SPECS` and
-`NPM_TOOL_SPECS`; the drift gate in `tests/test_published_tools.py` holds the two
+`NPM_TOOL_SPECS`; the drift gate in `tests/release_pins/test_published_tools.py` holds the two
 together, so a tool added here without being wired into session setup fails rather than
 going unprovisioned.
 """
@@ -79,6 +79,7 @@ PUBLISHED_TOOLS = (
     PublishedTool("onetaskgraph.version", "onetaskgraph-cli", "onetaskgraph"),
     PublishedTool("onebudgetspec.version", "onebudgetspec-cli", "onebudgetspec"),
     PublishedTool("onefollowup.version", "onefollowup-cli", "onefollowup"),
+    PublishedTool("llmlint.version", "llmlint-cli", "llmlint"),
 )
 #: onejudge and oneharness are pinned here too, but each is read and verified by its
 #: own named function — onejudge's check also proves the `onejudge_sdk` import — so

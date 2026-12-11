@@ -5,18 +5,13 @@
 # Activated by `just bootstrap` (git config core.hooksPath .githooks).
 set -euo pipefail
 
-hook_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-# The cheapest refusal of all, before provisioning and the gate: a linter below the floor
-# `scripts/setup-llmlint.sh` declares fails a correct change through unrelated test
-# failures only at the end of the gate. Read-only; installing is `just setup-llmlint`.
-"$hook_root/scripts/setup-llmlint.sh" --check || exit 1
-
 remote=${1:-origin}
 # The base the *worker's* gate cleared, so this hook replays that verdict instead of
 # re-rolling a non-deterministic judge against a base it resolved itself. `onevcs`
 # is what exports it now, under its own name; `scripts/comparison-base.sh` carries
 # the same precedence and says why.
 base=${ORCHESTRATOR_COMPARISON_BASE:-${ONEVCS_COMPARISON_BASE:-}}
+hook_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 updates=$(mktemp)
 trap 'rm -f "$updates"' EXIT
 cat >"$updates"
@@ -40,7 +35,20 @@ comparison=$("$hook_root/scripts/comparison-base.sh" "$remote" "$base")
 # and nothing about the host. Unconditional, since its locked installs change nothing on a
 # tree that already matches. The follow-up "onevcs provisions a session or publication
 # worktree when it opens one" tracks the library seam that retires this call.
-"$hook_root/scripts/session-setup.sh" --provision-only
+# That provisioning also holds `.venv/bin/llmlint` to the release `config/llmlint.version`
+# pins, so a linter missing or below it is refused here, before any gate step, rather than
+# failing a correct change through unrelated test failures only at the gate's end.
+"$hook_root/scripts/session-setup.sh" --provision-only || {
+  echo "pre-push: provisioning this checkout's pinned toolchain failed (session setup's words are above); run 'just bootstrap', then retry" >&2
+  exit 1
+}
+# The gate judges with this checkout's own llmlint, which that provisioning installs from
+# `uv.lock` into `.venv` — never the first `llmlint` on PATH, which another repository's
+# host-wide install may have put there at another release.
+if [ ! -x "$hook_root/.venv/bin/llmlint" ]; then
+  echo "pre-push: llmlint is not installed in this checkout's .venv after provisioning — run 'just bootstrap' to enable the LLM-judge gate" >&2
+  exit 1
+fi
 if "$hook_root/scripts/pre-push-smoke-needed.sh" "$comparison" <"$updates"; then
   echo "pre-push: launch path changed; running one real-harness smoke..." >&2
   just smoke

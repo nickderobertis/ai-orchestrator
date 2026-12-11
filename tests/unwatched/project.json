@@ -81,7 +81,6 @@
       "{workspaceRoot}/scripts/registered-checkouts.sh",
       "{workspaceRoot}/scripts/require-provisioned.sh",
       "{workspaceRoot}/scripts/apply-repo-registry.sh",
-      "{workspaceRoot}/scripts/setup-llmlint.sh",
       "{workspaceRoot}/config/onepipeline.workflows.yaml",
       "{workspaceRoot}/scripts/plan-attestation-check.sh",
       "{workspaceRoot}/scripts/plan-user-words-check.sh",

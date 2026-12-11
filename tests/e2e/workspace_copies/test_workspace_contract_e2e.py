@@ -263,9 +263,10 @@ def _recipe_run(
 def _gate_checkout(tmp_path: Path) -> tuple[Path, Path]:
     """A recipe checkout `just gate` can run in: a real repo with `origin/main`."""
     checkout, trace = _recipe_checkout(tmp_path)
-    # The recipe only checks that llmlint is installed before handing the tier to
-    # Nx; the Nx stand-in is what stands in for the run.
-    llmlint = checkout / "bin/llmlint"
+    # The recipe only checks that this checkout's own llmlint is installed in its `.venv`
+    # before handing the tier to Nx; the Nx stand-in is what stands in for the run.
+    llmlint = checkout / ".venv/bin/llmlint"
+    llmlint.parent.mkdir(parents=True, exist_ok=True)
     llmlint.write_text(TRACED_COMMAND)
     llmlint.chmod(0o755)
     for args in (
@@ -1878,6 +1879,8 @@ def test_gate_recipe_reports_a_deterministic_failure_after_a_green_judge(
 # in a project of their own.
 #: The ignore-directive marker, spelled so this file never holds one itself.
 DIRECTIVE = "llmlint" + ": ignore"
+#: This checkout's own llmlint, which the validating gate hands its `validate` to.
+REAL_LLMLINT = ROOT / ".venv" / "bin" / "llmlint"
 
 
 def _validating_gate_checkout(tmp_path: Path, directive_rule: str) -> tuple[Path, Path]:
@@ -1889,7 +1892,7 @@ def _validating_gate_checkout(tmp_path: Path, directive_rule: str) -> tuple[Path
     `justfile`'s directives and the one planted in its scripts, naming ``directive_rule``.
     """
     checkout, trace = _gate_checkout(tmp_path)
-    llmlint = checkout / "bin/llmlint"
+    llmlint = checkout / ".venv/bin/llmlint"
     traced = llmlint.read_text(encoding="utf-8")
     llmlint.write_text(
         traced.replace(
@@ -1920,7 +1923,7 @@ def _validating_gate_checkout(tmp_path: Path, directive_rule: str) -> tuple[Path
 
 
 @pytest.mark.skipif(
-    shutil.which("llmlint") is None, reason="the gate's first stage is the installed llmlint"
+    not REAL_LLMLINT.is_file(), reason="the gate's first stage is this checkout's own llmlint"
 )
 def test_gate_recipe_refuses_an_invalid_ignore_directive_before_any_judged_turn(
     tmp_path: Path,
@@ -1933,9 +1936,7 @@ def test_gate_recipe_refuses_an_invalid_ignore_directive_before_any_judged_turn(
     """
     checkout, trace = _validating_gate_checkout(tmp_path, "no_such_rule")
 
-    result = _recipe_run(
-        checkout, trace, "gate", "origin", "main", REAL_LLMLINT=str(shutil.which("llmlint"))
-    )
+    result = _recipe_run(checkout, trace, "gate", "origin", "main", REAL_LLMLINT=str(REAL_LLMLINT))
 
     assert result.returncode != 0, result.stdout + result.stderr
     log = checkout / ".logs/gate-llmlint-validate.log"
@@ -1951,7 +1952,7 @@ def test_gate_recipe_refuses_an_invalid_ignore_directive_before_any_judged_turn(
 
 
 @pytest.mark.skipif(
-    shutil.which("llmlint") is None, reason="the gate's first stage is the installed llmlint"
+    not REAL_LLMLINT.is_file(), reason="the gate's first stage is this checkout's own llmlint"
 )
 def test_gate_recipe_validates_first_then_judges_then_checks(tmp_path: Path) -> None:
     """A tree `validate` accepts goes on to the judge, and only then the deterministic tier.
@@ -1968,7 +1969,7 @@ def test_gate_recipe_validates_first_then_judges_then_checks(tmp_path: Path) -> 
         "gate",
         "origin",
         "main",
-        REAL_LLMLINT=str(shutil.which("llmlint")),
+        REAL_LLMLINT=str(REAL_LLMLINT),
         FAKE_COVERAGE_TOTAL="96.41",
     )
 

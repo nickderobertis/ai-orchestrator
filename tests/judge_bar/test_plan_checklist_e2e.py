@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 from typing import NamedTuple
@@ -35,6 +34,8 @@ import pytest
 from orchestrator.root import REPO_ROOT
 
 STORE = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+#: This checkout's own llmlint, at the release `config/llmlint.version` pins.
+LLMLINT = REPO_ROOT / ".venv" / "bin" / "llmlint"
 WRAPPER = str(REPO_ROOT / "scripts" / "onepipeline.sh")
 CHECKLIST = str(REPO_ROOT / "config" / "plan-checklist.llmlint.yml")
 ROUTING = str(REPO_ROOT / "oneharness.llmlint.toml")
@@ -183,14 +184,14 @@ def _laid_out(tmp: Path, name: str) -> Path:
 
 def _outcomes(tmp: Path, name: str) -> dict[str, Outcome]:
     """Each changed criteria rule's outcome on the fixture, with the judge's rationale."""
-    if shutil.which("llmlint") is None:
-        pytest.fail("llmlint is not installed; run 'just setup-llmlint'")
+    if not LLMLINT.is_file():
+        pytest.fail(f"this checkout's llmlint is missing at {LLMLINT}; run 'just bootstrap'")
     root = _laid_out(tmp, name)
     scratch = tmp / "node-scratch"
     scratch.mkdir()
     environment = dict(os.environ) | {"ONEPIPELINE_NODE_SCRATCH_DIR": str(scratch)}
     done = _run(
-        ["bash", "-c", UNDER_DISPATCH_ENVIRONMENT, "judge-bar", "llmlint", "lint"]
+        ["bash", "-c", UNDER_DISPATCH_ENVIRONMENT, "judge-bar", str(LLMLINT), "lint"]
         + ["-c", CHECKLIST, "--oneharness-config", ROUTING, "--cwd", str(root)]
         + ["--no-ignore-check", "--no-history", "--format", "json", "--progress", "never"]
         + [argument for rule in CRITERIA_RULES for argument in ("--rule", rule)]

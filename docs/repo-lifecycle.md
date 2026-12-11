@@ -1372,10 +1372,11 @@ shares; two separate clones keep two indexes and judge again.
 invalidations through the real recipe, Nx and llmlint.
 
 The recipe *prepends* `.venv/bin`, so the judge reaches this checkout's pinned
-`oneharness`, but `scripts/setup-llmlint.sh` installs llmlint with `uv tool` into
-`~/.local/bin`, so `llmlint` itself is resolved from the inherited `PATH` — the same
-one the fingerprint runs under. A host that upgrades llmlint therefore invalidates
-recorded verdicts, which is correct invalidation rather than a miss to investigate.
+`oneharness`, and both the target's command and its fingerprint name this checkout's
+own `./.venv/bin/llmlint`, which `uv.lock` installs at the release
+`config/llmlint.version` pins, so neither depends on the `PATH` Nx hands them. Moving
+that pin therefore invalidates recorded verdicts, which is correct invalidation rather
+than a miss to investigate.
 
 A second residual sits one layer further out, and it is the other thing that can
 make "the failing rules differed this time" true. The remote plugins in

@@ -208,8 +208,6 @@ chmod +x "$HOME/.local/node/bin/bun"
 
 #: Where the stand-in for `scripts/workspace-install.sh` records each call's arguments.
 WORKSPACE_INSTALL_CALLS = "workspace-install.calls"
-#: Where the stand-in for `scripts/setup-llmlint.sh` records each call.
-SETUP_LLMLINT_CALLS = "setup-llmlint.calls"
 
 
 def _write_workspace_install_double(scripts: Path, tmp_path: Path) -> None:
@@ -272,10 +270,6 @@ def _prepare_full_setup(  # noqa: PLR0913 - each is one way a journey shapes the
     )
     for script in RECORD_SCRIPTS:
         shutil.copy2(REPO_ROOT / "scripts" / script, scripts / script)
-    _write_executable(
-        scripts / "setup-llmlint.sh",
-        f'#!/bin/sh\necho called >>"{tmp_path / SETUP_LLMLINT_CALLS}"\nexit 0\n',
-    )
     if real_workspace_install:
         for script in ("workspace-install.sh", "preserved-log.sh", "install-lock.sh"):
             copied = scripts / script
@@ -790,7 +784,6 @@ def test_provision_only_installs_the_checkouts_toolchain_and_nothing_about_the_h
 
     assert proc.returncode == 0, proc.stderr
     assert (tmp_path / WORKSPACE_INSTALL_CALLS).read_text(encoding="utf-8").splitlines() == ["[]"]
-    assert not (tmp_path / SETUP_LLMLINT_CALLS).exists()
     assert "host sweep" not in proc.stderr
     assert "sibling checkout bootstrap" not in proc.stderr
     assert (repo / ".plans" / "tasks").is_dir()
@@ -854,7 +847,6 @@ def test_setup_refuses_an_argument_it_does_not_take_and_installs_nothing(tmp_pat
     assert "unknown argument '--provision'" in proc.stderr
     assert "--provision-only" in proc.stderr
     assert not (tmp_path / WORKSPACE_INSTALL_CALLS).exists()
-    assert not (tmp_path / SETUP_LLMLINT_CALLS).exists()
 
 
 def test_ensure_codex_exposes_asdf_install_on_stable_worker_path(tmp_path: Path) -> None:
@@ -1112,7 +1104,6 @@ SESSION_STEPS = (
     "ensure_codex",
     "ensure_codex_gate",
     "persist_session_env",
-    "setup_llmlint",
     "verify_onejudge",
     "verify_oneharness",
     "verify_published_tools",
@@ -1386,7 +1377,6 @@ def test_an_unwritable_record_costs_one_line_and_changes_nothing_else(
     assert others == _normalized_stderr(recorded, writable)
     assert refused.returncode == recorded.returncode == 1
     for root in (writable, unwritable):
-        assert (root / SETUP_LLMLINT_CALLS).exists()
         assert (root / WORKSPACE_INSTALL_CALLS).exists()
     assert not (_record_dir(unwritable) / "timing.log").is_file()
     assert not Path("relative").exists()

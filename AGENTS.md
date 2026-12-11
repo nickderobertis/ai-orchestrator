@@ -129,7 +129,7 @@ rather than the root.
 ## The tools this harness configures
 
 What each tool is *for here*; how to use one is its own `--help` and repository. Each is
-governed by its `config/<tool>.version` pin, `llmlint` excepted.
+governed by its `config/<tool>.version` pin.
 
 - **`onepipeline`** — the engine: scheduling, dispatch, reconciliation, publication
   closeout and the planner channel.
@@ -146,7 +146,7 @@ governed by its `config/<tool>.version` pin, `llmlint` excepted.
 - **`onebudgetspec`** — the `budgets.yaml` budgets and the check that gates on them.
 - **`onefollowup`** — the follow-up loop: drafts, verification, one ticket per root cause,
   and answers to people's comments, configured by the root `onefollowup.yaml` alone.
-- **`llmlint`** — the judged lint tier, installed by `scripts/setup-llmlint.sh`.
+- **`llmlint`** — the judged lint tier, this checkout's `.venv` copy; every judge here runs it.
 
 ## Which pin governs a dispatch
 

@@ -85,7 +85,8 @@ def bench(tmp_path: Path) -> Bench:
     store = checkout / ".venv/bin/onetaskgraph"
     store.write_text(f'#!/bin/sh\nexec {REPO_ROOT / ".venv/bin/onetaskgraph"} "$@"\n')
     store.chmod(0o755)
-    llmlint = checkout / "bin/llmlint"
+    # `just plan` runs this checkout's own llmlint, from its `.venv`.
+    llmlint = checkout / ".venv/bin/llmlint"
     llmlint.write_text(CHECKLIST_LLMLINT)
     llmlint.chmod(0o755)
     Path(engine_at(checkout, ENGINE)).write_text(RECORDING_ENGINE)

@@ -31,10 +31,12 @@ from typing import NamedTuple
 
 import pytest
 from linked_divergences import DECLARED_DIVERGENCES, ONEFOLLOWUP_PLAN_STORE, Divergence
-from llmlint_install import LLMLINT_DISTRIBUTION, host_tool_dir, installed_llmlint
 
 from orchestrator import npm_installs
 from orchestrator.root import REPO_ROOT
+
+#: The judged-lint CLI `pyproject.toml` pins and `uv.lock` installs into this checkout's `.venv`.
+LLMLINT_DISTRIBUTION = "llmlint-cli"
 
 #: The npm package whose platform package's SBOM answers the question. It is the same
 #: package `tests/published_tools.py` pins and `scripts/session-setup.sh` verifies; this
@@ -1202,15 +1204,11 @@ def refuse_libyaml_translations(sbom: Path, subject: str) -> None:
 
 
 def _installed_llmlint() -> importlib.metadata.Distribution:
-    """The `llmlint-cli` this host's `uv tool` directory holds, or a skip naming where."""
-    tool_dir = host_tool_dir()
-    installed = installed_llmlint(tool_dir)
-    if installed is None:
-        pytest.skip(
-            f"no {LLMLINT_DISTRIBUTION} is installed under {tool_dir / LLMLINT_DISTRIBUTION}; "
-            "run 'just setup-llmlint' to install the release its floor names"
-        )
-    return installed
+    """The `llmlint-cli` this checkout's `.venv` holds, at the release its lock installs."""
+    try:
+        return importlib.metadata.distribution(LLMLINT_DISTRIBUTION)
+    except importlib.metadata.PackageNotFoundError:
+        pytest.fail(f"{LLMLINT_DISTRIBUTION} is not installed here — run 'just bootstrap'")
 
 
 def _guarded_sbom(subject: str) -> Path:
@@ -1244,14 +1242,8 @@ def test_the_adopted_engine_links_no_libyaml_translation() -> None:
     refuse_libyaml_translations(_guarded_sbom(ENGINE_DISTRIBUTION), ENGINE_DISTRIBUTION)
 
 
-# llmlint: ignore-block[test_tiers_split_by_project_not_by_marker] `reads_checkouts` is this
-# repository's tier mechanism rather than a shortcut around one: it routes a test to the
-# uncached target `orchestrator:test-checkouts`, which exists because no key over this
-# workspace can describe the host's `uv tool` directory the installed llmlint lives in.
-# `tests/tree_scans/test_nx_cache_scope.py` holds the selectors to a partition of the suite.
-@pytest.mark.reads_checkouts
 def test_the_installed_llmlint_links_no_libyaml_translation() -> None:
-    """The llmlint `scripts/setup-llmlint.sh` installed declares none of them either."""
+    """The llmlint this checkout's lock installs declares none of them either."""
     refuse_libyaml_translations(_guarded_sbom(LLMLINT_DISTRIBUTION), LLMLINT_DISTRIBUTION)
 
 
@@ -1259,7 +1251,7 @@ def test_the_installed_llmlint_links_no_libyaml_translation() -> None:
     "subject",
     [
         ENGINE_DISTRIBUTION,
-        pytest.param(LLMLINT_DISTRIBUTION, marks=pytest.mark.reads_checkouts),
+        LLMLINT_DISTRIBUTION,
     ],
 )
 @pytest.mark.parametrize("crate", sorted(BANNED_YAML_CRATES))
@@ -1281,9 +1273,6 @@ def test_the_guard_refuses_an_sbom_declaring_a_banned_yaml_crate(
     assert not [other for other in BANNED_YAML_CRATES - {crate} if f"{other}@" in message], (
         f"the refusal names a crate the copy did not add: {message}"
     )
-
-
-# llmlint: ignore-end[test_tiers_split_by_project_not_by_marker]
 
 
 def test_the_engine_links_one_oneharness_core_for_every_dependent() -> None:

@@ -1,12 +1,12 @@
 """The host sweep session setup starts detached: never waited on, one at a time, hourly.
 
 Every journey runs the real `scripts/session-setup.sh`, `scripts/host-sweep.sh`,
-`scripts/setup-llmlint.sh`, `justfile` and `scripts/repos-bootstrap.sh`, copied into a
-fixture repository, through the real `just`, `uv`, `flock` and `setsid`. Only the
-published CLIs are doubled, at the PATH boundary, and one journey runs the real `onevcs`
-and `oneagentgraph` instead. Each points `XDG_CACHE_HOME` at its own directory, so no
-journey touches this host's lock, and ends by releasing its doubles and waiting until no
-process or job it started is alive; none signals anything.
+`justfile` and `scripts/repos-bootstrap.sh`, copied into a fixture repository, through the
+real `just`, `uv`, `flock` and `setsid`. Only the published CLIs are doubled, at the PATH
+boundary, and one journey runs the real `onevcs` and `oneagentgraph` instead. Each points
+`XDG_CACHE_HOME` at its own directory, so no journey touches this host's lock, and ends by
+releasing its doubles and waiting until no process or job it started is alive; none signals
+anything.
 
 What the sweep is for and when it starts is docs/host-setup.md, "The host sweep".
 
@@ -146,8 +146,8 @@ def _real_tool_path(directory: Path) -> str:
     A journey's `HOME` is its own, which a shim reads its configuration from, so the
     binaries themselves are named: `uv run` exports its own path as `UV`. They are linked
     into a directory of the journey's own rather than their install directories being put
-    on PATH, because those also hold this host's `llmlint`, which the real
-    `setup-llmlint.sh` would otherwise find and run.
+    on PATH, because those also hold this host's other tools, which the fixture's session
+    setup would otherwise find and run in place of its doubles.
     """
     just = shutil.which("just")
     uv = shutil.which("uv")
@@ -252,7 +252,6 @@ class SessionStart:
             "host-sweep.sh",
             "repos-bootstrap.sh",
             "registered-checkouts.sh",
-            "setup-llmlint.sh",
             *PROVISIONING_SCRIPTS,
         ):
             shutil.copy(REPO_ROOT / "scripts" / name, scripts / name)
@@ -307,9 +306,9 @@ class SessionStart:
         self.environment = {
             "HOME": str(tmp_path),
             "PATH": f"{_real_tool_path(tmp_path / 'tool-bin')}:/usr/bin:/bin",
-            # The real `setup-llmlint.sh` runs `uv tool install` into a tool directory of
-            # the journey's own, resolving against an empty local index with no Python
-            # download, so it reaches no network and ends in its logged no-install exit.
+            # Any `uv tool install` setup makes goes to a tool directory of the journey's
+            # own, resolving against an empty local index with no Python download, so it
+            # reaches no network.
             "UV_TOOL_DIR": str(tmp_path / "uv-tools"),
             "UV_TOOL_BIN_DIR": str(tmp_path / "uv-tools" / "bin"),
             "UV_DEFAULT_INDEX": (tmp_path / "empty-index").as_uri(),
@@ -515,8 +514,6 @@ def test_session_setup_returns_while_the_sweep_it_started_still_runs(
     assert f"started job {job} (log: {session_start.state / 'sweep.log'})" in first.stderr
     for tool in PUBLISHED_TOOLS:
         assert f"ready ({tool.binary}: {tool.adopted_version} at " in first.stderr
-    assert "setup-llmlint: installing the highest llmlint-cli" in first.stderr, first.stderr
-    assert "setup-llmlint: llmlint not installed" in first.stderr, first.stderr
     assert "repos-bootstrap: 0 started, 0 running" in first.stderr, first.stderr
 
     session_start.release()

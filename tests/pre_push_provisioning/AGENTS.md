@@ -9,10 +9,11 @@ touching nothing of this host's.
 - **The copy is committed and pushed to an origin of its own**, so the hook resolves a
   base and finds no launch path changed, as a publication of a branch level with its
   base would.
-- **The gate ends at a stand-in `llmlint`**, the published CLI whose next step is a paid
-  judged turn; everything before it is real.
-- **The floor refusals copy only what the hook reads before refusing** — the hook and
-  `scripts/setup-llmlint.sh` — since a whole-tree copy reads files this key does not
-  cover; the provisioning journey's stand-in reports exactly the floor, so it passes.
+- **The gate ends at its first step**, the copy's own real `llmlint validate` refusing a
+  config the journey made unreadable, before the paid judged turn; an `llmlint` first on
+  PATH stands in for another repository's host-wide install and is never run.
 - **The key names the hook's scripts file by file**, and this project is separate from
   `session-setup` so an edit to the hook does not rebuild those toolchains.
+- **The floor refusals re-run the hook in the copy its first run provisioned**, moving
+  `config/llmlint.version` ahead of the `.venv` copy or setting that copy aside and putting
+  each back, since only a provisioned `.venv` holds a real llmlint for setup to verify.

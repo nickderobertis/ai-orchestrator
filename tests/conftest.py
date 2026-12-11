@@ -1230,7 +1230,7 @@ def oneagentgraph_bin() -> str:
     """Resolve the worktree-local oneagentgraph and require the exact adopted release.
 
     That the pin, `pyproject.toml`, the lockfile, and this binary all agree is
-    `tests/test_published_tools.py`'s subject; this only refuses to hand a journey the
+    `tests/release_pins/test_published_tools.py`'s subject; this only refuses to hand a journey the
     wrong binary, the same way `oneharness_bin` does.
     """
     adopted = (REPO_ROOT / "config" / "oneagentgraph.version").read_text(encoding="utf-8").strip()

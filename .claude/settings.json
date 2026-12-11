@@ -78,8 +78,6 @@
       "Bash(just validate-personas)",
       "Bash(just session-setup)",
       "Bash(just sync-allowlist)",
-      "Bash(just setup-llmlint)",
-      "Bash(./scripts/setup-llmlint.sh)",
       "Bash(./scripts/session-setup.sh)",
       "Bash(uv sync)",
       "Bash(uv sync --frozen)",

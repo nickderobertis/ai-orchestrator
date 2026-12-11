@@ -1294,7 +1294,7 @@ def test_the_served_reader_links_the_engine_the_adopted_wheel_links(served: Serv
     It bounds the answering release rather than naming it — the surface publishes no
     release of its own, and two `onepipeline-api-cli` releases linking one engine are
     indistinguishable here. That the *installed* wheel is the adopted one is
-    `tests/test_published_tools.py`'s; what this adds is that the process answering
+    `tests/release_pins/test_published_tools.py`'s; what this adds is that the process answering
     is not some older reader still holding the port, which no file can show.
     """
     health = json.loads(served.get("/healthz")[1])
