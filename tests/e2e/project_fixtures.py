@@ -16,10 +16,8 @@ import json
 import os
 import re
 import shutil
-import struct
 import subprocess
 import tempfile
-import zlib
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, TypedDict
@@ -877,23 +875,16 @@ def graph_image(directory: Path) -> GraphImage:
     The design-doc template refuses a document listing more than one planned task with a
     dependency between them unless its Planned tasks section opens with an image of the
     plan's graph held as its asset; `just finish-plan` renders that image from the plan. A
-    fixture that writes its document directly stands in for the render with one small PNG
+    fixture that writes its document directly stands in for the render with one small SVG
     written into ``directory``, given as :func:`designed`'s ``answers`` and ``assets``.
     """
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return (
-            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-        )
-
-    pixels = zlib.compress(b"".join(b"\x00" + bytes([row, 128, 255 - row] * 4) for row in range(4)))
-    image = directory / "plan-dag.png"
+    image = directory / "plan-dag.svg"
     directory.mkdir(parents=True, exist_ok=True)
-    image.write_bytes(
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0))
-        + chunk(b"IDAT", pixels)
-        + chunk(b"IEND", b"")
+    image.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20">'
+        '<rect x="1" y="1" width="12" height="18"/><rect x="27" y="1" width="12" height="18"/>'
+        '<line x1="13" y1="10" x2="27" y2="10" stroke="black"/></svg>\n',
+        encoding="utf-8",
     )
     return GraphImage(answers={"dag_image": image.name}, assets=[image])
 

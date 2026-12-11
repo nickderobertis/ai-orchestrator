@@ -425,14 +425,15 @@ review-plan-records plan destination="plans":
     ORCHESTRATOR_REVIEW_DESTINATION={{ quote(destination) }} exec scripts/plan-store.sh scripts/onepipeline.sh plan review {{ quote(plan) }} \
         --kind plan-review --by review-plan --bar "$bar" --launch-config config/onepipeline.launch.yaml
 
-# Render one Mermaid source to the PNG a design document references: `just render-diagram
-# <source.mmd> <output.png>`. The locked mermaid-cli draws it in the locked font, on the
-# Chromium the locked Playwright names, at an 880-px page; the committed
-# `config/mermaid/` files and the script's header say what else it reads. It attaches the
-# image to nothing: the plan store's own `--asset` gives a document its images. Exit 2 is
-# an argument refused, 3 an absent browser or mermaid-cli, and 1 a source mermaid-cli could
-# not render or a PNG that could not be placed; none touches the output path.
-[doc("Render a Mermaid source to the PNG a design document references.")]
+# Render one Mermaid source to the SVG a design document references: `just render-diagram
+# <source.mmd> <output.svg>`. The locked mermaid-cli draws it in the locked font, on the
+# Chromium the locked Playwright names, at an 880-px page, and the SVG carries the subset of
+# that font its labels draw; the committed `config/mermaid/` files and the script's header
+# say what else it reads. It attaches the image to nothing: the plan store's own `--asset`
+# gives a document its images. Exit 2 is an argument refused, 3 an absent browser,
+# mermaid-cli, subsetter or font, and 1 a source mermaid-cli could not render or an SVG that
+# could not be sized, given its font or placed; none touches the output path.
+[doc("Render a Mermaid source to the SVG a design document references.")]
 render-diagram *args:
     @./scripts/render-diagram.sh "$@"
 

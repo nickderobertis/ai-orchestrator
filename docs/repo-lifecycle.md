@@ -378,6 +378,9 @@ item no longer fails whenever the shared REST quota is spent, and the store refu
 visibility it still cannot confirm as unconfirmed rather than as private. Its store schema is
 version 7 at both 0.71.2 and 0.73.2, so the CLI forces no registry migration on the engine's
 linked copy.
+The onetaskgraph CLI 0.19.1 also accepts a document's `<name>.svg` asset, stores and copies it
+byte for byte and reports it as `image/svg+xml`, so a design document's diagrams are published as
+SVG.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

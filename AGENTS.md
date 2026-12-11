@@ -842,7 +842,7 @@ may suppress.
 **What of this host serves planning.** Residue says what it computes, a thin wrapper the
 library verbs it calls; the host-install rules are onevcs's, from `config/onevcs.releases.yml`.
 
-- `scripts/render-diagram.sh` — renders the Planned-tasks graph PNG with mmdc; its `design-doc-dag-*` budgets stay.
+- `scripts/render-diagram.sh` — renders a diagram SVG with mmdc and pyftsubset; its `design-doc-dag-*` budgets stay.
 - `scripts/budget-design-doc-summary.sh` — the root `design-doc-budget-summary-length` budget's measurement.
 - `scripts/review-plan-item.sh` — the plan-edit hook `onepipeline plan review` drives: `oneagentgraph run --judge-only --output`, whose `judge-verdict` envelope it reads, `onetaskgraph task show` for a board copy's amendment, and `onevcs resolve` for each changed repository's checkout.
 - `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline template resolve`, `onetaskgraph project attestation check` (`--not-status`, `--state`), `onetaskgraph document list --metadata` and `onetaskgraph document attestation check`.

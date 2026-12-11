@@ -48,6 +48,9 @@ dev = [
     # Reports each budget's figure and breakdown from `tests/budget_telemetry.py`, at the
     # release `config/onebudgetspec.version` pins for the CLI that reads the report.
     "onebudgetspec-sdk==0.3.0",
+    # Subsets the locked Noto Sans into every SVG `scripts/render-diagram.sh` writes, so the
+    # diagram carries the glyphs its labels draw; pinned so two hosts subset to one byte string.
+    "fonttools==4.69.1",
 ]
 
 [build-system]

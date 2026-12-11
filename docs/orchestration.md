@@ -492,17 +492,22 @@ reference `onepipeline:design-doc`, the chain digest and the body digest — and
 answers beside it where it was drafted. The writer keeps the body under 45,000 characters,
 since a board composes an issue body from it.
 
-*Its pictures are image assets.* A diagram, or any other picture, is a PNG the document
-holds as an asset — never a Mermaid code block, which a Linear board does not render. For a
-plan of more than one task with a dependency edge the writer renders the same graph's
-Mermaid with `just render-diagram <source.mmd> <output.png>`, answers `dag_image` with its
-name and gives it to the store with `--asset`. The recipe runs the locked mermaid-cli on the
-Chromium the locked Playwright names, which `just bootstrap` provisions, at an 880-px page in
-the locked Noto Sans that fontconfig makes the only font it can see, so one source renders to
-the same bytes on every provisioned host; its script's header lists every file a render
-reads. It writes nothing but a whole PNG over the output: exit 2 refuses an argument, 3
-names an absent mermaid-cli or browser and the command that provisions it, and 1 is a
-source mermaid-cli could not render or a PNG that could not be placed.
+*Its pictures are image assets.* A picture is an image the document holds as an asset —
+never a Mermaid code block, which a Linear board does not render. A diagram is an SVG, sharp
+at any zoom; a screenshot stays the raster image it was captured as. The writer renders a
+diagram with `just render-diagram <source.mmd> <name>.svg`, shows it as
+`![<alt text>](./<name>.svg)` and gives it to the store with `--asset <name>.svg`; for a plan
+of more than one task with a dependency edge it renders the plan's own graph that way and
+answers `dag_image` with its name. The recipe runs the locked mermaid-cli on the Chromium the
+locked Playwright names, which `just bootstrap` provisions, at an 880-px page in the locked
+Noto Sans that fontconfig makes the only font it can see, then states the SVG's width (its
+natural width capped at 864 px) and height and embeds the subset of that font its labels
+draw, so a reader's device needs no font of its own and one source renders to the same
+bytes on every provisioned host; its script's header lists every file a render reads. It
+writes nothing but a whole SVG over the output: exit 2 refuses an argument, 3 names an
+absent mermaid-cli, browser, subsetter or font and the command that provisions it, and 1 is
+a source mermaid-cli could not render or an SVG that could not be sized, given its font or
+placed.
 
 *Changing one is regenerating it.* Change an answer and regenerate the document in place:
 `onepipeline template resolve design-doc --json | onetaskgraph document render <id>

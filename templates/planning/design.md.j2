@@ -29,8 +29,8 @@ each.
   `onetaskgraph project graph {{ plan }} --format json --group-by orchestrator.unit` prints,
   and `delivers` with one short phrase per task id. When the plan has more than one task and
   a dependency edge, render the same graph's Mermaid text (the command without
-  `--format json`) to a PNG with `just render-diagram <source.mmd> <image.png>`, answer
-  `dag_image` with the image's file name and store it with `--asset <image.png>`.
+  `--format json`) to an SVG with `just render-diagram <source.mmd> <name>.svg`, answer
+  `dag_image` with that file name and store it with `--asset <name>.svg`.
 - **Budgets.** Answer `plan_budgets` with the project's `orchestrator.plan-budgets` metadata
   and `budgets` with every task's `orchestrator.budgets` records, as the store holds them,
   each budget with its `node` and `location`, a version-3 changed budget's `previous` and

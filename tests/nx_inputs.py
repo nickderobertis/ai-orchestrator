@@ -115,9 +115,10 @@ SCHEMA_CACHE_WORKSPACE = "schemaCacheWorkspace"
 # entries sit beside the others' rather than in a domain of their own because the catalog is
 # the domain.
 #: The key `plan-store-assets:test` is memoized on: the lock that decides which plan-store
-#: CLI answers, the store configuration it loads from this checkout, the project's own
-#: files, and the suite modules `tests/conftest.py` imports — nothing else, because the
-#: journey writes only temporary roots.
+#: CLI answers, the store configuration it loads from this checkout, what `just
+#: render-diagram` draws a diagram from and the `design-doc` template a design document is
+#: rendered from, the project's own files, and the suite modules `tests/conftest.py`
+#: imports — nothing else, because the journeys write only temporary roots.
 PLAN_STORE_ASSETS_WORKSPACE = "planStoreAssetsWorkspace"
 #: The key `plan-store-dependency-read:test` is memoized on: the lock that decides which
 #: plan-store CLI answers and the project's own files, which name the earlier published
@@ -125,9 +126,10 @@ PLAN_STORE_ASSETS_WORKSPACE = "planStoreAssetsWorkspace"
 #: journey reads a store configured wholly under its own temporary roots.
 PLAN_STORE_DEPENDENCY_READ_WORKSPACE = "planStoreDependencyReadWorkspace"
 #: The key `render-diagram:test` is memoized on: what a render reads — the recipe and its
-#: script, the committed `config/mermaid/` files, `.puppeteerrc.json`, and the lockfile that
-#: names mermaid-cli, Playwright and so the Chromium revision, and the font — the project's
-#: own files, and the suite modules `tests/conftest.py` imports.
+#: script, the committed `config/mermaid/` files, `.puppeteerrc.json`, the lockfile that
+#: names mermaid-cli, Playwright and so the Chromium revision, and the font, and the one that
+#: names the fontTools subsetting it into the SVG — the project's own files, and the suite
+#: modules `tests/conftest.py` imports.
 RENDER_DIAGRAM_WORKSPACE = "renderDiagramWorkspace"
 # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 #: The key `unpublished-view:test` is memoized on. Files rather than trees, for the reason
@@ -687,9 +689,10 @@ SCHEMA_CACHE_ROOT = "tests/schema_cache"
 # tiers it describes; the plan-store-assets, plan-store-dependency-read and render-diagram
 # entries sit beside the others' rather than in a domain of their own because the catalog is
 # the domain.
-#: The project whose test target owns the journey over a document's image assets: the
-#: locked plan-store CLI creating one with `--asset`, copying it into a second `local-md`
-#: source and reading both back. A project of its own because it drives a real host tool,
+#: The project whose test target owns the journeys over a document's image assets: the
+#: locked plan-store CLI creating one with `--asset` — screenshots, a rendered SVG diagram
+#: and a design document's dependency graph — copying it into a second `local-md` source
+#: and reading both back. A project of its own because it drives a real host tool,
 #: a cost `nx affected` can only keep off an unrelated edit where it is a separate project.
 PLAN_STORE_ASSETS_PROJECT = "plan-store-assets"
 #: That project's one test target: nothing here reads this repository's prose.

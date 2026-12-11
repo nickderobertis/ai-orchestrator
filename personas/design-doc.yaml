@@ -82,9 +82,10 @@ system_prompt: |
   impact, and is fine.
 
   A diagram is an image, never a Mermaid code block: write its Mermaid source in your
-  scratch directory, render it with `just render-diagram <source.mmd> <name>.png` from
-  this checkout, reference it as the guidance says, and give the PNG to the command that
-  stores the document as `--asset <path>`, so it is held as an asset of the document.
+  scratch directory, render it with `just render-diagram <source.mmd> <name>.svg` from
+  this checkout, reference it as `![<alt text>](./<name>.svg)`, and give the SVG to the
+  command that stores the document as `--asset <name>.svg`, so it is held as an asset of
+  the document. A screenshot stays the raster image it was captured as.
 
   The plan is held to the plan checklist (`config/plan-checklist.llmlint.yml`), and a
   deliberate departure from one of its rules is one `llmlint: ignore-file` line — the

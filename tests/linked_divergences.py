@@ -47,20 +47,23 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         because=(
             "onefollowup-cli 0.20.0, adopted so its evidence comments reach a ticket whatever "
             "host owns it while every other write stays the owning host's, links onetaskgraph "
-            "0.18.5, while this host pins 0.19.1, whose `project copy` writes each dependency "
-            "link once and refuses an item whose repository visibility is unconfirmed as "
-            "unconfirmed rather than private, so a reviewed plan of public repositories reaches "
-            "the board, and whose `document approval` verbs record the design approval, on a "
-            "GitHub Projects or Linear copy as one comment; an onefollowup-cli release linking "
-            "onetaskgraph 0.19.1, adopted between runs, retires it"
+            "0.18.5, while this host pins 0.19.1, which accepts a design document's SVG "
+            "diagrams as assets, whose `project copy` writes each dependency link once and "
+            "refuses an item whose repository visibility is unconfirmed as unconfirmed rather "
+            "than private, so a reviewed plan of public repositories reaches the board, and "
+            "whose `document approval` verbs record the design approval, on a GitHub Projects "
+            "or Linear copy as one comment; an onefollowup-cli release linking onetaskgraph "
+            "0.19.1, adopted between runs, retires it"
         ),
     ),
     "onetaskgraph": Divergence(
         linked="0.18.3",
         pinned="0.19.1",
         because=(
-            "`just copy-plan` runs the onetaskgraph CLI's `project copy`, which this host must "
-            "run at 0.19.1: from 0.18.7 it writes each dependency link once, where an earlier "
+            "a design writer gives `document render` its diagrams as SVG assets, which the "
+            "onetaskgraph CLI accepts from 0.19.0, and `just copy-plan` runs its `project copy`, "
+            "which copies them byte for byte and which this host must run at 0.19.1: from "
+            "0.18.7 it writes each dependency link once, where an earlier "
             "copy has GitHub refuse a repeated link as already taken and deletes the issues it "
             "created, and from 0.19.1 it refuses an item whose repository visibility it could "
             "not confirm as unconfirmed, where an earlier copy refused a public item as private "

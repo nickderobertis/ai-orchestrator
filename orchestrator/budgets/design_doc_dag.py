@@ -7,13 +7,10 @@ budgets `orchestrator/budgets.yaml` registers, run by `design-doc-dag-label-size
 into a scratch `local-md` store through the store's own `task create`, read by the
 pinned plan store's real `onetaskgraph project graph --format mermaid --direction auto
 --group-by orchestrator.unit`, the graph a planning run's design writer is told to read
-(`templates/planning/design.md.j2`), and drawn:
-
-* to a PNG by the real `just render-diagram`, as the flow draws it, for the width a reader
-  sees it at; and
-* to an SVG by the same locked mermaid-cli under the same committed `config/mermaid/` files,
-  font and page width, for its natural width — the `viewBox` before fitting to the page —
-  and the size its labels are drawn at.
+(`templates/planning/design.md.j2`), and drawn to an SVG by the real `just render-diagram`, as
+the flow draws it. That one SVG states every figure read here: its natural width — the
+`viewBox` before fitting to the page — the size its labels are drawn at, and the width a
+reader sees it at, which its root states.
 
 **How a fixture was made**, and what each is held to before it is measured: every task has
 one or two prerequisites from the rank before and a 66-79-character title, the ranks hold the
@@ -23,7 +20,8 @@ first prerequisite's unit. A fixture that drifted from that would measure a pict
 draws, so it is refused rather than measured.
 
 `label-size` reports the smallest on-screen label size across the fixtures, in pixels: the
-label font size times the displayed width (the PNG's, capped at a board column's 880 px)
+label font size times the displayed width (the SVG's stated width, capped at a board column's
+880 px)
 over the natural width, capped at the font size. `natural-width` reports the largest natural
 width. Each reports its figure and each fixture's breakdown through the onebudgetspec SDK, and
 never compares with a threshold: `orchestrator/budgets.yaml` is the one statement of each.
@@ -38,12 +36,10 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -87,13 +83,23 @@ RENDER_SCRIPT = REPO_ROOT / "scripts" / "render-diagram.sh"
 #: The scratch source each fixture is loaded into.
 SOURCE = "dagbudget"
 
-#: Where an SVG states its natural size and its labels' font size.
-VIEW_BOX = re.compile(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"')
+#: Where an SVG's root states its natural size and the size it is shown at, and where its
+#: style states its labels' font size.
+ROOT = re.compile(r"<svg\b[^>]*>")
+VIEW_BOX = re.compile(r'\sviewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"')
+WIDTH = re.compile(r'\swidth="([\d.]+)"')
+HEIGHT = re.compile(r'\sheight="([\d.]+)"')
 FONT_SIZE = re.compile(r"font-size:\s*([\d.]+)px")
 
-#: What a PNG opens with, and where its header states its width and height.
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-PNG_HEADER = slice(16, 24)
+
+class Drawn(NamedTuple):
+    """The figures one rendered SVG states, all positive."""
+
+    natural: float
+    tall: float
+    font: float
+    width: float
+    height: float
 
 
 class Unmeasured(Exception):
@@ -274,70 +280,46 @@ def load(tasks: int, shape: Shape, fixtures: Path, env: Mapping[str, str], work:
     return f"{SOURCE}:{native}"
 
 
-def png_size(png: Path) -> tuple[int, int]:
-    """The width and height a PNG's header states, or :class:`Unmeasured` for no PNG."""
-    held = png.read_bytes()
-    if len(held) < PNG_HEADER.stop:
-        held = b""
-    wide = int.from_bytes(held[PNG_HEADER][:4], "big")
-    high = int.from_bytes(held[PNG_HEADER][4:], "big")
-    if not held.startswith(PNG_SIGNATURE) or held[12:16] != b"IHDR" or not wide or not high:
-        raise Unmeasured(
-            f"{png} is not a PNG with a width and a height; re-provision the renderer with "
-            "'just bootstrap' and retry"
-        )
-    return wide, high
-
-
-def svg_size(svg: Path, named: str) -> tuple[float, float, float]:
-    """The natural width and height an SVG states and its label font size, all positive."""
+def svg_size(svg: Path, named: str) -> Drawn:
+    """What the SVG `just render-diagram` wrote for ``named`` states: its natural width and
+    height, its label font size, and the width and height its root shows it at."""
     drawn = svg.read_text(encoding="utf-8")
-    box, font = VIEW_BOX.search(drawn), FONT_SIZE.search(drawn)
-    natural = float(box.group(1)) if box else 0.0
-    tall = float(box.group(2)) if box else 0.0
-    size = float(font.group(1)) if font else 0.0
-    if not natural or not tall or not size:
-        raise Unmeasured(
-            f"the SVG of {named} states no positive viewBox or label font size, so "
-            "mermaid-cli drew nothing measurable; re-provision with 'just bootstrap', "
-            "or restore config/mermaid/ from this checkout's history, and retry"
+    root = ROOT.search(drawn)
+    opening = root.group(0) if root else ""
+    figures = [
+        float(found.group(index)) if found else 0.0
+        for found, index in (
+            (VIEW_BOX.search(opening), 1),
+            (VIEW_BOX.search(opening), 2),
+            (FONT_SIZE.search(drawn), 1),
+            (WIDTH.search(opening), 1),
+            (HEIGHT.search(opening), 1),
         )
-    return natural, tall, size
+    ]
+    if not all(figures):
+        raise Unmeasured(
+            f"the SVG of {named} states no positive viewBox, label font size, width or height "
+            "on its root, so render-diagram drew nothing measurable; re-provision with 'just "
+            "bootstrap', or restore scripts/render-diagram.sh and config/mermaid/ from this "
+            "checkout's history, and retry"
+        )
+    return Drawn(*figures)
 
 
-def label_size(size: float, png_width: int, natural: float, column: int) -> float:
+def label_size(size: float, width: float, natural: float, column: int) -> float:
     """The on-screen size of a label drawn at ``size`` once its picture is fitted to ``column``.
 
-    The picture shows at the PNG's width capped at the column, and its labels shrink by that
-    width over its natural one; a picture narrower than its natural width never grows them.
+    The picture shows at the width its SVG states, capped at the column, and its labels shrink
+    by that width over its natural one; a picture shown wider than its natural width never
+    grows them.
     """
-    return min(size, size * min(png_width, column) / natural)
-
-
-@contextmanager
-def scratch() -> Iterator[Path]:
-    """A work directory named as `scripts/render-diagram.sh` names its own, removed after.
-
-    Chromium is handed it as its ``TMPDIR``, so the URL-fetcher, socket and profile directories
-    it leaves go with it rather than staying in the gate's root as leftovers. The name is that
-    short because Chromium binds its singleton socket beneath it, a depth
-    `orchestrator/gate_impact.py`'s ``SOCKET_HOME_BOUND`` counts.
-    """
-    work = Path(
-        run(
-            ["mktemp", "-d", f"{tempfile.gettempdir()}/rXXXXX"],
-            "free space in the temporary directory or point TMPDIR at a writable one, then retry",
-        ).strip()
-    )
-    try:
-        yield work
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+    return min(size, size * min(width, column) / natural)
 
 
 def measure(mode: str, shapes: Mapping[int, Shape], fixtures: Path) -> tuple[float, str]:
     """The figure ``mode`` names across the fixtures ``shapes`` names, and each's breakdown."""
-    with scratch() as work:
+    with tempfile.TemporaryDirectory(prefix="dagbudget-") as held:
+        work = Path(held)
         store = work / "store"
         store.mkdir()
         # The scratch source is the only default, so a host's `ONETASKGRAPH_DEFAULT_SOURCES`
@@ -349,12 +331,6 @@ def measure(mode: str, shapes: Mapping[int, Shape], fixtures: Path) -> tuple[flo
             f"ONETASKGRAPH_SOURCES__{SOURCE.upper()}__CONFIG__ROOT": str(store),
         }
         provision = "provision the checkout with 'just bootstrap' and retry"
-        browser = run(
-            ["node", "-e", 'process.stdout.write(require("playwright").chromium.executablePath())'],
-            provision,
-        )
-        puppeteer = work / "puppeteer.json"
-        puppeteer.write_text(json.dumps({"executablePath": browser}), encoding="utf-8")
         figures: list[float] = []
         parts: list[str] = []
         for tasks, shape in shapes.items():
@@ -369,38 +345,23 @@ def measure(mode: str, shapes: Mapping[int, Shape], fixtures: Path) -> tuple[flo
             units, direction = graph_shape(run([*read, "--format", "json"], provision, env, work))
             svg = work / f"plan-{tasks}.svg"
             run(
-                [str(REPO_ROOT / "node_modules" / ".bin" / "mmdc"), "--quiet"]
-                + ["--input", str(mermaid), "--output", str(svg), "--width", str(page_width())]
-                + ["--configFile", str(REPO_ROOT / "config" / "mermaid" / "config.json")]
-                + ["--cssFile", str(REPO_ROOT / "config" / "mermaid" / "render.css")]
-                + ["--puppeteerConfigFile", str(puppeteer)],
-                provision,
-                {
-                    **os.environ,
-                    "TMPDIR": str(work),
-                    "FONTCONFIG_FILE": str(REPO_ROOT / "config/mermaid/fonts.conf"),
-                },
+                ["just", "--justfile", str(REPO_ROOT / "justfile"), "render-diagram"]
+                + [str(mermaid), str(svg)],
+                "repair what render-diagram names, then retry",
             )
-            natural, tall, size = svg_size(svg, f"plan-{tasks}")
+            drawn = svg_size(svg, f"plan-{tasks}")
             if mode == "natural-width":
-                figures.append(natural)
+                figures.append(drawn.natural)
                 parts.append(
-                    f"plan-{tasks}: {natural:.0f} x {tall:.0f} px natural, "
+                    f"plan-{tasks}: {drawn.natural:.0f} x {drawn.tall:.0f} px natural, "
                     f"{direction}, {units} units"
                 )
                 continue
-            png = work / f"plan-{tasks}.png"
-            run(
-                ["just", "--justfile", str(REPO_ROOT / "justfile"), "render-diagram"]
-                + [str(mermaid), str(png)],
-                "repair what render-diagram names, then retry",
-            )
-            wide, high = png_size(png)
-            label = label_size(size, wide, natural, page_width())
+            label = label_size(drawn.font, drawn.width, drawn.natural, page_width())
             figures.append(label)
             parts.append(
-                f"plan-{tasks}: {label:.1f} px labels, PNG {wide} x {high} px, "
-                f"{png.stat().st_size} bytes"
+                f"plan-{tasks}: {label:.1f} px labels, SVG {drawn.width:.0f} x "
+                f"{drawn.height:.0f} px, {svg.stat().st_size} bytes"
             )
         value = min(figures) if mode == "label-size" else max(figures)
         return round(value, 1), "; ".join(parts)

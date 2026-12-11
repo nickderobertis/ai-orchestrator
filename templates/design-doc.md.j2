@@ -27,7 +27,7 @@ variables:
   architecture:
     description: >-
       The Architecture section's overview only, which may show a diagram as an image
-      reference `![<alt text>](./<name>.png)` to an asset of this document. Each unit's
+      reference `![<alt text>](./<name>.svg)` to an asset of this document. Each unit's
       subsection is rendered from `units`.
     type: text
     required: true
@@ -38,7 +38,7 @@ variables:
       repository's short name, such as `onepipeline`); `part` (string, the package or path
       within that repository, or `""` when the unit is the whole repository); `summary`
       (text, one or two sentences, which may show a diagram as an image reference
-      `![<alt text>](./<name>.png)` to an asset of this document); optionally `show` (a list
+      `![<alt text>](./<name>.svg)` to an asset of this document); optionally `show` (a list
       of parts, the unit's canonical change seen from outside, rendered open after its
       summary); optionally `cost_reason` (string, the one reason every high-cost decision of
       the unit is high cost); `reversible` (a list of groups, the unit's trivial and
@@ -56,7 +56,7 @@ variables:
       all there is answers `[]` for `parts` and renders as a plain bullet, not a collapsed
       block). Each part is exactly either {type: "prose", text: string} or {type: "code",
       language: string, text: string}. Prose is nonblank Markdown without fenced-code
-      blocks; inline code and an image reference `![<alt text>](./<name>.png)` to an asset of
+      blocks; inline code and an image reference `![<alt text>](./<name>.svg)` to an asset of
       this document are allowed. Code is nonblank literal text, never a pre-fenced block.
       Language is a nonempty single-line fence info token: letters, digits, underscore, plus
       or hyphen; use `text` for untyped output. No extra keys and no unknown tags. A unit
@@ -126,9 +126,9 @@ variables:
     default: []
   dag_image:
     description: >-
-      The bare file name of the image asset of this document that draws the plan's tasks
-      and their dependencies, each inside the unit it changes, as its content references it
-      with `./<name>`; `""` for a plan that shows no such image.
+      The bare file name, `<name>.svg`, of the SVG asset of this document that draws the
+      plan's tasks and their dependencies, each inside the unit it changes, as its content
+      references it with `./<name>.svg`; `""` for a plan that shows no such image.
     type: text
     required: false
     default: ""
@@ -240,7 +240,8 @@ variables:
   There is no separate Contracts section, and no answer adds a heading of its own.
 
   IMAGES. A picture is an image asset of this document, never a Mermaid code block, which a
-  Linear board does not render. Architecture is where a diagram is most often worth it, and
+  Linear board does not render. A diagram is an SVG, sharp at any zoom; a screenshot stays
+  the raster image it was captured as. Architecture is where a diagram is most often worth it, and
   the ARCHITECTURE guidance says when and how one is drawn, shown and stored; any other
   section may show one the same way where a picture explains better than prose.
 
@@ -456,10 +457,10 @@ variables:
   flow or a boundary between units, whose relations prose would need more than a short
   paragraph to convey. A single unit, or anything one sentence says, gets no diagram, and a
   document holds a few diagrams at most. Write it as a Mermaid source, render it with `just
-  render-diagram <source.mmd> <name>.png`, show it from the `architecture` overview, a
+  render-diagram <source.mmd> <name>.svg`, show it from the `architecture` overview, a
   unit's `summary`, or a decision's `show` caption as `![<alt text saying what it
-  shows>](./<name>.png)`, and give the file to the store with `--asset` when the document is
-  stored.
+  shows>](./<name>.svg)`, and give the file to the store with `--asset <name>.svg` when the
+  document is stored.
 
   REVERSIBILITY. Three levels, defined by who would have to act to undo the decision:
     - trivial: only the unit that owns it, in one ordinary change.
@@ -828,7 +829,7 @@ The export may carry files these patterns match although their contents cannot b
   to it, so the store's copy points both at the task's copy on the board; a node with no
   location keeps its qualified id and its plain title. For a plan of more than one task with at least one
   dependency edge, the flow also renders that graph, each task inside its unit's box, and
-  the section opens with it: `dag_image` names that generated image and the document holds
+  the section opens with it: `dag_image` names that generated SVG and the document holds
   it as an asset. The writer never draws, edits or replaces it, and a plan of one task or of
   no edge answers `dag_image` with `""` and shows none, because its picture would only
   repeat the table.

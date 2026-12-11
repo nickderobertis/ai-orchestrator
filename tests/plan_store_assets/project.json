@@ -18,6 +18,13 @@
       "{workspaceRoot}/onetaskgraph.yaml",
       "{workspaceRoot}/pyproject.toml",
       "{workspaceRoot}/uv.lock",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/bun.lock",
+      "{workspaceRoot}/.puppeteerrc.json",
+      "{workspaceRoot}/justfile",
+      "{workspaceRoot}/scripts/render-diagram.sh",
+      "{workspaceRoot}/config/mermaid/**/*",
+      "{workspaceRoot}/templates/design-doc.md.j2",
       "{workspaceRoot}/orchestrator/root.py",
       "{workspaceRoot}/tests/plan_store_assets/**/*",
       "{workspaceRoot}/tests/fixtures/planner-channel.json"

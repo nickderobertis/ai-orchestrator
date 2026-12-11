@@ -1,12 +1,14 @@
 """The plan store this host locks carries a document's images through a copy.
 
 A visual plan's spike report and design document reference paired and single screenshots
-as `![alt](./<name>)`, are written into the drafting source with each image as an
-`--asset`, and are copied onward from there. This drives that sequence through the locked
-`.venv/bin/onetaskgraph`, run from this checkout's root, over two scratch `local-md`
-sources declared the way the store's own environment layer declares a source. The images
-are generated per test from seeded pseudo-random pixels, so compression cannot shrink them
-below the size a real screenshot has and no two are alike.
+and SVG diagrams as `![alt](./<name>)`, are written into the drafting source with each image
+as an `--asset`, and are copied onward from there. This drives that sequence through the
+locked `.venv/bin/onetaskgraph`, run from this checkout's root, over two scratch `local-md`
+sources declared the way the store's own environment layer declares a source. The
+screenshots are generated per test from seeded pseudo-random pixels, so compression cannot
+shrink them below the size a real screenshot has and no two are alike; the diagrams are drawn
+by the real `just render-diagram`, as a design writer draws them, and a design document is
+rendered from this host's real `design-doc` template by the engine's `template resolve`.
 
 The second source is public to the store, so each copy first asks the host's private
 sources about the addresses its text names, here on a loopback board: a copy lands only
@@ -27,7 +29,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import github_board
-from published_tools import ONETASKGRAPH_BIN
+from published_tools import ENGINE_BIN, ONETASKGRAPH_BIN
 
 from orchestrator.root import REPO_ROOT
 
@@ -65,6 +67,29 @@ def _png(path: Path, seed: int, side: int = 200) -> bytes:
     return image
 
 
+#: What the store reports each image's content type as, by its suffix.
+CONTENT_TYPES = {".png": "image/png", ".svg": "image/svg+xml"}
+
+
+def _diagram(source: str, path: Path) -> bytes:
+    """Draw the Mermaid ``source`` to the SVG ``path`` with the real `just render-diagram`."""
+    mermaid = path.with_suffix(".mmd")
+    mermaid.write_text(source, encoding="utf-8")
+    drawn = subprocess.run(
+        ["just", "render-diagram", str(mermaid), str(path)],
+        cwd=REPO_ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=180,
+    )
+    assert drawn.returncode == 0, (drawn.stdout, drawn.stderr)
+    mermaid.unlink()
+    image = path.read_bytes()
+    assert image.startswith(b"<svg"), image[:80]
+    return image
+
+
 def _environment(root: Path) -> dict[str, str]:
     """This process's environment with the two scratch sources declared under ``root``."""
     sources: dict[str, str] = {}
@@ -76,12 +101,15 @@ def _environment(root: Path) -> dict[str, str]:
     return {**os.environ, **sources}
 
 
-def _ran(environment: Mapping[str, str], *arguments: str) -> subprocess.CompletedProcess[str]:
+def _ran(
+    environment: Mapping[str, str], *arguments: str, stdin: str | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run the locked plan-store CLI from this checkout, answering however it ended."""
     return subprocess.run(
         [str(ONETASKGRAPH_BIN), *arguments, "--json"],
         cwd=REPO_ROOT,
         env=dict(environment),
+        input=stdin,
         text=True,
         capture_output=True,
         check=False,
@@ -89,9 +117,9 @@ def _ran(environment: Mapping[str, str], *arguments: str) -> subprocess.Complete
     )
 
 
-def _store(environment: Mapping[str, str], *arguments: str) -> Any:
+def _store(environment: Mapping[str, str], *arguments: str, stdin: str | None = None) -> Any:
     """Run the locked plan-store CLI from this checkout and answer its JSON document."""
-    ran = _ran(environment, *arguments)
+    ran = _ran(environment, *arguments, stdin=stdin)
     assert ran.returncode == 0, (arguments, ran.stdout, ran.stderr)
     return json.loads(ran.stdout)
 
@@ -152,11 +180,11 @@ def _draft_the_document(
 def test_a_documents_images_survive_its_copy_into_a_second_source(tmp_path: Path) -> None:
     """Each image is listed on both copies with one sha256 and the original bytes on disk.
 
-    The document is created with four `--asset` images its content references, copied into
-    the second source, and read back from each with `document show --json`: both list the
-    four assets in the order the content references them, each with the sha256 of the bytes
-    generated here and a `path` holding exactly those bytes, and the copy's content is the
-    content written.
+    The document is created with four `--asset` screenshots and one SVG diagram its content
+    references, copied into the second source, and read back from each with `document show
+    --json`: both list the five assets in the order the content references them, each with
+    the sha256 of the bytes made here, the content type its kind is served as, and a `path`
+    holding exactly those bytes, and the copy's content is the content written.
     """
     images = tmp_path / "screenshots"
     images.mkdir()
@@ -164,12 +192,17 @@ def test_a_documents_images_survive_its_copy_into_a_second_source(tmp_path: Path
         name: _png(images / name, seed)
         for seed, name in enumerate(("before.png", "after.png", "variant.png", "compact.png"))
     }
-    assert len({hashlib.sha256(image).hexdigest() for image in generated.values()}) == 4
+    generated["settings-flow.svg"] = _diagram(
+        'flowchart LR\n  open["Open the settings"] --> save["Save the variant"]\n',
+        images / "settings-flow.svg",
+    )
+    assert len({hashlib.sha256(image).hexdigest() for image in generated.values()}) == 5
     content = (
         "# Spike report\n\n"
         "![The settings page before](./before.png)\n\n"
         "![The settings page after](./after.png)\n\n"
         "![New variant](./variant.png)\n\n![Compact variant](./compact.png)\n\n"
+        "![How a variant is saved](./settings-flow.svg)\n\n"
         f"Tracked as [the settings ticket]({TICKET}).\n"
     )
     body = tmp_path / "report.md"
@@ -190,10 +223,105 @@ def test_a_documents_images_survive_its_copy_into_a_second_source(tmp_path: Path
         for asset in shown.assets:
             image = generated[asset.name]
             assert asset.sha256 == hashlib.sha256(image).hexdigest(), (qualified, asset)
-            assert asset.content_type == "image/png", (qualified, asset)
+            assert asset.content_type == CONTENT_TYPES[Path(asset.name).suffix], (qualified, asset)
             assert asset.path.read_bytes() == image, (qualified, asset)
             paths.add(asset.path)
-    assert len(paths) == 8, f"each source holds its own copy of each image: {paths}"
+    assert len(paths) == 10, f"each source holds its own copy of each image: {paths}"
+
+
+def _created(environment: Mapping[str, str], title: str, unit: str, *after: str) -> str:
+    """Create a task of the drafted plan in ``unit``, after ``after``, and answer its id."""
+    created = _store(
+        environment,
+        *("task", "create", DRAFTED, "--project", f"{DRAFTED}:{PROJECT}", "--title", title),
+        *("--body-file", "/dev/null", "--metadata", f"orchestrator.unit={json.dumps(unit)}"),
+        *(arg for task in after for arg in ("--depends-on", task)),
+    )
+    (item,) = created["items"]
+    return str(item["id"])
+
+
+def test_a_design_documents_dependency_graph_is_an_svg_asset_kept_through_its_copy(
+    tmp_path: Path,
+) -> None:
+    """The Planned tasks graph a design writer draws is stored and copied as the same SVG.
+
+    A plan of two tasks in two units, one depending on the other, is read through the store's
+    own `project graph`, as the planning flow's design step reads it; its Mermaid is drawn by
+    the real `just render-diagram`, and the design document is rendered from this host's real
+    `design-doc` template with that graph and `dag_image` naming the SVG, given as `--asset`.
+    The document opens Planned tasks with the graph's reference, and both it and its copy into
+    the second source hold the SVG byte for byte as `image/svg+xml`.
+    """
+    environment = _environment(tmp_path / "sources")
+    _store(environment, "project", "create", DRAFTED, "--id", PROJECT, "--title", "SVG plan")
+    first = _created(environment, "Render the diagram as an SVG", "Renderer")
+    second = _created(environment, "Store the diagram as an asset", "Store", first)
+    graph = [str(ONETASKGRAPH_BIN), "project", "graph", f"{DRAFTED}:{PROJECT}"]
+    graph += ["--group-by", "orchestrator.unit"]
+    read = subprocess.run(
+        graph, cwd=REPO_ROOT, env=environment, text=True, capture_output=True, check=True
+    )
+    images = tmp_path / "images"
+    images.mkdir()
+    drawn = _diagram(read.stdout, images / "plan-dag.svg")
+
+    def unit(name: str) -> dict[str, object]:
+        return {
+            "name": name,
+            "repository": "ai-orchestrator",
+            "part": "",
+            "summary": f"The {name.lower()} of the plan's diagrams.",
+            "reversible": [],
+            "decisions": [],
+        }
+
+    answers = tmp_path / "answers.json"
+    answers.write_text(
+        json.dumps(
+            {
+                "what": "Design documents show their diagrams as SVG.",
+                "why": "A diagram stays sharp at any zoom.",
+                "architecture": "A renderer draws the graph, and the store keeps it.",
+                "units": [unit("Renderer"), unit("Store")],
+                "acceptance_criteria": ["The copy keeps the graph's bytes."],
+                "graph": _store(environment, *graph[1:], "--format", "json"),
+                "delivers": {first: "the graph as an SVG", second: "the SVG as an asset"},
+                "dag_image": "plan-dag.svg",
+            }
+        ),
+        encoding="utf-8",
+    )
+    resolved = subprocess.run(
+        [str(ENGINE_BIN), "template", "resolve", "design-doc", "--json"]
+        + ["--template-root", str(REPO_ROOT / "templates")],
+        cwd=REPO_ROOT,
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    design = f"{PROJECT}-design"
+    with github_board.answering_private_inventory():
+        _store(
+            environment,
+            *("document", "create", DRAFTED, "--project", PROJECT, "--id", design),
+            *("--title", "Design: SVG plan", "--template-loader", "-"),
+            *("--answers", str(answers), "--no-interactive"),
+            *("--asset", str(images / "plan-dag.svg")),
+            stdin=resolved.stdout,
+        )
+        copied = _store(environment, "document", "copy", f"{DRAFTED}:{design}", "--to", COPIED)
+    (outcome,) = copied["items"]
+
+    reference = "## Planned tasks\n\n![Dependency graph of the plan's tasks](./plan-dag.svg)\n"
+    for qualified in (f"{DRAFTED}:{design}", outcome["destination"]):
+        shown = _shown(environment, qualified)
+        assert reference in shown.content, (qualified, shown.content)
+        (asset,) = shown.assets
+        assert (asset.name, asset.content_type) == ("plan-dag.svg", "image/svg+xml"), asset
+        assert asset.sha256 == hashlib.sha256(drawn).hexdigest(), (qualified, asset)
+        assert asset.path.read_bytes() == drawn, (qualified, asset)
 
 
 def test_a_public_copy_whose_private_addresses_cannot_be_read_writes_nothing(

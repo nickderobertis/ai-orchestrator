@@ -2,11 +2,11 @@
 
 Each measurement below loads a fixture into a scratch `local-md` store through the store's own
 `task create`, reads it through the pinned plan store's real `project graph`, and draws it
-with the locked mermaid-cli and `just render-diagram`, exactly as the budgets do; only the
-fixture is smaller — four tasks in three units — so a run costs a second or two rather than
-the budgets' four large plans. The refusals are each driven by the input that causes them:
-a fixture that breaks how it was made, a render that is not a PNG, an SVG stating no size, a
-command that fails, and a render script that declares no page width.
+to one SVG with the real `just render-diagram`, exactly as the budgets do; only the fixture is
+smaller — four tasks in three units — so a run costs a second or two rather than the budgets'
+four large plans. The refusals are each driven by the input that causes them: a fixture that
+breaks how it was made, an SVG stating no size, a command that fails, and a render script
+that declares no page width.
 
 llmlint: ignore-file[shell_test_tiers_stay_split, test_tiers_split_by_project_not_by_marker] The
 subject is the budgets' measurement, which `budgets_scoped_to_minimal_tree` keeps under
@@ -94,7 +94,7 @@ def test_the_committed_fixtures_are_the_shapes_they_were_made_with() -> None:
 def test_a_label_shrinks_by_the_fitted_width_and_never_grows() -> None:
     """Fitted to the column, a label shrinks by the shown width over the natural width."""
     assert design_doc_dag.label_size(16, 864, 1728, 880) == 8
-    # A PNG wider than the column shows at the column's width.
+    # An SVG stated wider than the column shows at the column's width.
     assert design_doc_dag.label_size(16, 1760, 1760, 880) == 8
     # A picture shown at no less than its natural width keeps its labels' size.
     assert design_doc_dag.label_size(16, 600, 500, 880) == 16
@@ -116,6 +116,17 @@ def test_two_fixtures_measure_through_the_real_render_as_their_minimum_and_maxim
     assert labels["plan-9"] < labels["plan-4"] <= 16, about
     assert widths["plan-9"] > widths["plan-4"], shown
     assert "plan-4: " in shown and "3 units" in shown and "6 units" in shown, shown
+    # Each label size is the labels' 16 px times the width the SVG states, capped at the
+    # 880-px column, over its natural width: the one SVG render-diagram wrote is read for both.
+    stated = {
+        fixture: float(wide)
+        for fixture, wide in re.findall(r"(plan-\d+): [\d.]+ px labels, SVG (\d+) x \d+ px", about)
+    }
+    assert set(stated) == {"plan-4", "plan-9"}, about
+    for fixture, wide in stated.items():
+        assert 0 < wide <= 864, about
+        assert wide == min(widths[fixture], 864), (about, shown)
+        assert labels[fixture] == round(min(16, 16 * min(wide, 880) / widths[fixture]), 1), about
 
 
 def test_a_checkout_source_whose_root_is_absent_leaves_the_measurement_standing(
@@ -220,27 +231,36 @@ def test_a_fixture_that_is_not_an_object_is_refused(tmp_path: Path) -> None:
         design_doc_dag.shaped(4, SMALL, tmp_path)
 
 
-def test_a_render_that_is_not_a_png_with_a_size_is_refused(tmp_path: Path) -> None:
-    written = tmp_path / "plan-4.png"
-    for held in (b"<svg>not a png</svg>", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x01"):
-        written.write_bytes(held)
-        with pytest.raises(Unmeasured, match="is not a PNG with a width and a height"):
-            design_doc_dag.png_size(written)
-
-
 @pytest.mark.parametrize(
     "drawn",
     [
-        '<svg viewBox="0 0 0 10"><style>p{font-size:16px}</style></svg>',
-        '<svg viewBox="0 0 640 480"></svg>',
+        '<svg width="10" height="10" viewBox="0 0 0 10"><style>p{font-size:16px}</style></svg>',
+        '<svg width="640" height="480" viewBox="0 0 640 480"></svg>',
+        # mermaid-cli's own root, which states no size until render-diagram sets one.
+        '<svg width="100%" viewBox="0 0 640 480"><style>p{font-size:16px}</style></svg>',
+        '<svg width="640" viewBox="0 0 640 480"><style>p{font-size:16px}</style></svg>',
         "<svg></svg>",
+        "not an svg",
     ],
 )
-def test_an_svg_stating_no_positive_size_is_refused(tmp_path: Path, drawn: str) -> None:
+def test_an_svg_stating_no_positive_size_is_refused_naming_the_repair(
+    tmp_path: Path, drawn: str
+) -> None:
     written = tmp_path / "plan-4.svg"
     written.write_text(drawn, encoding="utf-8")
-    with pytest.raises(Unmeasured, match="states no positive viewBox or label font size"):
+    with pytest.raises(Unmeasured, match="states no positive viewBox, label font size") as refused:
         design_doc_dag.svg_size(written, "plan-4")
+    assert "restore scripts/render-diagram.sh" in str(refused.value)
+
+
+def test_an_svg_is_read_as_the_figures_its_root_and_style_state(tmp_path: Path) -> None:
+    written = tmp_path / "plan-4.svg"
+    written.write_text(
+        '<svg id="d" width="864" height="121" viewBox="0 -6 1216 170"><style>@font-face{}'
+        '#d{font-size:16px}</style><marker viewBox="0 0 10 10"/></svg>',
+        encoding="utf-8",
+    )
+    assert design_doc_dag.svg_size(written, "plan-4") == (1216, 170, 16, 864, 121)
 
 
 def test_a_graph_answer_is_read_as_its_units_and_direction() -> None:
