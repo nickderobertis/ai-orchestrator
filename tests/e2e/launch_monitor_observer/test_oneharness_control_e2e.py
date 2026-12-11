@@ -53,6 +53,32 @@ CODEX_DEFAULT_SETTINGS_ARGV = (
     'model_catalog_json="<shared model catalog>"',
 )
 CODEX_CONTROL_ARGV = ("codex", "app-server", *CODEX_DEFAULT_SETTINGS_ARGV, *CODEX_CEILING_ARGS)
+#: The worker role's extends chain, root first, as oneharness hands it to its domain guard.
+WORKER_CONFIG_CHAIN = (
+    REPO_ROOT / "oneharness.identities.toml",
+    REPO_ROOT / "oneharness.dispatch.toml",
+    WORKER_CONFIG,
+)
+
+
+def _codex_guard_argv(oneharness_bin: str) -> tuple[str, ...]:
+    """The domain guard a Codex process carries because the chain declares `[domains.phi]`.
+
+    From oneharness 0.37.1 a `codex app-server` keeps the `PreToolUse` guard a one-shot
+    `exec` carries, without the `--dangerously-bypass-hook-trust` flag app-server refuses
+    (https://github.com/nickderobertis/oneharness/pull/1728), so a controlled turn is held
+    by the same guard as every other Codex turn on this host.
+    """
+    configs = " ".join(f"--config {path}" for path in WORKER_CONFIG_CHAIN)
+    guard = f"{oneharness_bin} domain guard {configs} --format codex"
+    return (
+        "-c",
+        f'hooks.PreToolUse=[{{ hooks = [{{ command = "{guard}", type = "command" }}] }}]',
+        "-c",
+        "features.hooks=true",
+    )
+
+
 #: The prompt every plan below is rendered for. A controlled turn moves it off argv.
 PROMPT = "hi"
 
@@ -195,7 +221,7 @@ def test_the_committed_chain_takes_control_on_each_candidates_own_mechanism(
                 f"with the stdin channel that mechanism uses: {candidate.argv}"
             )
         else:
-            assert candidate.argv == CODEX_CONTROL_ARGV, (
+            assert candidate.argv == (*CODEX_CONTROL_ARGV, *_codex_guard_argv(oneharness_bin)), (
                 f"{candidate.identity} declares codex-app-server and must be planned as "
                 f"that server rather than as a one-shot turn: {candidate.argv}"
             )

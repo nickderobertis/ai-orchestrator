@@ -57,7 +57,7 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         ),
     ),
     "onetaskgraph": Divergence(
-        linked="0.18.3",
+        linked="0.18.5",
         pinned="0.19.1",
         because=(
             "a design writer gives `document render` its diagrams as SVG assets, which the "
@@ -70,14 +70,14 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
             "whenever the visibility read went unanswered; the host's `design-approval` adapter "
             "(`scripts/design-approval.sh`) runs its `document approval` verbs, which record a "
             "GitHub Projects or Linear copy's approval as one comment beside the document; the "
-            "adopted engine 0.129.2 links 0.18.3, whose attestation check reads the record "
+            "adopted engine 0.131.0 links 0.18.5, whose attestation check reads the record "
             "those verbs write, so its launch accepts what the adapter records "
             "(`tests/e2e/planning/design_approval.py`); an onepipeline release linking "
             "onetaskgraph 0.19.1, adopted between runs, retires it"
         ),
     ),
     "onevcs": Divergence(
-        linked="0.71.2",
+        linked="0.73.0",
         pinned="0.73.2",
         because=(
             "the plan store's `write_policy` spawns this host's onevcs CLI to answer a "
@@ -86,8 +86,8 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
             "repository's visibility through GraphQL when its REST read goes unanswered, "
             "because an earlier one leaves a public repository's visibility unconfirmed "
             "whenever the shared REST quota is spent, and every edit of a public plan item is "
-            "refused; 0.73.2 leaves the host registry at the schema 0.71.2 reads, which the "
-            "adopted engine 0.129.2 links for its own sessions and publication; an onepipeline "
+            "refused; 0.73.2 leaves the host registry at the schema 0.73.0 reads, which the "
+            "adopted engine 0.131.0 links for its own sessions and publication; an onepipeline "
             "release linking onevcs 0.73.2, adopted between runs, retires it"
         ),
     ),

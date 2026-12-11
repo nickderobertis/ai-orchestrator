@@ -1,0 +1,14 @@
+# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] anonymizer-core's workflow and private-terms schemas are restated here because no oneanonymizer release exists yet to reconcile against: the host installs none until host-anonymizer-adoption adopts its first, when its own `oneanonymizer workflow validate` over these files replaces the stand-in's copy of the schema.
+# The workflow the `phi` domain's `deidentify` export check scans every export's content
+# with (anonymizer-core's step-graph schema 1; `scripts/phi-export-check.sh`). Presidio and
+# the Stanford clinical model each catch what the other misses, so both run, the model on
+# the text with Presidio's findings masked; the private-terms step reads the domain's
+# shared block and allow declaration, handed to every scan as `privateterms.levels`.
+# Every real value a session touched is passed as a known value besides, which no policy
+# or ignore can silence.
+schema_version: 1
+steps:
+  presidio: {uses: presidio@1}
+  stanford: {uses: stanford@1, needs: [presidio]}  # masked presidio findings
+  privateterms: {uses: privateterms}  # domain list via privateterms.levels
+# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]

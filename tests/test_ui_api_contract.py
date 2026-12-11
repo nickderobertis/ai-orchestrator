@@ -77,6 +77,7 @@ WHOLE = "Those controls are the whole of what the view acts through."
 #: Every write route the contract declares, against the words the page lists it in.
 CONTROLS = {
     "POST /api/v2/runs/{run}/stop": "its per-run **Stop**",
+    "POST /api/v2/runs/{run}/nodes/{node}/unsealed": "a sealed node by its unseal",
     "POST /api/v2/shutdown": "the host by its one host-wide shutdown",
     "POST /api/human-items": "a human item by its raise,",
     "POST /api/human-items/{id}/answer": "answer,",

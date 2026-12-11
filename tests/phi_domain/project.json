@@ -1,0 +1,123 @@
+{
+  "name": "phi-domain",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "tests/phi_domain",
+  "tags": [
+    "scope:phi-domain",
+    "type:tests"
+  ],
+  "implicitDependencies": [
+    "support-conftest",
+    "support-fake-codex",
+    "support-harness-configs",
+    "support-harness-indirections",
+    "support-plan-store-credentials",
+    "support-project-fixtures",
+    "support-stand-in-claude",
+    "support-waits"
+  ],
+  "namedInputs": {
+    "phiDomainWorkspace": [
+      "{projectRoot}/**/*",
+      "{workspaceRoot}/pyproject.toml",
+      "{workspaceRoot}/uv.lock",
+      "{workspaceRoot}/config/oneharness.version",
+      "{workspaceRoot}/oneharness*.toml",
+      "{workspaceRoot}/config/phi/**/*",
+      "{workspaceRoot}/scripts/phi-sealed-env.sh",
+      "{workspaceRoot}/scripts/phi-export-check.sh",
+      "{workspaceRoot}/scripts/phi-export-judge.sh",
+      "{workspaceRoot}/scripts/phi-export-request.sh",
+      "{workspaceRoot}/scripts/credentials-env.sh",
+      "{workspaceRoot}/scripts/codex-alt-home.sh",
+      "{workspaceRoot}/scripts/claude-alt-config-dir.sh",
+      "{workspaceRoot}/scripts/decline-ruling-env.sh",
+      "{workspaceRoot}/scripts/decline-ruling.sh",
+      "{workspaceRoot}/scripts/ask-manager-env.sh",
+      "{workspaceRoot}/scripts/ask-manager.sh",
+      "{workspaceRoot}/scripts/follow-up-draft.sh",
+      "{workspaceRoot}/skills/sealed-domain/**/*",
+      "{workspaceRoot}/skills/phi-cleaning-loop/**/*",
+      "{workspaceRoot}/skills/phi-export-review/**/*",
+      "{workspaceRoot}/orchestrator/gate_impact.py",
+      "{workspaceRoot}/orchestrator/redaction.py",
+      "{workspaceRoot}/orchestrator/root.py"
+    ]
+  },
+  "targets": {
+    "test": {
+      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/phi_domain --ignore=tests/phi_domain/test_phi_export_e2e.py --no-cov -n 4 --dist loadgroup",
+      "dependsOn": [
+        "test-host"
+      ],
+      "options": {
+        "cwd": "."
+      },
+      "inputs": [
+        "phiDomainWorkspace",
+        {
+          "input": "testSupport",
+          "projects": [
+            "support-conftest",
+            "support-follow-up-variables",
+            "support-harness-configs",
+            "support-harness-indirections",
+            "support-nx-inputs",
+            "support-onejudge-bundle",
+            "support-onevcs-state-snapshot",
+            "support-plan-fixture-source",
+            "support-plan-root-variable",
+            "support-plan-sources",
+            "support-plan-store-cache",
+            "support-plan-store-credentials",
+            "support-plan-store-user-layer",
+            "support-pooled-server-state",
+            "support-pytest-temp-root",
+            "support-registered-checkouts",
+            "support-short-state",
+            "support-waits"
+          ]
+        }
+      ]
+    },
+    "test-host": {
+      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/phi_domain/test_phi_export_e2e.py --no-cov -n 4 --dist loadgroup",
+      "options": {
+        "cwd": "."
+      },
+      "inputs": [
+        "phiDomainWorkspace",
+        {
+          "input": "testSupport",
+          "projects": [
+            "support-boundary-home",
+            "support-conftest",
+            "support-engine-writeback-keys",
+            "support-fake-codex",
+            "support-follow-up-variables",
+            "support-no-paid-provider",
+            "support-nx-inputs",
+            "support-onejudge-bundle",
+            "support-onevcs-state-snapshot",
+            "support-plan-fixture-source",
+            "support-plan-root-variable",
+            "support-plan-sources",
+            "support-plan-store-cache",
+            "support-plan-store-user-layer",
+            "support-plan-words",
+            "support-pooled-server-state",
+            "support-project-fixtures",
+            "support-published-tools",
+            "support-pytest-temp-root",
+            "support-registered-checkouts",
+            "support-short-state",
+            "support-stand-in-claude",
+            "support-user-turns",
+            "support-waits"
+          ]
+        }
+      ]
+    }
+  }
+}

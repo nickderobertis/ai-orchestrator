@@ -342,8 +342,8 @@ plan changes, and reads the verdict from the run's `judge-verdict` envelope. The
 starts without the writable escape hatch**: onejudge refuses a panel of two or more judges
 holding one whose mode is writable (`refuse_writable_panels` in its `cli/config.rs`), and
 the reviewer is `read-only` for the reason the section above gives, so the graph sets no
-`allow_writable_judges`. The shape is stated in [onejudge v0.27.0's
-`judges.md`](https://github.com/nickderobertis/onejudge/blob/onejudge-v0.27.0/docs/judges.md)
+`allow_writable_judges`. The shape is stated in [onejudge v0.29.0's
+`judges.md`](https://github.com/nickderobertis/onejudge/blob/onejudge-v0.29.0/docs/judges.md)
 — the config, how a panel decides, and what each surface carries per judge — and, for a
 graph member, in [oneagentgraph v0.5.6's
 `contract.md`](https://github.com/nickderobertis/oneagentgraph/blob/v0.5.6/docs/contract.md).
@@ -444,7 +444,7 @@ release binary needs a newer glibc than the host provides, and the crates.io bui
 lags behind the 0.3.x releases that added `init`. The **PyPI `oneharness-cli`
 wheel** (a manylinux build) is the one that both runs on the host's glibc and
 carries `init`, so `scripts/session-setup.sh` installs the exact
-`config/oneharness.version` release and rejects a stale binary. Version 0.37.0 is
+`config/oneharness.version` release and rejects a stale binary. Version 0.37.1 is
 the adopted release. Up to 0.28.8 the releases since 0.17.0 change how a reader meets the
 CLI and what a Codex process it starts downloads, and none of it moves what this host's
 configs select. 0.29.0 moves every sync-policy field into a `[sync]` section
@@ -467,7 +467,9 @@ Codex billed by its OpenAI API key, and the harness sandbox holding a sealed tur
 its domain's skills and files
 ([#1714](https://github.com/nickderobertis/oneharness/pull/1714),
 [#1719](https://github.com/nickderobertis/oneharness/pull/1719),
-[#1721](https://github.com/nickderobertis/oneharness/pull/1721)) — none of which changes
+[#1721](https://github.com/nickderobertis/oneharness/pull/1721)), and 0.37.1 keeps the domain
+guard on a sealed Codex turn driven over `codex app-server`
+([#1728](https://github.com/nickderobertis/oneharness/pull/1728)) — none of which changes
 a run of a config declaring no domain, which no config here does yet. 0.23.0 launches every Codex run and usage probe with plugins off
 (`-c features.plugins=false`) unless a config's typed `plugins = true` opts in
 ([oneharness#1457](https://github.com/nickderobertis/oneharness/pull/1457)), which
@@ -1139,7 +1141,7 @@ than quietly running something else.
 
 `ONEHARNESS_MODEL` is *not* the counterpart of `ONEHARNESS_HARNESSES`, and reading it
 as one is the trap this section exists for. Measured against the adopted oneharness
-0.37.0, a config's per-harness `model` **beats** the variable, while the `--model`
+0.37.1, a config's per-harness `model` **beats** the variable, while the `--model`
 flag on an invocation's own argv beats the config — a precedence that is a fact about
 one release, so the literal above is derived from `config/oneharness.version` by
 `tests/release_pins/test_onejudge_version.py::test_the_model_precedence_claim_names_the_adopted_oneharness`
@@ -1276,7 +1278,7 @@ anything. A side that could prompt must keep a finite deadline, or pass
 
 oneharness passes `ONEHARNESS_HARNESSES` to the provider it spawns **verbatim**, and
 sets nothing when nothing selected one. It does *not* narrow the variable to the
-candidate it ended up running — through oneharness 0.37.0, confirmed against the binary:
+candidate it ended up running — through oneharness 0.37.1, confirmed against the binary:
 
 ```
 $ ONEHARNESS_HARNESSES=codex,claude-code oneharness run --prompt hi   # fell through to codex
@@ -1750,7 +1752,7 @@ gate before downstream consumer gates.
 ## Testing against a harness without a paid model
 
 onejudge's `command` provider speaks a small JSON-lines protocol
-([onejudge v0.27.0 docs/protocol.md](https://github.com/nickderobertis/onejudge/blob/onejudge-v0.27.0/docs/protocol.md)),
+([onejudge v0.29.0 docs/protocol.md](https://github.com/nickderobertis/onejudge/blob/onejudge-v0.29.0/docs/protocol.md)),
 so any command can stand in for the harness — which is how the engines that
 dispatch prove themselves in their own repositories. What this repository's own
 suite drives is the layer above: the real recipes, the real wrapper scripts, and

@@ -97,7 +97,9 @@ RECORDING_CODEX = f"""#!{sys.executable}
 import json, os, sys
 
 with open(os.environ["RECORDED_CODEX_LAUNCHES"], "a", encoding="utf-8") as log:
-    log.write(json.dumps({{"argv": sys.argv[1:], "home": os.environ.get("CODEX_HOME")}}) + "\\n")
+    home = os.environ.get("CODEX_HOME")
+    config = os.path.realpath(os.path.join(home, "config.toml")) if home else None
+    log.write(json.dumps({{"argv": sys.argv[1:], "home": home, "config": config}}) + "\\n")
 if sys.argv[1:2] != ["app-server"]:
     os.execv(sys.executable, [sys.executable, {str(FAKE_CODEX)!r}, *sys.argv[1:]])
 RATE_LIMITS = json.loads({json.dumps(json.dumps(RATE_LIMITS))})
@@ -124,8 +126,12 @@ class Launch(NamedTuple):
     """One process the recording `codex` was started as."""
 
     argv: list[str]
-    #: The `CODEX_HOME` it was handed, which says which identity started it.
+    #: The `CODEX_HOME` it was handed.
     home: str | None
+    #: Where that home's `config.toml` resolves, which says which identity started it: a
+    #: run oneharness gives a per-run overlay home (as it does every Codex turn once this
+    #: host declares a confidentiality domain) links each entry to the identity's own home.
+    config: str | None = None
 
 
 # llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] This helper is the acceptance criterion’s predicate — the last plugins setting across the argv spellings oneharness emits is off — rather than a Codex parser. The real CLI and onejudge journeys below supply the recorded argv it reads.  # noqa: E501 - a directive is one line
@@ -369,7 +375,7 @@ def test_a_dispatch_turn_in_the_linked_onejudge_starts_codex_with_plugins_off(
     launches = _codex_launches(sandbox)
     assert [launch.argv[:1] for launch in launches] == [["exec"]], launches
     (turn,) = launches
-    assert turn.home == str(sandbox.homes["CODEX_HOME"]), (
+    assert turn.config == str(sandbox.homes["CODEX_HOME"] / "config.toml"), (
         f"the worker's chain should fall through to codex:primary's home: {turn}"
     )
     assert plugins_setting(turn.argv) is False, (

@@ -59,23 +59,32 @@ model = "gpt-6.1-sol"
 # AGENTS.md says why.
 [harness.codex.variant.primary]
 model = "gpt-6.1-sol"
-# **This variant deliberately declares no `unset_env`, and it is the one variant that
-# cannot.** Its only masks anywhere on this host are the plan store's credentials,
-# `GH_PROJECTS_TOKEN` and an organization's production Linear key, and that is a per-ROLE policy
-# rather than a property of the identity: ten roles never reach the plan store and
-# stop both here, three exist to read and write the store and must let them travel, and
-# one — the board-live worker — lets the board token alone travel.
+billing = "subscription"
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+]
+# **This variant masks only the API keys, and never a plan-store credential.** Its only
+# other masks anywhere on this host are the plan store's credentials, `GH_PROJECTS_TOKEN`
+# and an organization's production Linear key, and that is a per-ROLE policy rather than a
+# property of the identity: ten roles never reach the plan store and stop both, three
+# exist to read and write the store and must let them travel, and one — the board-live
+# worker — lets the board token alone travel.
 #
 # A child replaces `unset_env` only with a NON-EMPTY list — an empty or absent one
 # inherits the parent's, which is the documented merge rule and what a real turn
-# applies. So there is no spelling for "mask nothing", and a mask stated here would be
-# one those four roles could never remove: every other variant's mask is a longer list
-# they can replace with a shorter one, and this one's would be the whole of it.
-#
-# Each of the eleven roles that masks either therefore says so at its own
-# `[harness.codex.variant.primary]`. `tests/e2e/launch_monitor_observer/test_dispatch_environment_e2e.py` drives
-# a real turn on every identity of every role and reads what the provider was handed,
-# which is what catches this rather than any reading of the resolved config.
+# applies. So a plan-store mask stated here would be one those four roles could never
+# remove, while the API-key mask is one every role keeps: each role that masks the plan
+# store restates the API keys at its own `[harness.codex.variant.primary]`, and the
+# roles that do not inherit this list. The API keys are masked on every subscription
+# identity so a subscription turn can neither bill nor read one; the `api-key` twins
+# below are the only identities that map one in.
+# `tests/e2e/launch_monitor_observer/test_dispatch_environment_e2e.py` drives a real turn
+# on every identity of every role and reads what the provider was handed, which is what
+# catches this rather than any reading of the resolved config.
 
 # The second Codex identity, reached only after the first one's quota is gone.
 # scripts/codex-alt-home.sh derives this non-secret path from HOME for every
@@ -87,10 +96,19 @@ model = "gpt-6.1-sol"
 [harness.codex.variant.alternate]
 model = "gpt-6.1-sol"
 env_from = { CODEX_HOME = "ORCHESTRATOR_CODEX_ALT_HOME" }
+billing = "subscription"
 # Subscription auth must not be shadowed by an ambient API key: `codex login`
 # writes ChatGPT tokens into the alternate home, and OPENAI_API_KEY would outrank
 # them and silently bill the wrong account.
-unset_env = ["OPENAI_API_KEY", "GH_PROJECTS_TOKEN", "HELLOPATIENT_LINEAR_API_KEY"]
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+    "GH_PROJECTS_TOKEN",
+    "HELLOPATIENT_LINEAR_API_KEY",
+]
 
 [harness.claude-code]
 # IS_SANDBOX lets claude-code run under root without --dangerously-skip-permissions
@@ -109,9 +127,14 @@ env = { IS_SANDBOX = "1" }
 [harness.claude-code.variant.alternate]
 model = "claude-opus-5-5"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR" }
+billing = "subscription"
 # Subscription auth must not be shadowed by ambient API or OAuth credentials.
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -128,8 +151,13 @@ unset_env = [
 [harness.claude-code.variant.alternate2]
 model = "claude-opus-5-5"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR" }
+billing = "subscription"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -143,8 +171,13 @@ unset_env = [
 [harness.claude-code.variant.alternate3]
 model = "claude-opus-5-5"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR" }
+billing = "subscription"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -160,8 +193,13 @@ unset_env = [
 [harness.claude-code.variant.primary-backup]
 model = "claude-opus-5-5"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR" }
+billing = "subscription"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -177,13 +215,348 @@ unset_env = [
 [harness.claude-code.variant.primary]
 model = "claude-opus-5-5"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR" }
+billing = "subscription"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
     "GH_PROJECTS_TOKEN",
     "HELLOPATIENT_LINEAR_API_KEY",
+]
+
+# The API-key twins: the only identities a node sealed in the `phi` confidentiality
+# domain runs on. oneharness's twin swap replaces each chain entry of a sealed run with
+# the cleared variant of the same harness and resolved model, so no role file lists
+# them: the worker's chain becomes `[claude-code:api-key, codex:api-key]` and the
+# supervisor's `[codex:api-key, claude-code:api-key-sonnet]`, and an entry with no twin
+# is refused before anything spawns. Each states its pair's model, `billing = "api-key"`
+# and `cleared_domains = ["phi"]`, masks every subscription, OAuth and plan-store
+# credential (and every identity's indirection to its config directory), and maps its
+# key in through an indirection only it reads: `scripts/phi-sealed-env.sh` copies the
+# gitignored `.env`'s `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` into
+# `ORCHESTRATOR_PHI_ANTHROPIC_API_KEY` / `ORCHESTRATOR_PHI_OPENAI_API_KEY`, which every
+# subscription identity above masks. Its own harness's config directory
+# (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) is left unmasked because a sealed run sets it to the
+# fresh directory it logs the key into and copies the domain's skills into, and a mask is
+# applied last, after that.
+#
+# `allowed_tools` is the run-level allowlist a sealed run enforces beside its harness's
+# sandbox (manager rulings c0.0 and a0): the five file tools and each granted command by
+# the absolute path `scripts/phi-sealed-env.sh` exports, and nothing else. A `$NAME` is
+# resolved only by a sealed run, so none of them can make an ordinary load fail.
+# `oneharness.judge.toml` restates its two twins with the `Bash(...)` rules alone,
+# because a sealed `read-only` run grants nothing else (manager ruling c205.0).
+# docs/phi-domain.md is the host's account of the domain; tests/phi_domain holds it.
+[harness.claude-code.variant.api-key]
+model = "claude-opus-5-5"
+billing = "api-key"
+cleared_domains = ["phi"]
+env_from = { ANTHROPIC_API_KEY = "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY" }
+unset_env = [
+    "OPENAI_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
+    "CODEX_API_KEY",
+    "CODEX_HOME",
+    "ORCHESTRATOR_CODEX_ALT_HOME",
+    "GH_PROJECTS_TOKEN",
+    "HELLOPATIENT_LINEAR_API_KEY",
+]
+# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list exactly, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
+allowed_tools = [
+    "Read",
+    "Edit",
+    "Write",
+    "Grep",
+    "Glob",
+    "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_UV:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_ONEANONYMIZER:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_RG:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_GREP:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_FIND:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_LS:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_CAT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_HEAD:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_TAIL:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_WC:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_DIFF:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_SED:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
+    "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
+    "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
+    "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+]
+# llmlint: ignore-end[least_privilege_grants]
+
+# The supervisor's Claude model, as `oneharness.judge.toml` sets it on its Claude variants.
+[harness.claude-code.variant.api-key-sonnet]
+model = "claude-sonnet-5"
+billing = "api-key"
+cleared_domains = ["phi"]
+env_from = { ANTHROPIC_API_KEY = "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY" }
+unset_env = [
+    "OPENAI_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
+    "CODEX_API_KEY",
+    "CODEX_HOME",
+    "ORCHESTRATOR_CODEX_ALT_HOME",
+    "GH_PROJECTS_TOKEN",
+    "HELLOPATIENT_LINEAR_API_KEY",
+]
+# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list exactly, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
+allowed_tools = [
+    "Read",
+    "Edit",
+    "Write",
+    "Grep",
+    "Glob",
+    "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_UV:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_ONEANONYMIZER:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_RG:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_GREP:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_FIND:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_LS:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_CAT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_HEAD:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_TAIL:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_WC:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_DIFF:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_SED:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
+    "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
+    "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
+    "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+]
+# llmlint: ignore-end[least_privilege_grants]
+
+# Codex ignores `OPENAI_API_KEY`, so oneharness logs the selected key into the sealed
+# run's own `CODEX_HOME` with `codex login --with-api-key` and proves it (auth mode,
+# overlay settings, a 200 from the key check) before `codex exec` starts.
+[harness.codex.variant.api-key]
+model = "gpt-6.1-sol"
+billing = "api-key"
+cleared_domains = ["phi"]
+env_from = { OPENAI_API_KEY = "ORCHESTRATOR_PHI_OPENAI_API_KEY" }
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_CODEX_ALT_HOME",
+    "GH_PROJECTS_TOKEN",
+    "HELLOPATIENT_LINEAR_API_KEY",
+]
+# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list exactly, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
+allowed_tools = [
+    "Read",
+    "Edit",
+    "Write",
+    "Grep",
+    "Glob",
+    "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_UV:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_ONEANONYMIZER:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_RG:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_GREP:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_FIND:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_LS:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_CAT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_HEAD:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_TAIL:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_WC:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_DIFF:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_SED:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
+    "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
+    "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
+    "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+]
+# llmlint: ignore-end[least_privilege_grants]
+
+# The `phi` confidentiality domain. Literal paths (manager rulings a260 and a261): the
+# installed oneharness refuses every load of a file whose `root_from` variable is unset,
+# and takes only absolute `skills`, so a variable or a checkout-relative path here would
+# break every role on a host that had not exported it. The host steps that create these
+# paths are docs/phi-domain.md's; until they run, every sealed run and export fails closed.
+[domains.phi]
+root = "/var/lib/oneharness/domains/phi"
+key = { file = "/var/lib/oneharness/keys/phi.key" }
+billing = "api-key"
+# `/var/lib/oneharness/skills` is a link to the canonical checkout's `skills/`, so a
+# sealed agent always loads the safety skills that checkout last landed.
+skills = [
+    "/var/lib/oneharness/skills/sealed-domain",
+    "/var/lib/oneharness/skills/phi-cleaning-loop",
+    "/var/lib/oneharness/skills/phi-export-review",
+]
+# The domain-private block and allow declaration every scan and the export judge read,
+# at `$ONEHARNESS_DOMAIN_FILES/privateterms.yaml` while a live area is open.
+files = ["privateterms.yaml"]
+
+# Every kind content can leave the domain under — `branch`, `question`, `proposal` and
+# `reply`, the engine's, and `follow-up`, onefollowup's — passes the same two blocking
+# checks: `deidentify`, the oneanonymizer scan, and the API-key export judge. A command
+# names its script through a variable `scripts/phi-sealed-env.sh` exports, since the
+# installed oneharness resolves a check's `command[0]` against the domain root rather
+# than this file, so the script itself is a cache input; unset, the check fails closed.
+# The shared private-terms file is in every cache key already (oneharness digests the
+# domain files the checks see).
+
+[[domains.phi.export.branch]]
+name = "deidentify"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "config/phi",
+    "scripts/phi-export-check.sh",
+    "scripts/phi-export-request.sh",
+    { path_from = "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER" },
+    { path_from = "ONEANONYMIZER_PLUGINS_DATA_DIR" },
+]
+
+[[domains.phi.export.branch]]
+name = "export-judge"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"", "export-judge"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "scripts/phi-export-judge.sh",
+    "scripts/phi-export-request.sh",
+    "oneharness.judge.toml",
+    "skills/phi-export-review",
+]
+
+[[domains.phi.export.question]]
+name = "deidentify"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "config/phi",
+    "scripts/phi-export-check.sh",
+    "scripts/phi-export-request.sh",
+    { path_from = "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER" },
+    { path_from = "ONEANONYMIZER_PLUGINS_DATA_DIR" },
+]
+
+[[domains.phi.export.question]]
+name = "export-judge"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"", "export-judge"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "scripts/phi-export-judge.sh",
+    "scripts/phi-export-request.sh",
+    "oneharness.judge.toml",
+    "skills/phi-export-review",
+]
+
+[[domains.phi.export.proposal]]
+name = "deidentify"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "config/phi",
+    "scripts/phi-export-check.sh",
+    "scripts/phi-export-request.sh",
+    { path_from = "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER" },
+    { path_from = "ONEANONYMIZER_PLUGINS_DATA_DIR" },
+]
+
+[[domains.phi.export.proposal]]
+name = "export-judge"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"", "export-judge"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "scripts/phi-export-judge.sh",
+    "scripts/phi-export-request.sh",
+    "oneharness.judge.toml",
+    "skills/phi-export-review",
+]
+
+[[domains.phi.export.reply]]
+name = "deidentify"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "config/phi",
+    "scripts/phi-export-check.sh",
+    "scripts/phi-export-request.sh",
+    { path_from = "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER" },
+    { path_from = "ONEANONYMIZER_PLUGINS_DATA_DIR" },
+]
+
+[[domains.phi.export.reply]]
+name = "export-judge"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"", "export-judge"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "scripts/phi-export-judge.sh",
+    "scripts/phi-export-request.sh",
+    "oneharness.judge.toml",
+    "skills/phi-export-review",
+]
+
+[[domains.phi.export.follow-up]]
+name = "deidentify"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "config/phi",
+    "scripts/phi-export-check.sh",
+    "scripts/phi-export-request.sh",
+    { path_from = "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER" },
+    { path_from = "ONEANONYMIZER_PLUGINS_DATA_DIR" },
+]
+
+[[domains.phi.export.follow-up]]
+name = "export-judge"
+command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"", "export-judge"]
+timeout_secs = 900
+cacheable = true
+cache_inputs = [
+    "scripts/phi-export-judge.sh",
+    "scripts/phi-export-request.sh",
+    "oneharness.judge.toml",
+    "skills/phi-export-review",
 ]
 
 # Inspect the effective, fully layered config a role resolves — and where each value

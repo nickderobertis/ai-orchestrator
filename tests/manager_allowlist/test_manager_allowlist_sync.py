@@ -189,9 +189,24 @@ def _source_rules() -> list[str]:
     return [str(rule) for rule in rules]
 
 
-#: The one role config that carries a run-level `allowed_tools`: the dispatch judge's grant
-#: of the decline command, applied by `oneharness run` to each judge run alone.
+#: The one role config that carries a run-level `allowed_tools` on its subscription
+#: identities: the dispatch judge's grant of the decline command, applied by `oneharness
+#: run` to each judge run alone.
 RUN_LEVEL_GRANT = "oneharness.judge.toml"
+#: Where the `phi` domain's API-key twins carry theirs: the commands a sealed run may
+#: execute, which oneharness enforces on that run alone and never syncs either.
+TWIN_GRANTS = "oneharness.identities.toml"
+
+
+def _granting_variants(role: Path) -> dict[str, str]:
+    """Each variant `role` grants a run-level `allowed_tools` on, with its billing."""
+    harnesses = tomllib.loads(role.read_text(encoding="utf-8")).get("harness", {})
+    return {
+        f"{harness}:{name}": str(variant.get("billing", "subscription"))
+        for harness, table in harnesses.items()
+        for name, variant in table.get("variant", {}).items()
+        if "allowed_tools" in variant
+    }
 
 
 def test_nothing_discovers_the_source_and_no_role_config_but_the_judge_carries_a_grant() -> None:
@@ -200,7 +215,8 @@ def test_nothing_discovers_the_source_and_no_role_config_but_the_judge_carries_a
     No role config carries a sync policy — no `[sync]` table and no `denied_tools`; the
     `[[sync.hooks]]` recording entries `oneharness.toml` holds render the user's own session
     hooks and grant nothing — and only the dispatch judge's carries a run-level
-    `allowed_tools`, which oneharness applies to one run alone and never syncs."""
+    `allowed_tools` beyond the `phi` domain's API-key twins, which oneharness applies to
+    one run alone and never syncs."""
     environment = {
         name: value for name, value in os.environ.items() if not name.startswith("ONEHARNESS_")
     }
@@ -224,7 +240,14 @@ def test_nothing_discovers_the_source_and_no_role_config_but_the_judge_carries_a
             f"{role.name} carries a sync policy; the role configs carry no manager policy"
         )
         granted = re.search(r"^\s*allowed_tools\s*=", text, re.MULTILINE) is not None
+        if role.name == TWIN_GRANTS:
+            variants = _granting_variants(role)
+            assert variants and set(variants.values()) == {"api-key"}, (
+                f"{role.name} grants a run-level `allowed_tools` on {variants}; only the "
+                "API-key twins a sealed run swaps in carry one there"
+            )
+            continue
         assert granted == (role.name == RUN_LEVEL_GRANT), (
             f"{role.name} {'carries' if granted else 'lacks'} a run-level `allowed_tools`; "
-            f"only {RUN_LEVEL_GRANT} grants a run anything"
+            f"only {RUN_LEVEL_GRANT} and the API-key twins grant a run anything"
         )

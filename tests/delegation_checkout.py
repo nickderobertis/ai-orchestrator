@@ -71,6 +71,7 @@ WRAPPER_SCRIPTS = (
     # it — for the engine to re-run before each node-scope dispatch. A checkout without
     # either is refused before it delegates.
     "dispatch-env.sh",
+    "phi-sealed-env.sh",
     "decline-ruling-env.sh",
     "decline-ruling.sh",
     "dispatch-env-hook.sh",

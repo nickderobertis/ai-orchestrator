@@ -1,0 +1,19 @@
+# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] anonymizer-core's workflow and private-terms schemas are restated here because no oneanonymizer release exists yet to reconcile against: the host installs none until host-anonymizer-adoption adopts its first, when its own `oneanonymizer workflow validate` over these files replaces the stand-in's copy of the schema.
+# The `phi` domain's shared private-terms declaration as it starts: no private value at
+# all. docs/phi-domain.md's one-time host step copies it into the domain's encrypted store
+# (`oneharness domain exec phi -- sh -c 'cp config/phi/privateterms.template.yaml
+# "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"'`), and a cleared person adds the blocking
+# entries the same way. Every scan and the export judge read it from
+# `$ONEHARNESS_DOMAIN_FILES/privateterms.yaml`; this file is never read at export.
+#
+# `terms` and `patterns` block (a literal term, a regular expression); `public_patterns`
+# allow. The public patterns are the reserved fake ranges a sealed node's synthetic data
+# is drawn from: phone numbers 555-0100 to 555-0199 in any area code, and the e-mail
+# names RFC 2606 reserves.
+schema_version: 3
+terms: []
+patterns: []
+public_patterns:
+  - '(\(\d{3}\) ?|\b\d{3}[-. ])?555[-. ]01\d{2}\b'
+  - '[A-Za-z0-9._%+-]+@(example\.(com|org|net)|[A-Za-z0-9-]+\.(example|test|invalid|localhost))\b'
+# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]

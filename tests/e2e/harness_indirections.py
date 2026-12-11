@@ -95,6 +95,12 @@ def _configured_indirections() -> tuple[str, ...]:
     rather than an approximation of the merge: `env_from` merges KEY-WISE and no layer
     can remove a key, so every indirection any document in the chain names is one the
     resolved variant carries — which is the question this function asks.
+
+    An API-key twin (`billing = "api-key"`) is left out: it is cleared only for a sealed
+    domain run, which no journey here starts and no unsealed chain selects, so an unsealed
+    journey's resolved chain never carries its key indirection. `tests/test_dispatch_env_hook.py`
+    holds what scripts/phi-sealed-env.sh establishes for it instead: both key indirections
+    always, empty where `.env` holds no key.
     """
     named = {
         variable
@@ -102,6 +108,7 @@ def _configured_indirections() -> tuple[str, ...]:
         for document in map(harness_routing, extends_chain(config))
         for harness in document.get("harness", {}).values()
         for variant in harness.get("variant", {}).values()
+        if variant.get("billing") != "api-key"
         for variable in variant.get("env_from", {}).values()
     }
     return tuple(sorted(named))

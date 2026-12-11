@@ -70,18 +70,35 @@ args = ["--strict-mcp-config"]
 # mask only with a non-empty list, so "the parent's mask minus two names" is written by
 # stating what remains. Do NOT fold these into `oneharness.identities.toml`: each is
 # the parent's list with both plan-store credentials taken out.
-# No `unset_env`: its parent states none either, precisely so this role can leave the
-# plan-store credentials travelling. An empty list would not help — it inherits rather than
-# clears.
+# Its `unset_env` is the API keys alone, which `oneharness.identities.toml` states at this
+# variant and restated here because a child naming the variant is reported with an empty
+# mask: no plan-store credential, so this role leaves them travelling.
 [harness.codex.variant.primary]
 model = "gpt-6.1-sol"
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+]
 
 [harness.codex.variant.alternate]
-unset_env = ["OPENAI_API_KEY"]
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+]
 
 [harness.claude-code.variant.alternate]
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -90,6 +107,10 @@ unset_env = [
 [harness.claude-code.variant.alternate2]
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -98,6 +119,10 @@ unset_env = [
 [harness.claude-code.variant.alternate3]
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -106,6 +131,10 @@ unset_env = [
 [harness.claude-code.variant.primary-backup]
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -114,6 +143,10 @@ unset_env = [
 [harness.claude-code.variant.primary]
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",

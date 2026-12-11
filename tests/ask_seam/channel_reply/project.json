@@ -43,6 +43,7 @@
       "{workspaceRoot}/scripts/codex-alt-home.sh",
       "{workspaceRoot}/scripts/credentials-env.sh",
       "{workspaceRoot}/scripts/dispatch-env.sh",
+      "{workspaceRoot}/scripts/phi-sealed-env.sh",
       "{workspaceRoot}/scripts/decline-ruling-env.sh",
       "{workspaceRoot}/scripts/decline-ruling.sh",
       "{workspaceRoot}/scripts/plan-attestation-check.sh",

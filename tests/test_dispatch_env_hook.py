@@ -69,6 +69,35 @@ INTERACTIVE = "ONETASKGRAPH_INTERACTIVE"
 DECLINE_RULING = "ORCHESTRATOR_DECLINE_RULING"
 DECLINE_WRAPPER = "decline-ruling.sh"
 
+#: What `scripts/phi-sealed-env.sh` establishes for the `phi` domain's sealed runs and
+#: export checks: the absolute path of each command a sealed twin is granted, the plugin
+#: directory, this checkout's two export checks, and the twins' key indirections, empty
+#: where `.env` holds no key, as no checkout here does.
+PHI_COMMANDS = (
+    "GIT",
+    "JUST",
+    "UV",
+    "ONEANONYMIZER",
+    "RG",
+    "GREP",
+    "FIND",
+    "LS",
+    "CAT",
+    "HEAD",
+    "TAIL",
+    "WC",
+    "DIFF",
+    "SED",
+    "JQ",
+)
+PHI_NAMES = (
+    *(f"ORCHESTRATOR_PHI_BIN_{name}" for name in PHI_COMMANDS),
+    "ONEANONYMIZER_PLUGINS_DATA_DIR",
+    "ORCHESTRATOR_PHI_DEIDENTIFY_CHECK",
+    "ORCHESTRATOR_PHI_EXPORT_JUDGE",
+)
+PHI_KEYS = ("ORCHESTRATOR_PHI_ANTHROPIC_API_KEY", "ORCHESTRATOR_PHI_OPENAI_API_KEY")
+
 #: An environment variable name, which is what every member of `env` has to be.
 VARIABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -157,7 +186,14 @@ def test_the_document_carries_what_the_resolvers_establish(tmp_path: Path) -> No
     home = tmp_path / "home"
 
     env = _env(_run(checkout, {"HOME": str(home)}))
+    phi = {name: env.pop(name) for name in PHI_NAMES}
+    assert {name: env.pop(name) for name in PHI_KEYS} == dict.fromkeys(PHI_KEYS, "")
 
+    assert all(Path(value).is_absolute() for value in phi.values()), phi
+    assert phi["ORCHESTRATOR_PHI_DEIDENTIFY_CHECK"] == str(
+        checkout / "scripts" / "phi-export-check.sh"
+    )
+    assert phi["ORCHESTRATOR_PHI_EXPORT_JUDGE"] == str(checkout / "scripts" / "phi-export-judge.sh")
     assert env == {
         "GH_PROJECTS_TOKEN": "planted-by-the-hook-test",
         "GH_PROJECTS_OWNER": "nickderobertis",
@@ -189,7 +225,59 @@ def test_without_a_credentials_file_the_document_carries_the_indirections_alone(
         TEMPLATE_ROOT,
         INTERACTIVE,
         DECLINE_RULING,
+        *PHI_NAMES[:-3],
+        *PHI_KEYS,
+        *PHI_NAMES[-3:],
     )
+
+
+def test_the_api_keys_reach_only_their_phi_indirections_and_an_exported_one_wins(
+    tmp_path: Path,
+) -> None:
+    """The `.env` keys become the indirections the `phi` domain's API-key twins read.
+
+    A key the launching environment already exports as the indirection wins over the
+    file, as every credential the environment holds does; the other is the file's.
+    """
+    checkout = _checkout(tmp_path / "checkout")
+    (checkout / ".env").write_text(
+        "ANTHROPIC_API_KEY=planted-anthropic-from-the-file\n"
+        "OPENAI_API_KEY=planted-openai-from-the-file\n",
+        encoding="utf-8",
+    )
+
+    env = _env(
+        _run(
+            checkout,
+            {
+                "HOME": str(tmp_path / "home"),
+                "ORCHESTRATOR_PHI_OPENAI_API_KEY": "planted-openai-from-the-environment",
+            },
+        )
+    )
+
+    assert {name: env[name] for name in PHI_KEYS} == {
+        "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY": "planted-anthropic-from-the-file",
+        "ORCHESTRATOR_PHI_OPENAI_API_KEY": "planted-openai-from-the-environment",
+    }
+
+
+def test_a_command_found_only_through_a_relative_path_entry_is_never_granted(
+    tmp_path: Path,
+) -> None:
+    """A sealed grant names an absolute executable, so a command `PATH` finds only through
+    a relative entry is treated as not installed and named where `uv tool` would put it."""
+    checkout = _checkout(tmp_path / "checkout")
+    relative = checkout / "relative-bin"
+    relative.mkdir()
+    (relative / "rg").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (relative / "rg").chmod(0o755)
+    home = tmp_path / "home"
+
+    env = _env(_run(checkout, {"HOME": str(home), "PATH": "relative-bin:/usr/bin:/bin"}))
+
+    assert env["ORCHESTRATOR_PHI_BIN_RG"] == str(home / ".local" / "bin" / "rg")
+    assert env["ORCHESTRATOR_PHI_BIN_SED"].startswith("/"), env["ORCHESTRATOR_PHI_BIN_SED"]
 
 
 def test_a_checkout_whose_decline_wrapper_is_not_runnable_is_refused_by_the_hook(
@@ -430,6 +518,7 @@ def test_the_definition_names_the_resolvers_the_driver_start_arm_ran() -> None:
         ("template-env.sh", "export_template_root"),
         ("template-env.sh", "export_noninteractive_plan_store"),
         ("decline-ruling-env.sh", "export_decline_ruling"),
+        ("phi-sealed-env.sh", "export_phi_sealed_environment"),
     ]
     for helper, function in entries:
         source = (REPO_ROOT / "scripts" / helper).read_text("utf-8")

@@ -85,6 +85,10 @@ args = ["--strict-mcp-config"]
 model = "claude-sonnet-5"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -96,6 +100,10 @@ unset_env = [
 model = "claude-sonnet-5"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -107,6 +115,10 @@ unset_env = [
 model = "claude-sonnet-5"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -118,6 +130,10 @@ unset_env = [
 model = "claude-sonnet-5"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -129,6 +145,10 @@ unset_env = [
 model = "claude-sonnet-5"
 unset_env = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -144,4 +164,106 @@ unset_env = [
 # repository but no token skips and says why, where one handed nothing cannot tell a
 # misconfigured lane from a deliberate one.
 [harness.codex.variant.primary]
-unset_env = ["GH_PROJECTS_TOKEN", "HELLOPATIENT_LINEAR_API_KEY"]
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+    "GH_PROJECTS_TOKEN",
+    "HELLOPATIENT_LINEAR_API_KEY",
+]
+
+# The judge's API-key twins carry item 3c's `Bash(...)` rules alone, without the five file
+# tools `oneharness.identities.toml` gives them (manager ruling c205.0): this role runs
+# `read-only`, and a sealed `read-only` run grants only `Bash(<abs>)` / `Bash(<abs>:*)`
+# rules, refusing the whole run for any other. Reading needs no grant under `read-only`.
+#
+# `args = []` on the Codex twin replaces the harness-level `-c features.apps=false` above,
+# as a variant's own `args` do: a sealed run refuses every Codex feature switch, since one
+# could turn off the hooks its domain guard runs through, so the supervisor's apps switch
+# would refuse the export judge's whole sealed run on its first entry. The sealed Codex
+# home oneharness writes is its own configuration, and the twin needs no switch of ours.
+# Each twin restates its `unset_env` from `oneharness.identities.toml` because a child that
+# names a variant at all is reported with an empty inherited mask (docs/onejudge-integration.md).
+[harness.codex.variant.api-key]
+args = []
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_CODEX_ALT_HOME",
+    "GH_PROJECTS_TOKEN",
+    "HELLOPATIENT_LINEAR_API_KEY",
+]
+# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list exactly, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
+allowed_tools = [
+    "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_UV:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_ONEANONYMIZER:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_RG:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_GREP:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_FIND:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_LS:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_CAT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_HEAD:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_TAIL:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_WC:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_DIFF:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_SED:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
+    "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
+    "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
+    "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+]
+# llmlint: ignore-end[least_privilege_grants]
+
+[harness.claude-code.variant.api-key-sonnet]
+unset_env = [
+    "OPENAI_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
+    "CODEX_API_KEY",
+    "CODEX_HOME",
+    "ORCHESTRATOR_CODEX_ALT_HOME",
+    "GH_PROJECTS_TOKEN",
+    "HELLOPATIENT_LINEAR_API_KEY",
+]
+# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list exactly, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
+allowed_tools = [
+    "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_UV:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_ONEANONYMIZER:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_RG:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_GREP:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_FIND:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_LS:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_CAT:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_HEAD:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_TAIL:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_WC:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_DIFF:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_SED:*)",
+    "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
+    "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
+    "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
+    "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+]
+# llmlint: ignore-end[least_privilege_grants]

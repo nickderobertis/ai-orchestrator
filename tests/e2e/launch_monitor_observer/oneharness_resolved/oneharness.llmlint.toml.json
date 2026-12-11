@@ -15,7 +15,232 @@
     "value": null
   },
   "domain_replacements": [],
-  "domains": {},
+  "domains": {
+    "phi": {
+      "billing": "api-key",
+      "export": {
+        "branch": [
+          {
+            "cache_inputs": [
+              "<checkout>/config/phi",
+              "<checkout>/scripts/phi-export-check.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              {
+                "path_from": "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER"
+              },
+              {
+                "path_from": "ONEANONYMIZER_PLUGINS_DATA_DIR"
+              }
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"",
+              "deidentify"
+            ],
+            "name": "deidentify",
+            "timeout_secs": 900
+          },
+          {
+            "cache_inputs": [
+              "<checkout>/scripts/phi-export-judge.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              "<checkout>/oneharness.judge.toml",
+              "<checkout>/skills/phi-export-review"
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"",
+              "export-judge"
+            ],
+            "name": "export-judge",
+            "timeout_secs": 900
+          }
+        ],
+        "follow-up": [
+          {
+            "cache_inputs": [
+              "<checkout>/config/phi",
+              "<checkout>/scripts/phi-export-check.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              {
+                "path_from": "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER"
+              },
+              {
+                "path_from": "ONEANONYMIZER_PLUGINS_DATA_DIR"
+              }
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"",
+              "deidentify"
+            ],
+            "name": "deidentify",
+            "timeout_secs": 900
+          },
+          {
+            "cache_inputs": [
+              "<checkout>/scripts/phi-export-judge.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              "<checkout>/oneharness.judge.toml",
+              "<checkout>/skills/phi-export-review"
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"",
+              "export-judge"
+            ],
+            "name": "export-judge",
+            "timeout_secs": 900
+          }
+        ],
+        "proposal": [
+          {
+            "cache_inputs": [
+              "<checkout>/config/phi",
+              "<checkout>/scripts/phi-export-check.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              {
+                "path_from": "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER"
+              },
+              {
+                "path_from": "ONEANONYMIZER_PLUGINS_DATA_DIR"
+              }
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"",
+              "deidentify"
+            ],
+            "name": "deidentify",
+            "timeout_secs": 900
+          },
+          {
+            "cache_inputs": [
+              "<checkout>/scripts/phi-export-judge.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              "<checkout>/oneharness.judge.toml",
+              "<checkout>/skills/phi-export-review"
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"",
+              "export-judge"
+            ],
+            "name": "export-judge",
+            "timeout_secs": 900
+          }
+        ],
+        "question": [
+          {
+            "cache_inputs": [
+              "<checkout>/config/phi",
+              "<checkout>/scripts/phi-export-check.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              {
+                "path_from": "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER"
+              },
+              {
+                "path_from": "ONEANONYMIZER_PLUGINS_DATA_DIR"
+              }
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"",
+              "deidentify"
+            ],
+            "name": "deidentify",
+            "timeout_secs": 900
+          },
+          {
+            "cache_inputs": [
+              "<checkout>/scripts/phi-export-judge.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              "<checkout>/oneharness.judge.toml",
+              "<checkout>/skills/phi-export-review"
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"",
+              "export-judge"
+            ],
+            "name": "export-judge",
+            "timeout_secs": 900
+          }
+        ],
+        "reply": [
+          {
+            "cache_inputs": [
+              "<checkout>/config/phi",
+              "<checkout>/scripts/phi-export-check.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              {
+                "path_from": "ORCHESTRATOR_PHI_BIN_ONEANONYMIZER"
+              },
+              {
+                "path_from": "ONEANONYMIZER_PLUGINS_DATA_DIR"
+              }
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"",
+              "deidentify"
+            ],
+            "name": "deidentify",
+            "timeout_secs": 900
+          },
+          {
+            "cache_inputs": [
+              "<checkout>/scripts/phi-export-judge.sh",
+              "<checkout>/scripts/phi-export-request.sh",
+              "<checkout>/oneharness.judge.toml",
+              "<checkout>/skills/phi-export-review"
+            ],
+            "cacheable": true,
+            "command": [
+              "sh",
+              "-c",
+              "exec \"${ORCHESTRATOR_PHI_EXPORT_JUDGE:?}\"",
+              "export-judge"
+            ],
+            "name": "export-judge",
+            "timeout_secs": 900
+          }
+        ]
+      },
+      "files": [
+        "privateterms.yaml"
+      ],
+      "key": {
+        "file": "/var/lib/oneharness/keys/phi.key"
+      },
+      "protect": [],
+      "root": "/var/lib/oneharness/domains/phi",
+      "root_from": null,
+      "skills": [
+        "/var/lib/oneharness/skills/sealed-domain",
+        "/var/lib/oneharness/skills/phi-cleaning-loop",
+        "/var/lib/oneharness/skills/phi-export-review"
+      ]
+    }
+  },
   "env": {},
   "exclude": {
     "value": null
@@ -51,7 +276,7 @@
             "value": null
           },
           "billing": {
-            "value": null
+            "value": "subscription"
           },
           "bin": {
             "value": null
@@ -77,6 +302,10 @@
           "unset_env": {
             "value": [
               "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
               "ANTHROPIC_AUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -93,7 +322,7 @@
             "value": null
           },
           "billing": {
-            "value": null
+            "value": "subscription"
           },
           "bin": {
             "value": null
@@ -119,6 +348,10 @@
           "unset_env": {
             "value": [
               "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
               "ANTHROPIC_AUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -135,7 +368,7 @@
             "value": null
           },
           "billing": {
-            "value": null
+            "value": "subscription"
           },
           "bin": {
             "value": null
@@ -161,9 +394,167 @@
           "unset_env": {
             "value": [
               "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
               "ANTHROPIC_AUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+              "GH_PROJECTS_TOKEN",
+              "<organization-linear-key>"
+            ]
+          }
+        },
+        "api-key": {
+          "allowed_tools": {
+            "value": [
+              "Read",
+              "Edit",
+              "Write",
+              "Grep",
+              "Glob",
+              "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_UV:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_ONEANONYMIZER:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_RG:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_GREP:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_FIND:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_LS:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_CAT:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_HEAD:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_TAIL:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_WC:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_DIFF:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_SED:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
+              "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
+              "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
+              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)"
+            ]
+          },
+          "args": {
+            "value": null
+          },
+          "billing": {
+            "value": "api-key"
+          },
+          "bin": {
+            "value": null
+          },
+          "cleared_domains": {
+            "value": [
+              "phi"
+            ]
+          },
+          "env": {},
+          "env_file": {
+            "value": null
+          },
+          "env_from": {
+            "ANTHROPIC_API_KEY": {
+              "value": "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY"
+            }
+          },
+          "model": {
+            "value": "claude-opus-5-5"
+          },
+          "reasoning": {
+            "value": null
+          },
+          "unset_env": {
+            "value": [
+              "OPENAI_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+              "ANTHROPIC_AUTH_TOKEN",
+              "CLAUDE_CODE_OAUTH_TOKEN",
+              "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+              "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
+              "CODEX_API_KEY",
+              "CODEX_HOME",
+              "ORCHESTRATOR_CODEX_ALT_HOME",
+              "GH_PROJECTS_TOKEN",
+              "<organization-linear-key>"
+            ]
+          }
+        },
+        "api-key-sonnet": {
+          "allowed_tools": {
+            "value": [
+              "Read",
+              "Edit",
+              "Write",
+              "Grep",
+              "Glob",
+              "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_UV:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_ONEANONYMIZER:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_RG:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_GREP:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_FIND:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_LS:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_CAT:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_HEAD:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_TAIL:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_WC:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_DIFF:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_SED:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
+              "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
+              "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
+              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)"
+            ]
+          },
+          "args": {
+            "value": null
+          },
+          "billing": {
+            "value": "api-key"
+          },
+          "bin": {
+            "value": null
+          },
+          "cleared_domains": {
+            "value": [
+              "phi"
+            ]
+          },
+          "env": {},
+          "env_file": {
+            "value": null
+          },
+          "env_from": {
+            "ANTHROPIC_API_KEY": {
+              "value": "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY"
+            }
+          },
+          "model": {
+            "value": "claude-sonnet-5"
+          },
+          "reasoning": {
+            "value": null
+          },
+          "unset_env": {
+            "value": [
+              "OPENAI_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+              "ANTHROPIC_AUTH_TOKEN",
+              "CLAUDE_CODE_OAUTH_TOKEN",
+              "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+              "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
+              "CODEX_API_KEY",
+              "CODEX_HOME",
+              "ORCHESTRATOR_CODEX_ALT_HOME",
               "GH_PROJECTS_TOKEN",
               "<organization-linear-key>"
             ]
@@ -177,7 +568,7 @@
             "value": null
           },
           "billing": {
-            "value": null
+            "value": "subscription"
           },
           "bin": {
             "value": null
@@ -203,6 +594,10 @@
           "unset_env": {
             "value": [
               "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
               "ANTHROPIC_AUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -219,7 +614,7 @@
             "value": null
           },
           "billing": {
-            "value": null
+            "value": "subscription"
           },
           "bin": {
             "value": null
@@ -245,6 +640,10 @@
           "unset_env": {
             "value": [
               "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
               "ANTHROPIC_AUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_TOKEN",
               "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -316,7 +715,7 @@
             "value": null
           },
           "billing": {
-            "value": null
+            "value": "subscription"
           },
           "bin": {
             "value": null
@@ -353,7 +752,108 @@
           },
           "unset_env": {
             "value": [
+              "ANTHROPIC_API_KEY",
               "OPENAI_API_KEY",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+              "GH_PROJECTS_TOKEN",
+              "<organization-linear-key>"
+            ]
+          }
+        },
+        "api-key": {
+          "allowed_tools": {
+            "value": [
+              "Read",
+              "Edit",
+              "Write",
+              "Grep",
+              "Glob",
+              "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_UV:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_ONEANONYMIZER:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_RG:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_GREP:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_FIND:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_LS:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_CAT:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_HEAD:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_TAIL:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_WC:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_DIFF:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_SED:*)",
+              "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
+              "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
+              "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
+              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)"
+            ]
+          },
+          "analytics": {
+            "value": false
+          },
+          "app_server": {
+            "value": "shared"
+          },
+          "apps": {
+            "value": false
+          },
+          "args": {
+            "value": null
+          },
+          "billing": {
+            "value": "api-key"
+          },
+          "bin": {
+            "value": null
+          },
+          "cleared_domains": {
+            "value": [
+              "phi"
+            ]
+          },
+          "env": {},
+          "env_file": {
+            "value": null
+          },
+          "env_from": {
+            "OPENAI_API_KEY": {
+              "value": "ORCHESTRATOR_PHI_OPENAI_API_KEY"
+            }
+          },
+          "model": {
+            "value": "gpt-6.1-sol"
+          },
+          "model_catalog_refresh_seconds": {
+            "value": 3600
+          },
+          "plugins": {
+            "value": false
+          },
+          "reasoning": {
+            "value": null
+          },
+          "shared_model_catalog": {
+            "value": true
+          },
+          "skip_git_repo_check": {
+            "value": true
+          },
+          "unset_env": {
+            "value": [
+              "ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ANTHROPIC_AUTH_TOKEN",
+              "CLAUDE_CODE_OAUTH_TOKEN",
+              "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+              "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_CODEX_ALT_HOME",
               "GH_PROJECTS_TOKEN",
               "<organization-linear-key>"
             ]
@@ -376,7 +876,7 @@
             "value": null
           },
           "billing": {
-            "value": null
+            "value": "subscription"
           },
           "bin": {
             "value": null
@@ -409,6 +909,11 @@
           },
           "unset_env": {
             "value": [
+              "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
               "GH_PROJECTS_TOKEN",
               "<organization-linear-key>"
             ]

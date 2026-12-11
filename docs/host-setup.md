@@ -758,6 +758,22 @@ more: it reads those sources as unavailable and every other plan-store command g
 `just plans sources list` reads each source's state, and `just plans config show` where each
 `visibility` came from.
 
+### A host that runs PHI work: the `phi` domain
+
+A host that dispatches nodes sealed in the `phi` confidentiality domain needs these
+steps, some of them under `sudo`:
+
+- create `/var/lib/oneharness` and the `oneanonymizer` plugin directory
+  `/var/lib/oneanonymizer`;
+- `oneharness domain init phi`;
+- link the skills;
+- store the private-terms declaration;
+- install `oneanonymizer` and its plugins;
+- put the two API keys in `.env`.
+
+[docs/phi-domain.md](phi-domain.md) states each step. Until then, every PHI export is
+held.
+
 ## 8. Verify the host
 
 Spend real agent-harness turns end to end — one on the agent chain, and the trust probe
@@ -821,4 +837,7 @@ just gate
       compared identical before and after
 - [ ] `just repos-bootstrap` reports every present sibling `ran` or `unchanged`, none
       `failed` or `refused`
+- [ ] a host running PHI work: the `phi` domain initialised, its skills linked, its
+      declaration stored, `oneanonymizer` and its plugins installed and both API keys in
+      `.env` ([phi-domain.md](phi-domain.md))
 - [ ] `just smoke`, the per-identity probes, and `just gate` all green

@@ -1,0 +1,157 @@
+# The `phi` confidentiality domain
+
+A node that works on protected health information runs **sealed** in the `phi` domain
+that `oneharness.identities.toml` declares (`[domains.phi]`). The domain is the parent
+every role file reaches, so no role has a PHI file of its own. A sealed node:
+
+- **bills only by API key.** Each role keeps its own harnesses and models. oneharness
+  swaps each subscription identity for its API-key twin on the same harness and model:
+  - `claude-code:api-key` (Opus);
+  - `claude-code:api-key-sonnet` (Sonnet);
+  - `codex:api-key`.
+- **runs with only the allowed tools.** Each twin may run only the listed commands, and
+  each command is an absolute path that `scripts/phi-sealed-env.sh` resolves.
+- **reads and writes only under the domain root.** That covers its transcript, config
+  directory, `TMPDIR` and working tree, all kept encrypted except while a dispatch runs.
+- **gets exactly three skills:** `sealed-domain`, `phi-cleaning-loop` and
+  `phi-export-review`.
+- **cleans its branch with `oneanonymizer`.** It writes its real-to-fake map under its
+  `TMPDIR`, prints it once as a `PHI-REPLACEMENT-MAP <JSON>` line, and syncs its fakes
+  into the committed `.oneanonymizer-ignore.yaml`.
+
+Nothing a sealed node produces leaves the domain unless **both** blocking export checks
+pass. This covers its branch, a question, a proposal, a reply and a follow-up. The two
+checks are:
+
+- **`deidentify`** ([`scripts/phi-export-check.sh`](../scripts/phi-export-check.sh)).
+  It reads back every session the export names. It extracts the values those sessions
+  touched with `config/phi/touched.yaml`. Then it scans every string of the export with
+  `config/phi/export.yaml`, passing as known values every real value of every
+  replacement map and every touched value, which no ignore can silence. For a branch, it
+  also passes the ignore file as it stands at the branch tip.
+- **The export judge** ([`scripts/phi-export-judge.sh`](../scripts/phi-export-judge.sh)).
+  This is one sealed, read-only turn on the supervisor's role file, which runs on its
+  API-key twins. It is handed the export's complete content and must answer exactly
+  `NO`. Any other answer fails the export, and so do an error and a timeout.
+
+A pass is cached. It is checked again whenever anything the checks read changes: the
+workflows, the scripts, the installed `oneanonymizer` and its plugins, the judge's role
+file and skill, or the domain's private-terms declaration.
+
+## Host setup
+
+These are one-time steps, run from the canonical checkout's root. The first two use
+`sudo`:
+
+```sh
+sudo install -d -o "$USER" -m 700 /var/lib/oneharness   # domain root, key, skills link
+sudo install -d -o "$USER" /var/lib/oneanonymizer       # the one plugin directory
+install -d -m 700 /var/lib/oneharness/keys              # init refuses a missing key directory
+oneharness domain init phi --config oneharness.identities.toml   # key file mode 600, root 700
+ln -sfn "$PWD/skills" /var/lib/oneharness/skills
+oneharness domain exec phi --config oneharness.identities.toml -- \
+    sh -c 'cp config/phi/privateterms.template.yaml "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"'
+```
+
+The paths are literal because no oneharness load may depend on an exported variable:
+
+- the domain root is `/var/lib/oneharness/domains/phi`;
+- its key is `/var/lib/oneharness/keys/phi.key`;
+- the skills come from `/var/lib/oneharness/skills/<skill>`.
+
+`/var/lib/oneanonymizer` is `anonymizer-core`'s `plugins.data_dir`. It is the default
+for `ONEANONYMIZER_PLUGINS_DATA_DIR`, which `scripts/phi-sealed-env.sh` exports and a
+host may override. Install `oneanonymizer` on `PATH`, then install its Presidio, Stanford
+clinical and private-terms plugins into that directory with oneanonymizer's own plugin
+installer. A sealed scan reads the plugins there and writes nothing.
+
+**PHI exports fail closed until `oneanonymizer` and its plugins are installed.**
+`deidentify` holds every export when the binary is missing, when a workflow step's
+plugin is missing, or when the scan errors. Nodes still run sealed, but nothing they
+produce leaves the domain.
+
+Put the API keys in the gitignored root `.env`:
+
+```sh
+ANTHROPIC_API_KEY=...   # the Claude Code twins'
+OPENAI_API_KEY=...      # the Codex twin's
+```
+
+`scripts/phi-sealed-env.sh` hands them on as `ORCHESTRATOR_PHI_ANTHROPIC_API_KEY` and
+`ORCHESTRATOR_PHI_OPENAI_API_KEY`, and an exported value of either name wins. Only the
+API-key twins map them back to the names their harness reads. Every subscription
+identity masks all of them, so an API key never bills a subscription run.
+
+A sealed run refuses to start unless its billing check passes. For Claude Code, the key
+source it reports must be `ANTHROPIC_API_KEY`. For Codex, `CODEX_HOME` must be in API-key
+mode. In both cases the provider's key check must answer.
+
+### The key is a file, not an OS keyring entry
+
+oneharness can keep a domain's key in the OS keyring. This host uses a key **file**
+instead: `/var/lib/oneharness/keys/phi.key`, mode 600, owned by the host user.
+
+That is because a dispatch runs headless. A keyring lookup from a background process
+either prompts for a password nobody can answer or fails outright. A file under a
+directory only the host user can read gives the same isolation, and dispatches can open
+it. `oneharness domain guard` denies any tool call that names the key or runs a keyring
+lookup from outside the domain.
+
+To unseal a node in the DAG view, read the key with `xxd -p -c 32
+/var/lib/oneharness/keys/phi.key`. Back the file up the way you
+back up any credential: losing it loses every record the domain holds.
+
+### The private-terms declaration
+
+`config/phi/privateterms.template.yaml` holds no private value. Its blocking `terms` and
+`patterns` are empty, and its `public_patterns` allow the reserved fake ranges:
+555-0100 to 555-0199 in any area code, and the RFC 2606 e-mail domains.
+
+The last host step above copies it into the domain's encrypted store. It is written back
+encrypted when the live area closes, and it exists as plaintext only at
+`$ONEHARNESS_DOMAIN_FILES/privateterms.yaml` inside a live area. Every scan reads it as
+`privateterms.levels`, and the export judge reads it as context.
+
+A cleared person adds a blocking term or regex the same way, inside
+`oneharness domain exec phi`. Use `-- sh -c '$EDITOR "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"'`
+for an interactive edit. The next export, including one the cache had passed, is checked
+again against the new declaration.
+
+## Why the judge reads every value
+
+The ignore file, the replacement maps and the private-terms declaration are written by
+the node being checked, or by people who could not foresee every value. Each one **can be
+incomplete**: a map misses a value the node never noticed, and an ignore entry can cover
+more than it should.
+
+So the judge is handed them as context, never as a list of values to skip. Its prompt
+holds the export's complete content: for a branch, its title, every added and removed
+diff line, the ignore file and every path. The judge reads every value itself, including
+values a list already names. The real values a map replaced never reach it.
+
+## Resolving a held export
+
+When either check fails, nothing leaves the domain:
+
+- the export is kept encrypted in the domain store;
+- the node waits, settled `export-held`;
+- a human item is raised that says only which node and kind were held, never the
+  content.
+
+**There is no override.** To resolve it, a person cleared for the domain:
+
+1. **Reads what was held.** Either unseal the node in the DAG view with the domain key,
+   or read the record inside the domain with `oneharness domain exec phi -- ...`. Every
+   read is audited (`oneharness domain audit phi`).
+2. **Fixes the cause**, whichever it is:
+   - **A real value is still in the content.** Retry the node with a note naming the
+     kind of value, never the value. The sealed worker cleans its branch again with
+     `oneanonymizer`.
+   - **The scan's finding is a harmless value.** Have the node record it in
+     `.oneanonymizer-ignore.yaml` with its reason, which the judge then reads.
+   - **A value should block every export.** Add it to the private-terms declaration as
+     above.
+   - **The host was not ready**, for example `oneanonymizer` or a plugin was missing.
+     Install it.
+3. **Completes or answers the item.** That re-exports the same bundle under the checks
+   as they now stand, and publishes it only if both pass.

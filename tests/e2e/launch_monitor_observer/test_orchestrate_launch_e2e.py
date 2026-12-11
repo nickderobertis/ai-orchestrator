@@ -1402,11 +1402,15 @@ def test_a_drafting_answer_that_does_not_validate_is_re_prompted(
     answered = report["results"][-1]
     assert answered["schema_valid"] is True, answered
     assert answered["structured"] == {"body": body}
-    attempts = answered["schema_attempts"]
-    assert attempts is not None, answered
-    assert attempts > 1, (
-        f"the drafter settled in {answered['schema_attempts']} attempt(s), so the "
-        "refused answers above were not re-prompted and the schema is not the review"
+    assert answered["schema_attempts"] is not None, answered
+    # Read off the provider's own record of each launch rather than the report's
+    # `schema_attempts`, which the adopted oneharness reports as 1 when a declared
+    # confidentiality domain gives an unsealed Codex turn its per-run overlay home
+    # (`[domains.phi]` in `oneharness.identities.toml`), although every re-ask runs.
+    launches = (tmp_path / "launches").read_text(encoding="utf-8").splitlines()
+    assert len(launches) > 1, (
+        f"the drafter settled after {len(launches)} launch(es), so the refused answers "
+        "above were not re-prompted and the schema is not the review"
     )
 
 
@@ -3391,6 +3395,7 @@ def test_a_nodes_turn_budget_reaches_the_dispatch_it_was_written_for(
 DISPATCH_ENV_HOOK_SCRIPTS = (
     "dispatch-env-hook.sh",
     "dispatch-env.sh",
+    "phi-sealed-env.sh",
     "decline-ruling-env.sh",
     "decline-ruling.sh",
     "template-env.sh",
@@ -3744,6 +3749,11 @@ def test_a_launch_builds_its_dispatches_environment_rather_than_inheriting_one(
     environment.update(LEAKED_PYTHON_ENVIRONMENT)
     environment[AMBIENT_NAME] = AMBIENT_VALUE
     environment[KEPT_NOMINATION] = KEPT_NOMINATION_VALUE
+    # The `phi` domain's API-key twins read these two through `env_from`; the resolver
+    # exports them from `.env`, where a host that runs PHI work keeps its keys, and an
+    # exported value wins, so a launching shell holding them is that host.
+    for twin_source in ("ORCHESTRATOR_PHI_ANTHROPIC_API_KEY", "ORCHESTRATOR_PHI_OPENAI_API_KEY"):
+        environment[twin_source] = "planted-phi-key"
     plan = tmp_path / f"{run}.plan.json"
     plan.write_text(
         json.dumps({"schema_version": 2, "name": run, "tasks": [_node()]}), encoding="utf-8"

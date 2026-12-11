@@ -1,0 +1,9 @@
+# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] anonymizer-core's workflow and private-terms schemas are restated here because no oneanonymizer release exists yet to reconcile against: the host installs none until host-anonymizer-adoption adopts its first, when its own `oneanonymizer workflow validate` over these files replaces the stand-in's copy of the schema.
+# The workflow `scripts/phi-export-check.sh` extracts the values a sealed session touched
+# with (`oneanonymizer scan --emit values` over the session's tool outputs): Presidio
+# alone, about 5 s per MB, run once per export. Each value it emits becomes a known value
+# of the export scan.
+schema_version: 1
+steps:
+  presidio: {uses: presidio@1}
+# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]

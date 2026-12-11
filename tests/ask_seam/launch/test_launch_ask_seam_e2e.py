@@ -1199,6 +1199,7 @@ LAUNCH_SCRIPTS = (
     "onepipeline.sh",
     "launcher-session.sh",
     "dispatch-env.sh",
+    "phi-sealed-env.sh",
     "decline-ruling-env.sh",
     "decline-ruling.sh",
     "template-env.sh",

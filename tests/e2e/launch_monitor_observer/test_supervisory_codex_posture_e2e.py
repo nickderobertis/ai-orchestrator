@@ -371,7 +371,8 @@ def test_only_the_dispatch_judge_states_a_run_level_grant_and_no_judge_a_sync_po
     oneharness_bin: str,
 ) -> None:
     """The dispatch judge's file states exactly the decline command as its run-level
-    allowlist; the design-document judge resolves to none; neither carries any `[sync]` field.
+    allowlist; the design-document judge resolves to none; neither carries any `[sync]` field,
+    and no subscription identity of either a grant of its own.
     """
     granted = _resolved(oneharness_bin, GRANTED_JUDGE)
     assert granted["allowed_tools"] == {"value": DECLINE_GRANT, "source": GRANTED_JUDGE}, (
@@ -387,6 +388,11 @@ def test_only_the_dispatch_judge_states_a_run_level_grant_and_no_judge_a_sync_po
         for name, harness in resolved["harness"].items():
             assert harness.get("allowed_tools", {}).get("value") is None, (config, name)
             for variant, fields in harness.get("variant", {}).items():
+                if fields.get("billing", {}).get("value") == "api-key":
+                    # The `phi` domain's API-key twins carry the commands a sealed run may
+                    # execute, which only a sealed run swaps them in for; the phi-domain
+                    # project holds that grant.
+                    continue
                 assert fields.get("allowed_tools", {}).get("value") is None, (config, variant)
         sync = resolved["sync"]
         assert sync["harness"] == {}, f"{config} resolves a [sync] policy: {sync}"

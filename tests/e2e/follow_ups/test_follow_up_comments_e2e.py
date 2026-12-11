@@ -462,6 +462,7 @@ RECIPE_SCRIPTS = (
     "onepipeline.sh",
     "template-env.sh",
     "dispatch-env.sh",
+    "phi-sealed-env.sh",
     "credentials-env.sh",
     "claude-alt-config-dir.sh",
     "codex-alt-home.sh",

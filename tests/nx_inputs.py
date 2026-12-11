@@ -169,6 +169,18 @@ UNWATCHED_WORKSPACE = "unwatchedWorkspace"
 #: `scripts/**` or `tests/unwatched/**`, because an edit this recipe never reaches must not
 #: pay for its real sessions.
 UNFINISHED_WORKSPACE = "unfinishedWorkspace"
+# llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one catalog
+# of test projects, where every project has its entry, and
+# `tests/tree_scans/test_nx_cache_scope.py` fails when a project's tests fall outside the
+# tiers it describes; the phi-domain entry sits beside the others' because the catalog is
+# the domain.
+#: The key `phi-domain:test` and `phi-domain:test-host` are memoized on: what the installed
+#: oneharness reads to resolve the `phi` domain and runs as its export checks — every role
+#: file, the domain's workflows and declaration template, the check scripts and the
+#: resolvers they source, the three safety skills — the pins naming that oneharness, and
+#: the stand-ins and modules the journeys import.
+PHI_DOMAIN_WORKSPACE = "phiDomainWorkspace"
+# llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] The reason above
 # `HOST_SWEEP_WORKSPACE`: this module holds one row per test project.
 #: The key `graceful-cancel:test` is memoized on. Files rather than trees, for the reason
@@ -752,6 +764,23 @@ UNFINISHED_ROOT = "tests/unfinished"
 
 # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] The reason above
 # `HOST_SWEEP_WORKSPACE`: this module holds one row per test project.
+#: The project whose `test` target holds the `phi` confidentiality domain as the installed
+#: oneharness resolves this host's role files, and whose `test-host` target drives the
+#: domain's export checks through `oneharness domain export` over a rendered domain. A
+#: project of its own because each journey initialises a real domain and spends real
+#: sealed runs over stand-in providers, a cost `nx affected` can only keep off an
+#: unrelated edit where it is a separate project.
+PHI_DOMAIN_PROJECT = "phi-domain"
+#: Its config test target, which depends on the journey target so both run on pre-push.
+PHI_DOMAIN_SCOPED = "test"
+#: Its export-check journey target.
+PHI_DOMAIN_HOST_SCOPED = "test-host"
+#: The directory it owns, which every other project's tiers ignore.
+PHI_DOMAIN_ROOT = "tests/phi_domain"
+# llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
+
+# llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] The reason above
+# `HOST_SWEEP_WORKSPACE`: this module holds one row per test project.
 #: The project whose test target owns the journey over a `cancel` whose dispatch ends
 #: inside its grace period: a real launch through `just orchestrate`, cancelled over the
 #: real channel and waited to settlement. A project of its own for the
@@ -1063,6 +1092,7 @@ def catalogued_roots() -> dict[str, str]:
         SESSION_SETUP_PYPI_PROJECT: SESSION_SETUP_PYPI_ROOT,
         JUDGE_BAR_PROJECT: JUDGE_BAR_ROOT,
         UNFINISHED_PROJECT: UNFINISHED_ROOT,
+        PHI_DOMAIN_PROJECT: PHI_DOMAIN_ROOT,
         UNPUBLISHED_VIEW_PROJECT: UNPUBLISHED_VIEW_ROOT,
         UNWATCHED_PROJECT: UNWATCHED_ROOT,
         WRITEBACK_BUDGET_PROJECT: WRITEBACK_BUDGET_ROOT,

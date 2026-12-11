@@ -19,9 +19,10 @@ identity and reads the provider's own environment, and that is what answers the 
 Read the two together. `docs/onejudge-integration.md` states the merge rule and the
 reporting defect.
 
-The records are host-independent: `env_from` holds variable names rather than paths, and
-the config-file list and every `source` annotation are dropped, since a value moving
-between layers legitimately changes where it is reported from.
+The records are host-independent: `env_from` holds variable names rather than paths, the
+config-file list and every `source` annotation are dropped, since a value moving between
+layers legitimately changes where it is reported from, and the checkout's own path, which a
+domain check's resolved `cache_inputs` names, is written as `<checkout>`.
 """
 
 from __future__ import annotations
@@ -105,10 +106,17 @@ class ReportedMask(TypedDict):
     value: list[str] | None
 
 
+class ReportedBilling(TypedDict):
+    """A variant's resolved `billing`, `subscription` or `api-key`."""
+
+    value: str | None
+
+
 class Variant(TypedDict, total=False):
     """One authentication variant of a harness, narrowed to what is read here."""
 
     unset_env: ReportedMask
+    billing: ReportedBilling
 
 
 class Harness(TypedDict, total=False):
@@ -165,19 +173,36 @@ def _without_sources(node: Any) -> Any:
             return node
 
 
+#: What a record writes in place of this checkout's own path. oneharness resolves a
+#: domain check's relative `cache_inputs` against the declaring file, so the resolved
+#: report names this checkout, which is a different directory on every host and worktree.
+CHECKOUT_PLACEHOLDER = "<checkout>"
+
+
 def _comparable(resolved: EffectiveConfig) -> dict[str, Any]:
     """One effective config, reduced to what is a claim about this repository's routing."""
     stripped: dict[str, Any] = _without_sources(resolved)
     stripped.pop("config_files", None)
-    return stripped
+    relocated: dict[str, Any] = json.loads(
+        json.dumps(stripped).replace(json.dumps(str(REPO_ROOT))[1:-1], CHECKOUT_PLACEHOLDER)
+    )
+    return relocated
 
 
-def _variants(resolved: EffectiveConfig) -> dict[tuple[str, str], list[str]]:
-    """Each `(harness, variant)` this config resolves, mapped to its reported mask."""
+def _variants(
+    resolved: EffectiveConfig, *, billing: str = "subscription"
+) -> dict[tuple[str, str], list[str]]:
+    """Each `(harness, variant)` this config resolves on `billing`, mapped to its reported mask.
+
+    The API-key twins (`billing = "api-key"`) are the `phi` domain's, which a turn reaches
+    only sealed; each masks every plan-store credential whatever the role, which is
+    `test_every_api_key_twin_masks_every_credential_but_its_own_key`'s subject.
+    """
     return {
         (harness_id, variant_id): variant.get("unset_env", {}).get("value") or []
         for harness_id, harness in resolved.get("harness", {}).items()
         for variant_id, variant in harness.get("variant", {}).items()
+        if (variant.get("billing", {}).get("value") or "subscription") == billing
     }
 
 
@@ -196,7 +221,8 @@ def test_every_role_has_a_committed_record() -> None:
     assert not missing, (
         f"these role configs ship with no committed record, so nothing below compares "
         f"them: {missing}. Capture each with `oneharness config --config <file> "
-        f"--compact`, dropping `config_files` and every `source`."
+        f"--compact`, dropping `config_files` and every `source` and writing this "
+        f"checkout's path as `{CHECKOUT_PLACEHOLDER}`."
     )
 
     orphaned = [
@@ -374,3 +400,34 @@ def test_the_board_live_worker_carries_the_board_token_alone(oneharness_bin: str
         if linear_key not in masked
     ]
     assert not unmasked, f"{BOARD_LIVE_CONFIG}'s {unmasked} let {linear_key} travel"
+
+
+@pytest.mark.parametrize("config", ROLE_CONFIGS)
+def test_every_api_key_twin_masks_every_credential_but_its_own_key(
+    oneharness_bin: str, config: str
+) -> None:
+    """A `phi` twin carries its own API key and nothing a subscription or the store holds.
+
+    Whatever the role, plan-store roles included: a sealed turn may reach the store only
+    through an export its checks pass, never by holding the store's credential.
+    """
+    twins = _variants(_effective_config(oneharness_bin, REPO_ROOT / config), billing="api-key")
+    assert set(twins) == {
+        ("claude-code", "api-key"),
+        ("claude-code", "api-key-sonnet"),
+        ("codex", "api-key"),
+    }, f"{config} resolves twins {sorted(twins)}"
+    lost = [
+        f"{harness_id}:{variant_id} does not mask {name}"
+        for (harness_id, variant_id), masked in twins.items()
+        for name in (
+            *PLAN_STORE_CREDENTIALS,
+            "ANTHROPIC_AUTH_TOKEN",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+            "CODEX_API_KEY",
+            "OPENAI_API_KEY" if harness_id == "claude-code" else "ANTHROPIC_API_KEY",
+        )
+        if name not in masked
+    ]
+    assert not lost, f"{config}: {lost}"

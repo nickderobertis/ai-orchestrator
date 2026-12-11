@@ -85,6 +85,9 @@ from nx_inputs import (
     MARKER_TIER_ROOT,
     MERGE_POLICY_ROOT,
     MERGE_POLICY_SCOPED,
+    PHI_DOMAIN_HOST_SCOPED,
+    PHI_DOMAIN_ROOT,
+    PHI_DOMAIN_SCOPED,
     PLAN_STORE_ASSETS_ROOT,
     PLAN_STORE_ASSETS_SCOPED,
     PLAN_STORE_DEPENDENCY_READ_ROOT,
@@ -869,6 +872,8 @@ SUITE_TIERS = (
     # the tiers it describes; the unfinished project's timed tier sits beside its other
     # because the catalog is the domain.
     (f"{UNFINISHED_ROOT}/project.json", UNFINISHED_HOST_SCOPED),
+    (f"{PHI_DOMAIN_ROOT}/project.json", PHI_DOMAIN_SCOPED),
+    (f"{PHI_DOMAIN_ROOT}/project.json", PHI_DOMAIN_HOST_SCOPED),
     # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
     # catalog of test projects, where every project has its entry, and

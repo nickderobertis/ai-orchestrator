@@ -31,6 +31,7 @@
       "{workspaceRoot}/templates/dispatch-appendix.md",
       "{workspaceRoot}/scripts/onepipeline.sh",
       "{workspaceRoot}/scripts/dispatch-env.sh",
+      "{workspaceRoot}/scripts/phi-sealed-env.sh",
       "{workspaceRoot}/scripts/credentials-env.sh",
       "{workspaceRoot}/scripts/claude-alt-config-dir.sh",
       "{workspaceRoot}/scripts/codex-alt-home.sh",

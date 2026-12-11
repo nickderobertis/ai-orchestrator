@@ -62,6 +62,8 @@ from nx_inputs import (
     MARKER_TIER_ROOT,
     MERGE_POLICY_ROOT,
     MERGE_POLICY_WORKSPACE,
+    PHI_DOMAIN_ROOT,
+    PHI_DOMAIN_WORKSPACE,
     PLAN_STORE_ASSETS_ROOT,
     PLAN_STORE_ASSETS_WORKSPACE,
     PLAN_STORE_DEPENDENCY_READ_ROOT,
@@ -300,6 +302,13 @@ OWNED_PROJECTS = {
     # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     UNPUBLISHED_VIEW_ROOT: OwnedProject(key=UNPUBLISHED_VIEW_WORKSPACE, docs_tier=False),
     UNFINISHED_ROOT: OwnedProject(key=UNFINISHED_WORKSPACE, docs_tier=False),
+    # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
+    # catalog of test projects, where every project has its entry, and
+    # `tests/tree_scans/test_nx_cache_scope.py` fails when a project's tests fall outside
+    # the tiers it describes; the phi-domain entry sits beside the others' because the
+    # catalog is the domain.
+    PHI_DOMAIN_ROOT: OwnedProject(key=PHI_DOMAIN_WORKSPACE, docs_tier=False),
+    # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
     # catalog of test projects, where every project has its entry, and
     # `tests/tree_scans/test_nx_cache_scope.py` fails when a project's tests fall outside

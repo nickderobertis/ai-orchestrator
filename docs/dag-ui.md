@@ -167,9 +167,13 @@ run's work or plan with the reason "the run ended", so neither view keeps an ite
 nothing can act on.
 
 **Those controls are the whole of what the view acts through.** A run is acted on by
-its per-run **Stop**, a human
+its per-run **Stop**, a sealed node by its unseal with its domain's key, a human
 item by its raise, answer, batch of answers, completion and dismissal, its reopen and its note, and the host by its one host-wide
-shutdown; every other route the view calls reads. Every
+shutdown; every other route the view calls reads. The unseal is
+`POST /api/v2/runs/{run}/nodes/{node}/unsealed`, whose body alone carries the domain's
+key, read with `xxd -p -c 32` from the key file [docs/phi-domain.md](phi-domain.md) names;
+the page keeps it in the browser's password field for as long as `onepipeline-api serve
+--domain-key-ttl-days` says, and the domain audits every read. Every
 read lives in the project sidebar, the run's two tabs, **Run details**, **Host** and
 **Action items**.
 **Watching, adopting and shutting down one run or one session's runs are not the
@@ -320,7 +324,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.97.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.98.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, each launching session above the runs it launched
 with their child runs nested under them, question cards answered by choice or in a
@@ -392,7 +396,7 @@ answer *with*, and that is a third pin: a run's turn transcripts are written by 
 the version in force is whatever that release's own build resolved — and the
 installed engine says which that is, without a network or a clone: the npm platform
 package `onepipeline-cli` installs ships a CycloneDX SBOM under its `sboms/`, declaring
-one version per linked crate; on the adopted release that is **oneagentgraph 0.18.0**.
+one version per linked crate; on the adopted release that is **oneagentgraph 0.19.1**.
 
 The session-conversation producer landed in oneagentgraph 0.3.3, so what put it in
 force here was moving **`config/onepipeline.version`**, and installing a new

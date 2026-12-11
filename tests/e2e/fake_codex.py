@@ -13,7 +13,7 @@ them — exits 2 with clap's ``error: unexpected argument '<arg>' found`` and st
 whatever any variable below says; `APP_SERVER_RELEASE` names the codex release the accepted
 options were read from. It makes no directory check, as codex makes none for `app-server`.
 
-Ten environment variables steer it, and each exists because a journey has to
+These environment variables steer it, and each exists because a journey has to
 tell one outcome from another deterministically:
 
 * ``FAKE_CODEX_SERVES_APP_SERVER`` — an accepted `app-server` launch is served as codex
@@ -105,12 +105,31 @@ tell one outcome from another deterministically:
   turn; it is how a journey proves the caller hands the judge a temporary directory it
   removes.
 
+* ``FAKE_CODEX_ENV_LOG`` names a file each launch appends the sorted *names* of its
+  environment to, one JSON list per line and never a value: how a journey proves which
+  credentials an identity's launch was and was not handed. A launch whose ``CODEX_HOME``
+  holds a ``skills`` directory appends, beside that list, one JSON object mapping each
+  file under it to its SHA-256, which is how a journey proves a sealed home got exactly
+  the domain's skills.
+
+* ``FAKE_CODEX_USAGE_LIMIT`` — the launch starts a turn and fails it with codex's own
+  usage-limit ``turn.failed`` event, the one shape oneharness reads as exhausted quota
+  on this harness. It exists so a journey can prove a quota failure on an API-key
+  identity surfaces as a failure rather than being spent past.
+
+**`codex login --with-api-key` is answered as codex answers it.** A sealed turn on
+API-key billing first logs the key, given on stdin, into a fresh ``CODEX_HOME``; this
+writes the ``auth.json`` codex's file store writes for an API key and appends the login
+— its argv and whether a key arrived, never the key — to ``FAKE_CODEX_LOGIN_LOG`` when
+that names a file. The login is not a launch: it takes no attempt or answer.
+
 Keep this deterministic and stdlib-only — this file *is* the provider binary.
 """
 
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import os
 import subprocess
@@ -971,17 +990,57 @@ def llmlint_verdict(batch: Batch) -> str:
     return json.dumps(answered)
 
 
+# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] codex's API-key login file, auth_mode apikey beside the key, as read off the real codex's sealed CODEX_HOME in host-phi-domain's paid evidence turn. Reconciling it against the producer needs a paid login, and no committed test makes a paid turn, so it is re-taken by hand on a codex bump.  # noqa: E501 - a directive is one line
+def login_with_api_key() -> int:
+    """Store the key on stdin as codex's API-key login stores it, in its file store."""
+    key = sys.stdin.readline().strip()
+    if not key:
+        print("fake_codex: no API key on stdin", file=sys.stderr)
+        return 1
+    home = Path(os.environ.get("CODEX_HOME") or os.getcwd())
+    (home / "auth.json").write_text(
+        json.dumps({"auth_mode": "apikey", "OPENAI_API_KEY": key, "tokens": None}),
+        encoding="utf-8",
+    )
+    if log := os.environ.get("FAKE_CODEX_LOGIN_LOG"):
+        with open(log, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"argv": sys.argv[1:], "key_given": True}) + "\n")
+    print("Successfully logged in")
+    return 0
+
+
+# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
+
+
+#: The message codex's usage-limit `turn.failed` carries, in its stable phrasing.
+USAGE_LIMIT_MESSAGE = "You've hit your usage limit. Try again later."
+
+
 def main() -> int:
-    if sys.argv[1:] == ["--version"]:
-        # The oneharness-core the 0.5.14 oneagentgraph links probes the binary's version
-        # before a turn. A probe is not a launch: counting it would shift every scripted
-        # answer and `FAKE_CODEX_UNAVAILABLE_ATTEMPTS` onto the wrong turn.
-        print(VERSION)
-        return 0
-    if sys.argv[1:2] == ["app-server"]:
-        served = serve_app_server(sys.argv[2:])
-        if served is not None:
-            return served
+    match sys.argv[1:]:
+        case ["login", "--with-api-key"]:
+            return login_with_api_key()
+        case ["--version"]:
+            # The oneharness-core the 0.5.14 oneagentgraph links probes the binary's version
+            # before a turn. A probe is not a launch: counting it would shift every scripted
+            # answer and `FAKE_CODEX_UNAVAILABLE_ATTEMPTS` onto the wrong turn.
+            print(VERSION)
+            return 0
+        case ["app-server", *options]:
+            served = serve_app_server(options)
+            if served is not None:
+                return served
+    if env_log := os.environ.get("FAKE_CODEX_ENV_LOG"):
+        with open(env_log, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps(sorted(os.environ)) + "\n")
+            skills = Path(os.environ.get("CODEX_HOME") or "/nonexistent") / "skills"
+            if skills.is_dir():
+                digests = {
+                    str(path.relative_to(skills)): hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in sorted(skills.rglob("*"))
+                    if path.is_file()
+                }
+                stream.write(json.dumps(digests) + "\n")
     prompt = read_prompt(sys.argv[1:])
     batch = llmlint_batch(prompt)
     if batch is not None:
@@ -1004,6 +1063,13 @@ def main() -> int:
     launches = record_launch()
     run_on_marker(sys.argv[1:], prompt)
     hold()
+    if os.environ.get("FAKE_CODEX_USAGE_LIMIT") == "1":
+        print(json.dumps(TurnEvent(type="turn.started")), flush=True)
+        print(
+            json.dumps({"type": "turn.failed", "error": {"message": USAGE_LIMIT_MESSAGE}}),
+            flush=True,
+        )
+        return 1
     unavailable = int(os.environ.get("FAKE_CODEX_UNAVAILABLE_ATTEMPTS") or "0")
     if launches is not None and launches <= unavailable:
         print("fake_codex: the provider started and then failed", file=sys.stderr)

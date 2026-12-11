@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # The ONE definition of which resolvers establish a dispatch's environment — the `.env`
 # credentials, every Claude identity's config directory, the alternate Codex home, this
-# checkout's template root, the plan store's non-interactive setting and the decline seam —
+# checkout's template root, the plan store's non-interactive setting, the decline seam and
+# what a node sealed in the `phi` domain needs (scripts/phi-sealed-env.sh) —
 # sourced by scripts/onepipeline.sh at driver start, by scripts/dispatch-env-hook.sh
 # before every node-scope dispatch (ai-orchestrator#1109), and by
 # scripts/review-plan-item.sh before any of its judges starts, whatever shell ran it
@@ -24,6 +25,8 @@ DISPATCH_ENVIRONMENT_RESOLVERS=(
     "template-env.sh:export_template_root"
     "template-env.sh:export_noninteractive_plan_store"
     "decline-ruling-env.sh:export_decline_ruling"
+    # llmlint: ignore[code_lands_in_the_domain_that_owns_it] This table is the one definition of which resolvers establish a dispatch's environment, which `tests/test_dispatch_env_hook.py` holds every entry point to; a seam joins it by its row, as each resolver above did, and the phi helper's own logic stays in its own file.
+    "phi-sealed-env.sh:export_phi_sealed_environment"
 )
 
 # Every variable the resolvers established on the last call, in resolver order, so a
@@ -59,7 +62,8 @@ export_dispatch_environment() {
         # What each resolver established, read off the resolver's own record of it: the
         # credentials helper's parser leaves the names its file defines in
         # `env_file_names`, the identities helper declares its five indirections, and
-        # the Codex helper, each template helper and the decline helper export exactly one.
+        # the Codex helper, each template helper and the decline helper export exactly one,
+        # and the phi helper lists its names in `phi_sealed_environment_names`.
         case $function in
             export_host_credentials)
                 # shellcheck disable=SC2154  # left by read_env_file in credentials-env.sh
@@ -79,6 +83,11 @@ export_dispatch_environment() {
                 ;;
             export_decline_ruling)
                 dispatch_environment_names+=(ORCHESTRATOR_DECLINE_RULING)
+                ;;
+            # llmlint: ignore[code_lands_in_the_domain_that_owns_it] Each resolver's arm reads that resolver's own record of what it exported, as every arm above does; the arm names the record and nothing of the domain.
+            export_phi_sealed_environment)
+                # shellcheck disable=SC2154  # set by export_phi_sealed_environment in phi-sealed-env.sh
+                dispatch_environment_names+=("${phi_sealed_environment_names[@]}")
                 ;;
         esac
     done

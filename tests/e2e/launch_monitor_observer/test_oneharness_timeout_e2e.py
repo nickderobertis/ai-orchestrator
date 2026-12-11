@@ -163,9 +163,15 @@ PRIMARY_INDIRECTION = "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR"
 
 #: What each side's primary Claude identity masks: exactly what it masked while it read
 #: Claude's default directory, less `CLAUDE_CONFIG_DIR` itself, which it now maps in. The
-#: plan-store credentials stay unmasked on the three sides that read the plan store.
+#: plan-store credentials stay unmasked on the three sides that read the plan store. It
+#: masks every provider's API key, and the indirections the `phi` domain's API-key twins
+#: alone read them through, ahead of the subscription's own selectors.
 ANTHROPIC_SELECTORS = [
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -310,6 +316,27 @@ def _unmasked(node: Any, names: list[str]) -> Any:
             return {key: _unmasked(value, names) for key, value in node.items()}
         case _:
             return node
+
+
+def _subscriptions(harness: dict[str, Any]) -> dict[str, Any]:
+    """``harness`` without the `phi` domain's API-key twins (`billing = "api-key"`).
+
+    A twin is reached only by a turn sealed in that domain, and each role states what its
+    sealed side needs of one — the judge its read-only grant and its Codex arguments — so
+    the role-to-role equivalences below are claims about the subscription identities.
+    `tests/phi_domain/test_phi_config_e2e.py` holds the twins.
+    """
+    return {
+        name: {
+            **routing,
+            "variant": {
+                variant: settings
+                for variant, settings in routing.get("variant", {}).items()
+                if (settings.get("billing", {}).get("value") or "subscription") != "api-key"
+            },
+        }
+        for name, routing in harness.items()
+    }
 
 
 def _with_command_ceiling(harness: dict[str, Any]) -> dict[str, Any]:
@@ -700,10 +727,9 @@ def test_every_side_resolves_its_intended_effective_deadline(
         "oneharness.judge.toml carries the worker's shell-command ceiling itself, so the "
         "follow-up role's copy of it is no difference from the judge at all"
     )
-    assert (
-        _with_command_ceiling(_unmasked(judge_routing["harness"], PLAN_STORE_CREDENTIALS))
-        == follow_up_routing["harness"]
-    ), (
+    assert _with_command_ceiling(
+        _unmasked(_subscriptions(judge_routing["harness"]), PLAN_STORE_CREDENTIALS)
+    ) == _subscriptions(follow_up_routing["harness"]), (
         "every identity of oneharness.follow-up.toml must carry oneharness.judge.toml's model, "
         "environment and masks exactly, less the masks on the plan-store credentials and with "
         "the worker's one-hour shell-command ceiling as its Codex arguments in place of the "
@@ -711,7 +737,9 @@ def test_every_side_resolves_its_intended_effective_deadline(
         "tool set, which only the supervisory roles carry"
     )
     still_masked = [
-        name for name in PLAN_STORE_CREDENTIALS if name in json.dumps(follow_up_routing["harness"])
+        name
+        for name in PLAN_STORE_CREDENTIALS
+        if name in json.dumps(_subscriptions(follow_up_routing["harness"]))
     ]
     assert not still_masked, (
         f"an identity of oneharness.follow-up.toml still masks {still_masked}, which the "
@@ -730,19 +758,22 @@ def test_every_side_resolves_its_intended_effective_deadline(
             continue
         intended = worker_routing[field]
         if field == "harness":
-            intended = _unmasked(intended, [BOARD_TOKEN])
+            intended = _subscriptions(_unmasked(intended, [BOARD_TOKEN]))
         if field == "sync":
             # `oneharness.toml`'s `[[sync.hooks]]` render the user's own session hooks into
             # the checkout's synced files; no dispatch routes through them.
             intended = {**intended, "hooks": {"value": None}}
-        assert board_live_routing[field] == intended, (
+        actual = board_live_routing[field]
+        if field == "harness":
+            actual = _subscriptions(actual)
+        assert actual == intended, (
             f"oneharness.board-live.toml's `{field}` resolves {board_live_routing[field]}, not "
             f"oneharness.toml's {intended}: it must be the worker's routing verbatim with only "
             f"the {BOARD_TOKEN} mask removed"
         )
     board_live_masks = {
         f"{harness}:{name}": variant["unset_env"]["value"] or []
-        for harness, routing in board_live_routing["harness"].items()
+        for harness, routing in _subscriptions(board_live_routing["harness"]).items()
         for name, variant in routing.get("variant", {}).items()
     }
     assert set(board_live_masks) >= set(INTENDED_CHAINS["board-live worker"])
