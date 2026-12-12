@@ -424,6 +424,15 @@ skills = [
 # The domain-private block and allow declaration every scan and the export judge read,
 # at `$ONEHARNESS_DOMAIN_FILES/privateterms.yaml` while a live area is open.
 files = ["privateterms.yaml"]
+# The browser profiles holding the DAG view's remembered domain key, this host's literal
+# paths since `protect` takes only absolute ones: every agent outside the domain is denied a
+# tool call naming them (`oneharness domain guard`), while the browser reads its own profile
+# and still unlocks the view.
+protect = [
+    "/home/nick.guest/.config/chromium",
+    "/home/nick.guest/.config/google-chrome",
+    "/home/nick.guest/.mozilla/firefox",
+]
 
 # Every kind content can leave the domain under — `branch`, `question`, `proposal` and
 # `reply`, the engine's, and `follow-up`, onefollowup's — passes the same two blocking

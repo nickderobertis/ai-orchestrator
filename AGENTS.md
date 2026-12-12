@@ -935,8 +935,7 @@ self-dispatch result.
 ## Stack and composition
 
 A configuration layer over published CLIs, kept as an Nx workspace for its computation
-cache and uniform target set — closest to a skills-repo shape (determinism-vs-judgment
-split, validate-in-gate, narrow allowlist), applied to onejudge configs and personas.
+cache and uniform target set — a skills-repo shape applied to onejudge configs and personas.
 Bash for the recipes' wrappers, the harness routing, and provisioning; Python (uv,
 ruff, mypy, pytest) for the small `orchestrator/` package — the label contract, the
 redaction rule, and the suite that proves this layer; YAML, JSON, and TOML for
@@ -984,6 +983,7 @@ lands. The
 - No secrets or credentials in the tree: harness credentials live in the environment,
   referenced by name, and the manager's allowlist, `config/manager-allowlist.toml`, stays
   narrow.
+- Never read the `phi` domain's root, key or keyring outside a session cleared for it.
 
 ## Tests are context engineering
 

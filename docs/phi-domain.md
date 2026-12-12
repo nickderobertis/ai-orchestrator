@@ -101,6 +101,35 @@ To unseal a node in the DAG view, read the key with `xxd -p -c 32
 /var/lib/oneharness/keys/phi.key`. Back the file up the way you
 back up any credential: losing it loses every record the domain holds.
 
+### Setting the domain key once in the DAG view's browser
+
+Unseal any `phi` node in the DAG view and paste the key that `xxd` printed into its
+password field. The page remembers it in the browser's own password storage for as long
+as `onepipeline-api serve --domain-key-ttl-days` says, which is a month by default. A
+password manager can fill the field, because it is a standard password field. Every later
+unseal in that browser then uses the remembered key, and the domain audits each read.
+
+### Other agents are kept out
+
+Every agent outside the domain is turned away from it. That covers a person's own
+subscription sessions, every dispatch and every monitor:
+
+- **A pre-tool hook.** `oneharness.toml` registers `oneharness domain guard` for Claude
+  Code and Codex, and `oneharness sync` renders it into `.claude/settings.json` and
+  `.codex/hooks.json`. It denies any tool call that names the domain root, the key file
+  or a browser profile that `protect` in `[domains.phi]` lists, unless the session runs
+  inside `phi`. It denies a keyring lookup inside `phi` too, because the key is read from
+  its file.
+- **Static deny rules.** `config/manager-allowlist.toml` has a `denied_tools` list that
+  `just sync-allowlist` renders. It denies Claude Code's file tools the key directory,
+  the domain's encrypted stores (`history/`, `files/`, `audit.jsonl`) and the protected
+  profiles. These rules never cover the root as a whole, because a sealed run works in
+  its `live/` area.
+
+`protect` holds this host's browser profile directories as literal absolute paths.
+Another host edits that list to name its own browsers. Only agents' tool calls are
+denied: the browser reads its own profile directly and still fills in the key.
+
 ### The private-terms declaration
 
 `config/phi/privateterms.template.yaml` holds no private value. Its blocking `terms` and

@@ -117,3 +117,16 @@ harnesses = ["claude-code", "codex"]
 command = "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}"
 event = "turn-end"
 harnesses = ["claude-code", "codex"]
+
+# **Every agent outside a confidentiality domain is turned away from it.** The installed
+# oneharness's `domain guard` reads a pre-tool payload and denies a call naming a declared
+# domain's root, key or `protect` path unless the session runs inside that domain
+# (`ONEHARNESS_DOMAIN`), and a keyring lookup everywhere, the key being read from its file. Rendered into the same two files as the
+# recording hooks, so it holds a person's own sessions and every dispatch in a checkout of
+# this repository; a session running inside `phi` is admitted by that same check.
+# `tests/phi_domain/test_phi_guard_e2e.py` runs the synced command on both harnesses, and
+# `tests/manager_allowlist/test_recording_hooks.py` holds the synced files to this entry.
+[[sync.hooks]]
+command = "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" domain guard --format {harness}"
+event = "pre-tool"
+harnesses = ["claude-code", "codex"]

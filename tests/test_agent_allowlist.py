@@ -214,20 +214,28 @@ def _covered(invocation: Invocation, rules: list[str], tool: str) -> bool:
     return all(any(_matches(p, part) for p in codex) for part in _parts(_filled(invocation)))
 
 
-def test_the_source_holds_an_allow_list_and_nothing_else() -> None:
-    """No `denied_tools`: a deny rule binds a bypass-mode dispatch, and Codex's rendering is
-    held to allow decisions only. No hooks, settings, or run configuration either — a
-    top-level `allowed_tools` among them, which oneharness reads as a run-level allowlist
-    that `sync` never renders."""
+def test_the_source_holds_an_allow_list_and_the_domain_deny_list_and_nothing_else() -> None:
+    """One allow list and one `denied_tools` list: a deny rule binds a bypass-mode dispatch,
+    and Codex's rendering reaches a dispatched Codex side, so the only deny rules are the `phi`
+    domain's file-tool rules every agent is held to alike (manager ruling a278), which
+    `tests/phi_domain/test_phi_guard_e2e.py` holds to exactly the domain's paths. No hooks,
+    settings, or run configuration either — a top-level `allowed_tools` among them, which
+    oneharness reads as a run-level allowlist that `sync` never renders."""
     source = _source()
     assert set(source) == {"sync"}, (
         f"{SOURCE.name} declares {sorted(set(source) - {'sync'})} outside `[sync]`; the "
-        "manager's allowlist is a synced allow list and nothing else"
+        "manager's allowlist is a synced allow and deny list and nothing else"
     )
     sync = source["sync"]
-    assert isinstance(sync, dict) and set(sync) == {"allowed_tools"}, (
-        f"{SOURCE.name}'s `[sync]` declares {sorted(set(sync) - {'allowed_tools'})}; the "
-        "manager's allowlist is an allow list and nothing else"
+    assert isinstance(sync, dict) and set(sync) == {"allowed_tools", "denied_tools"}, (
+        f"{SOURCE.name}'s `[sync]` declares {sorted(set(sync))}; the manager's allowlist is "
+        "an allow list and the domain's deny list and nothing else"
+    )
+    denied = sync["denied_tools"]
+    assert isinstance(denied, list) and denied, f"{SOURCE.name} denies nothing"
+    assert all(re.fullmatch(r"(Read|Edit)\((//|~/)[^()]+\)", rule) for rule in denied), (
+        f"{SOURCE.name} denies {denied}; a deny rule is a file-tool rule over a domain path, "
+        "never a command a manager runs"
     )
 
 
@@ -425,14 +433,17 @@ def _settings() -> dict[str, Any]:
     return loaded
 
 
-def test_the_rendering_leaves_the_session_start_hook_and_an_empty_deny_list() -> None:
+def test_the_rendering_leaves_the_session_start_hook_and_only_the_domain_deny_list() -> None:
     settings = _settings()
     assert settings["hooks"]["SessionStart"] == SESSION_START_HOOKS, (
         "the SessionStart hook is not the session setup registered before the allowlist moved; "
         "the sync holds the permission lists alone"
     )
-    assert settings["permissions"].get("deny") == [], (
-        "`.claude/settings.json` carries deny rules, which bypass mode still honours"
+    sync = _source()["sync"]
+    assert isinstance(sync, dict)
+    assert settings["permissions"].get("deny") == sync["denied_tools"], (
+        "`.claude/settings.json` carries deny rules beyond the domain's, which bypass mode "
+        "still honours"
     )
 
 

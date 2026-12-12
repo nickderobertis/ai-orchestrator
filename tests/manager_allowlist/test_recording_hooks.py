@@ -6,7 +6,8 @@ sync` renders from them, committed so that a person's own Claude Code or Codex s
 this checkout records itself. `oneharness sync --check` cannot hold them alone: it unions
 lists, so an entry added by hand passes it, and it also reports `.codex/rules`, which
 another source owns. So the drift check strips every recording entry from a scratch copy
-of both files, lets the real verb render them back from `oneharness.toml`, and compares
+of both files, and the domain guard entry beside them, lets the real verb render them back
+from `oneharness.toml`, and compares
 the result with what is committed — a missing, an altered and a hand-added entry alike.
 
 The journey runs each committed recording command exactly as the file holds it, from this
@@ -49,6 +50,10 @@ SHELLS = {"claude-code": "bash", "codex": "sh"}
 #: What marks an entry as one of the four recording hooks rather than another hook the
 #: same file carries, such as the stop guard.
 RECORDING = "history record"
+#: What marks the confidentiality domain guard, the other hook `oneharness.toml` declares.
+DOMAIN_GUARD = "domain guard"
+#: Every hook `oneharness.toml` declares, which the drift check renders back from it.
+SYNCED = (RECORDING, DOMAIN_GUARD)
 
 
 def _environment(**extra: str) -> dict[str, str]:
@@ -62,15 +67,15 @@ def _environment(**extra: str) -> dict[str, str]:
     return environment
 
 
-def _strip_recording(document: dict[str, Any]) -> dict[str, Any]:
-    """`document` without any hook group running a recording command, and without an event
-    that leaves empty."""
+def _strip_synced(document: dict[str, Any]) -> dict[str, Any]:
+    """`document` without any hook group running a command `oneharness.toml` declares, and
+    without an event that leaves empty."""
     hooks: dict[str, list[dict[str, Any]]] = document.get("hooks", {})
     for event in list(hooks):
         kept = [
             group
             for group in hooks[event]
-            if not any(RECORDING in hook["command"] for hook in group["hooks"])
+            if not any(marker in hook["command"] for hook in group["hooks"] for marker in SYNCED)
         ]
         if kept:
             hooks[event] = kept
@@ -88,12 +93,12 @@ class Drift(NamedTuple):
 
 def _drift(committed_root: Path, scratch: Path) -> dict[str, Drift]:
     """Each hook file under `committed_root` that differs from what `oneharness sync`
-    renders from `oneharness.toml` over its non-recording content, as (committed, synced)."""
+    renders from `oneharness.toml` over the content it does not declare, as (committed, synced)."""
     for relative in HOOK_FILES.values():
         committed = json.loads((committed_root / relative).read_text(encoding="utf-8"))
         (scratch / relative).parent.mkdir(parents=True, exist_ok=True)
         (scratch / relative).write_text(
-            json.dumps(_strip_recording(committed), indent=2) + "\n", encoding="utf-8"
+            json.dumps(_strip_synced(committed), indent=2) + "\n", encoding="utf-8"
         )
     synced = subprocess.run(
         [
@@ -127,10 +132,12 @@ def _drift(committed_root: Path, scratch: Path) -> dict[str, Drift]:
     return differences
 
 
-def test_the_committed_recording_hooks_are_what_oneharness_sync_writes(tmp_path: Path) -> None:
+def test_the_committed_recording_and_guard_hooks_are_what_oneharness_sync_writes(
+    tmp_path: Path,
+) -> None:
     differences = _drift(REPO_ROOT, tmp_path)
     assert not differences, (
-        "the committed recording hooks differ from what `oneharness sync` writes from "
+        "the committed recording and guard hooks differ from what `oneharness sync` writes from "
         f"oneharness.toml; edit oneharness.toml and re-run `oneharness sync`, never a "
         f"rendered file: {json.dumps(differences, indent=2)}"
     )
@@ -150,6 +157,10 @@ def _alter_command(document: dict[str, Any]) -> None:
     document["hooks"]["Stop"][-1]["hooks"][0]["command"] += " --hand-edited"
 
 
+def _alter_guard(document: dict[str, Any]) -> None:
+    document["hooks"]["PreToolUse"][0]["hooks"][0]["command"] += " --hand-edited"
+
+
 @pytest.mark.parametrize(
     ("harness", "edit"),
     [
@@ -157,6 +168,8 @@ def _alter_command(document: dict[str, Any]) -> None:
         ("claude-code", _alter_command),
         ("codex", _drop_codex_answer_matcher),
         ("codex", _alter_command),
+        ("claude-code", _alter_guard),
+        ("codex", _alter_guard),
     ],
 )
 def test_drift_in_either_hook_file_is_reported(

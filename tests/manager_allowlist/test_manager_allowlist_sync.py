@@ -184,8 +184,8 @@ def test_the_sync_reports_unmapped_each_exact_grant_and_path_rule_left_to_claude
 
 
 def _source_rules() -> list[str]:
-    rules = tomllib.loads(SOURCE.read_text(encoding="utf-8"))["sync"]["allowed_tools"]
-    assert isinstance(rules, list)
+    sync = tomllib.loads(SOURCE.read_text(encoding="utf-8"))["sync"]
+    rules = [*sync["allowed_tools"], *sync["denied_tools"]]
     return [str(rule) for rule in rules]
 
 

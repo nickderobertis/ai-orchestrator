@@ -24,6 +24,8 @@
       "{workspaceRoot}/uv.lock",
       "{workspaceRoot}/config/oneharness.version",
       "{workspaceRoot}/oneharness*.toml",
+      "{workspaceRoot}/.codex/hooks.json",
+      "{workspaceRoot}/.claude/settings.json",
       "{workspaceRoot}/config/phi/**/*",
       "{workspaceRoot}/scripts/phi-sealed-env.sh",
       "{workspaceRoot}/scripts/phi-export-check.sh",

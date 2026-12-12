@@ -203,6 +203,9 @@ runner; it announces itself as an unrelated test failing. One command rules it o
 
 **If a rule looks wrong or misapplied, say so with evidence rather than editing it.**
 
+**Never read the `phi` domain's root, its key or the keyring outside a session cleared for
+that domain.**
+
 **One suppression policy, and this is the whole of it.** A site-scoped `ignore` directive
 is permitted where the rule is genuinely misapplied at that site **and** the directive
 carries a substantive reason saying why. What is forbidden is silencing a finding you

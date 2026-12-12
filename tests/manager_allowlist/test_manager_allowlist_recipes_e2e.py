@@ -310,7 +310,7 @@ def test_sync_allowlist_puts_both_renderings_back_to_exactly_the_source(tmp_path
     assert "Bash(just stop:*)" not in after["permissions"]["allow"]
     assert "Bash(just probe-journey:*)" in after["permissions"]["allow"]
     assert after["hooks"] == before["hooks"], "the sync moved a hook it was never handed"
-    assert after["permissions"]["deny"] == []
+    assert after["permissions"]["deny"] == before["permissions"]["deny"] != []
     rules = (checkout / CODEX_RULES).read_text(encoding="utf-8")
     assert 'prefix_rule(pattern=["just", "probe-journey"], decision="allow")' in rules
     assert "unmapped" in synced.stdout + synced.stderr, (

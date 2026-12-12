@@ -22,6 +22,16 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" domain guard --format claude-code",
+            "type": "command"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [
@@ -161,6 +171,21 @@
       "Bash(git clone:*)",
       "Read(~/.onevcs/workspaces/*/runs/*/worktree/.logs/*.log)"
     ],
-    "deny": []
+    "deny": [
+      "Read(//var/lib/oneharness/keys/**)",
+      "Edit(//var/lib/oneharness/keys/**)",
+      "Read(//var/lib/oneharness/domains/*/history/**)",
+      "Edit(//var/lib/oneharness/domains/*/history/**)",
+      "Read(//var/lib/oneharness/domains/*/files/**)",
+      "Edit(//var/lib/oneharness/domains/*/files/**)",
+      "Read(//var/lib/oneharness/domains/*/audit.jsonl)",
+      "Edit(//var/lib/oneharness/domains/*/audit.jsonl)",
+      "Read(~/.config/chromium/**)",
+      "Edit(~/.config/chromium/**)",
+      "Read(~/.config/google-chrome/**)",
+      "Edit(~/.config/google-chrome/**)",
+      "Read(~/.mozilla/firefox/**)",
+      "Edit(~/.mozilla/firefox/**)"
+    ]
   }
 }

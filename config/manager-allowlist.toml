@@ -5,9 +5,11 @@
 # `just sync-allowlist`, which renders it into `.claude/settings.json` and
 # `.codex/rules/oneharness.rules`.
 #
-# Loaded only by `--config`, so no dispatch runs under it. `[sync] allowed_tools` and nothing
-# else: a deny rule would still bind a bypass-mode dispatch, and a dispatched Codex side in a
-# linked worktree loads the Codex rendering, which must hold allow decisions only. The list sits
+# Loaded only by `--config`, so no dispatch runs under it. `[sync] allowed_tools`, and beside
+# it one `denied_tools` list and nothing else: a deny rule still binds a bypass-mode dispatch,
+# and a dispatched Codex side in a linked worktree loads the Codex rendering, so the only deny
+# rules are the ones meant to bind every agent alike — the `phi` domain's stores and key and
+# the browser profiles that remember it (manager ruling a278; docs/phi-domain.md). The lists sit
 # under `[sync]` because that is the only place `oneharness sync` reads; outside it, oneharness
 # reads `allowed_tools` as a run-level allowlist, which `sync` never renders.
 
@@ -159,4 +161,28 @@ allowed_tools = [
     # outside it otherwise.
     # llmlint: ignore[least_privilege_grants] `Read` of a worker's stage logs: the tool only reads, and the pattern is confined to `.log` files in a session worktree's `.logs/`, which every stage writes with credential values redacted; a worktree's path changes per dispatch, so no narrower spelling names the live one.
     "Read(~/.onevcs/workspaces/*/runs/*/worktree/.logs/*.log)",
+]
+
+# What no session opens with a file tool, so a static deny loses nothing: the domain key
+# directory, each domain's encrypted stores (its sealed history, shared files and read audit;
+# never its root whole, whose `live/` area a sealed run works in) and the browser profiles
+# holding the DAG view's remembered domain key. `oneharness domain guard`, the pre-tool hook
+# `oneharness.toml` registers for both harnesses, is what tells a session inside the domain
+# from one outside, and the one that turns away keyring lookups; these rules hold Claude Code's
+# file tools even if that hook cannot run. Codex has no spelling for a path glob.
+denied_tools = [
+    "Read(//var/lib/oneharness/keys/**)",
+    "Edit(//var/lib/oneharness/keys/**)",
+    "Read(//var/lib/oneharness/domains/*/history/**)",
+    "Edit(//var/lib/oneharness/domains/*/history/**)",
+    "Read(//var/lib/oneharness/domains/*/files/**)",
+    "Edit(//var/lib/oneharness/domains/*/files/**)",
+    "Read(//var/lib/oneharness/domains/*/audit.jsonl)",
+    "Edit(//var/lib/oneharness/domains/*/audit.jsonl)",
+    "Read(~/.config/chromium/**)",
+    "Edit(~/.config/chromium/**)",
+    "Read(~/.config/google-chrome/**)",
+    "Edit(~/.config/google-chrome/**)",
+    "Read(~/.mozilla/firefox/**)",
+    "Edit(~/.mozilla/firefox/**)",
 ]
