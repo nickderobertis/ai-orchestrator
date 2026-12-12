@@ -1,0 +1,10 @@
+# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] anonymizer-core's workflow schema is restated here because no oneanonymizer release exists yet to reconcile against: the host installs none until host-anonymizer-adoption adopts its first, when its own `oneanonymizer workflow validate` over these files replaces the stand-in's copy of the schema.
+# The workflow `scripts/phi-quick-scan.sh` scans a sealed worker's diff with before it ends
+# a turn: the pattern-only Presidio step and the domain's shared private-terms list (handed
+# as `ONEANONYMIZER_PRIVATETERMS_LEVELS`), with the worker's replacement map's real values
+# as known values. No clinical model, so it is fast; `export.yaml` stays the gate.
+schema_version: 1
+steps:
+  presidio: {uses: presidio@1}
+  privateterms: {uses: privateterms}
+# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]

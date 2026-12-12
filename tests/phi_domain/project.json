@@ -10,9 +10,12 @@
   "implicitDependencies": [
     "support-conftest",
     "support-fake-codex",
+    "support-follow-up-store",
+    "support-follow-up-variables",
     "support-harness-configs",
     "support-harness-indirections",
     "support-plan-store-credentials",
+    "support-probe-run-root",
     "support-project-fixtures",
     "support-stand-in-claude",
     "support-waits"
@@ -44,7 +47,19 @@
       "{workspaceRoot}/skills/phi-export-review/**/*",
       "{workspaceRoot}/orchestrator/gate_impact.py",
       "{workspaceRoot}/orchestrator/redaction.py",
-      "{workspaceRoot}/orchestrator/root.py"
+      "{workspaceRoot}/orchestrator/root.py",
+      "{workspaceRoot}/graphs/phi-node-scope.yaml",
+      "{workspaceRoot}/graphs/node-scope.yaml",
+      "{workspaceRoot}/config/onejudge.base.yaml",
+      "{workspaceRoot}/config/oneagentgraph.version",
+      "{workspaceRoot}/scripts/phi-scan.sh",
+      "{workspaceRoot}/scripts/phi-quick-scan.sh",
+      "{workspaceRoot}/scripts/comparison-base.sh",
+      "{workspaceRoot}/config/onefollowup.version",
+      "{workspaceRoot}/config/onepipeline.version",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/bun.lock",
+      "{workspaceRoot}/onetaskgraph.yaml"
     ]
   },
   "targets": {
@@ -61,10 +76,15 @@
         {
           "input": "testSupport",
           "projects": [
+            "support-boundary-home",
             "support-conftest",
+            "support-engine-writeback-keys",
+            "support-fake-codex",
+            "support-follow-up-store",
             "support-follow-up-variables",
             "support-harness-configs",
             "support-harness-indirections",
+            "support-no-paid-provider",
             "support-nx-inputs",
             "support-onejudge-bundle",
             "support-onevcs-state-snapshot",
@@ -74,10 +94,16 @@
             "support-plan-store-cache",
             "support-plan-store-credentials",
             "support-plan-store-user-layer",
+            "support-plan-words",
             "support-pooled-server-state",
+            "support-probe-run-root",
+            "support-project-fixtures",
+            "support-published-tools",
             "support-pytest-temp-root",
             "support-registered-checkouts",
             "support-short-state",
+            "support-stand-in-claude",
+            "support-user-turns",
             "support-waits"
           ]
         }

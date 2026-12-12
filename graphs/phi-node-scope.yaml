@@ -1,0 +1,29 @@
+# The agent graph a plan node that works on protected health information names as its
+# `agent_graph`: `graphs/node-scope.yaml`'s one worker under its simulated-user judge,
+# sealed in the `phi` confidentiality domain (`domain: phi`), with a second judge beside
+# that one — `scripts/phi-scan.sh`, onejudge's existing command judge, which scans every
+# worker turn's diff with `oneanonymizer` and hands the worker its findings until the scan
+# passes. Sealed, the worker and its reviewer run only on their roles' API-key twins, and
+# the node shows outside the domain as activity alone. docs/phi-domain.md is the account.
+#
+# Every ref below is relative to THIS file's directory, not the working directory.
+#
+# Schema 14 is the first whose member may carry `domain`.
+version: 14
+name: phi-node-scope
+members:
+  worker:
+    kind: onejudge
+    base_config: ../config/onejudge.base.yaml
+    agent:
+      oneharness_config: ../oneharness.toml
+    # The reviewer first, so its session and control address stay the panel's first.
+    judge:
+      - oneharness_config: ../oneharness.judge.toml
+      - command: [../scripts/phi-scan.sh]
+        label: phi-scan
+    # Not node-scope's `bypass`: a sealed worker runs on its API-key twins' own allowlist
+    # (`--permission-mode dontAsk` with `--allowedTools`), and the member's `mode` is stamped
+    # into its worker config, where `bypass` makes every sealed turn fail before it starts.
+    mode: default
+    domain: phi

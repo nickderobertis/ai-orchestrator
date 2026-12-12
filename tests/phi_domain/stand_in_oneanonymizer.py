@@ -4,7 +4,8 @@
 `phi` domain's `deidentify` export check is proven against this. It is put on `PATH` as an
 executable wrapper (`write_stand_in`), and does what a journey needs to read back:
 
-* **It records every call** — argv, working directory, `ONEANONYMIZER_PLUGINS_DATA_DIR`,
+* **It records every call** that may write the record — argv, working directory,
+  `ONEANONYMIZER_PLUGINS_DATA_DIR`,
   and the text of every file the call names (the workflow, the scanned paths, the `--json`
   content, the known values, the ignore file and each `privateterms.levels` declaration) —
   one JSON line apiece to the file `STAND_IN_ONEANONYMIZER_RECORD` names.
@@ -18,12 +19,26 @@ executable wrapper (`write_stand_in`), and does what a journey needs to read bac
   format. `--emit values` prints each finding's value on its own line, and the values of
   `STAND_IN_ONEANONYMIZER_TOUCHED` found in the input are findings for that purpose,
   which is how a journey scripts the values a session "touched".
+* **It scans a diff.** `scan --git-diff BASE` scans what the working tree's diff against
+  `BASE` adds — every added line of `git diff BASE` and every untracked file — in the
+  directory it runs in. A value the repository's `.oneanonymizer-ignore.yaml` lists is no
+  finding there (the ignore file is read as it stands in the working tree), but a known
+  value is, however it is ignored. `--replacement-map FILE`'s real values, the map's keys,
+  are known values.
+* **It reads `ONEANONYMIZER_PRIVATETERMS_LEVELS`** as the real CLI's environment layer
+  does: colon-separated declarations, each read like a `--privateterms-levels` one, and the
+  variable's value recorded. A declaration's `public_terms` and `public_patterns` allow:
+  a blocking match that a public entry covers is no finding.
+* **It syncs ignores.** `ignores sync --replacement-map FILE` adds each fake the map names
+  to the working directory's `.oneanonymizer-ignore.yaml`, each with a reason, keeping
+  what the file already lists.
 * ``STAND_IN_ONEANONYMIZER_REJECT`` set to ``1`` makes every scan a finding: the stand-in
   changed in place to one that rejects the content.
 * ``STAND_IN_ONEANONYMIZER_ERROR_ON`` naming a workflow's file name makes every scan with
   that workflow exit 2, as a plugin that fails to load does.
 
-It writes nothing anywhere but the record, and reaches no network.
+It writes nothing but the record and, for `ignores sync`, the ignore file, and reaches no
+network.
 """
 
 from __future__ import annotations
@@ -31,6 +46,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -38,7 +54,7 @@ from typing import Literal
 
 import yaml
 
-# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] anonymizer-core's workflow schema, CLI options and private-terms declaration shape are restated here because no oneanonymizer release exists yet to read them from or reconcile against: the host installs none until its first release is adopted, when a journey over the real CLI replaces this stand-in. Until then the task's own statement of the contract is the one source these copy.  # noqa: E501 - a directive is one line
+# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] anonymizer-core's workflow schema, CLI options and environment layer, private-terms declaration, ignore file and replacement-map shapes are restated here because no oneanonymizer release exists yet to read them from or reconcile against: the host installs none until its first release is adopted, when a journey over the real CLI replaces this stand-in. Until then the task's own statement of the contract is the one source these copy.  # noqa: E501 - a directive is one line
 #: The keys a step may carry, by anonymizer-core's step-graph schema.
 STEP_KEYS = frozenset({"uses", "with", "needs", "policy"})
 
@@ -84,6 +100,8 @@ class Inputs:
     json: str | None = None
     paths: dict[str, str] | None = None
     known_values: str | None = None
+    replacement_map: str | None = None
+    git_diff: str | None = None
     ignores: str | None = None
     privateterms_levels: list[str] | None = None
 
@@ -95,6 +113,7 @@ class CallRecord:
     argv: list[str]
     cwd: str
     plugins_data_dir: str | None
+    privateterms_levels_env: str | None = None
     inputs: Inputs = field(default_factory=Inputs)
     findings: int | None = None
     error: str | None = None
@@ -105,7 +124,7 @@ class CallRecord:
         record = {
             key: value
             for key, value in asdict(self).items()
-            if value is not None or key == "plugins_data_dir"
+            if value is not None or key in ("plugins_data_dir", "privateterms_levels_env")
         }
         record["inputs"] = {
             key: value for key, value in asdict(self.inputs).items() if value is not None
@@ -183,22 +202,83 @@ def strings(value: object) -> list[str]:
             return []
 
 
-def blocking(declarations: list[str]) -> tuple[list[str], list[str]]:
-    """The blocking terms and patterns of every `privateterms.levels` declaration."""
-    terms: list[str] = []
-    patterns: list[str] = []
+@dataclass
+class Declared:
+    """What every `privateterms.levels` declaration blocks and allows, merged."""
+
+    terms: list[str] = field(default_factory=list)
+    patterns: list[str] = field(default_factory=list)
+    public_terms: list[str] = field(default_factory=list)
+    public_patterns: list[str] = field(default_factory=list)
+
+    def public(self, value: str) -> bool:
+        return value in self.public_terms or any(
+            re.fullmatch(pattern, value) for pattern in self.public_patterns
+        )
+
+
+def _entries(document: dict[str, object], key: str, field_name: str) -> list[str]:
+    entries = document.get(key) or []
+    if not isinstance(entries, list):
+        raise Usage(f"a privateterms declaration's {key} is a list")
+    values = [
+        entry if isinstance(entry, str) else str(entry.get(field_name, ""))
+        for entry in entries
+        if isinstance(entry, str | dict)
+    ]
+    return [value for value in values if value]
+
+
+def declared(declarations: list[str]) -> Declared:
+    """The blocking and public terms and patterns of every `privateterms.levels` declaration."""
+    merged = Declared()
     for text in declarations:
-        document = yaml.safe_load(text) or {}
+        try:
+            document = yaml.safe_load(text) or {}
+        except yaml.YAMLError as error:
+            raise Usage(f"a privateterms declaration is not YAML: {error}") from error
         if not isinstance(document, dict):
             raise Usage("a privateterms declaration is a mapping")
-        for entry in document.get("terms") or []:
-            terms.append(entry if isinstance(entry, str) else str(entry.get("value", "")))
-        for entry in document.get("patterns") or []:
-            patterns.append(entry if isinstance(entry, str) else str(entry.get("pattern", "")))
-    return [term for term in terms if term], [pattern for pattern in patterns if pattern]
+        merged.terms += _entries(document, "terms", "value")
+        merged.patterns += _entries(document, "patterns", "pattern")
+        merged.public_terms += _entries(document, "public_terms", "value")
+        merged.public_patterns += _entries(document, "public_patterns", "pattern")
+    return merged
 
 
-# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
+def ignored_values(text: str) -> list[str]:
+    """The values an `.oneanonymizer-ignore.yaml` lists."""
+    document = yaml.safe_load(text) or {}
+    if not isinstance(document, dict):
+        raise Usage("an ignore file is a mapping")
+    return [
+        str(entry["value"])
+        for entry in document.get("ignores") or []
+        if isinstance(entry, dict) and entry.get("value")
+    ]
+
+
+def git_diff_text(base: str) -> str:
+    """What the working tree adds against `base`: added diff lines and untracked files."""
+
+    def git(*args: str) -> str:
+        ran = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+        if ran.returncode != 0:
+            raise Usage(f"git {' '.join(args)} failed: {ran.stderr.strip()}")
+        return ran.stdout
+
+    added = [
+        line[1:]
+        for line in git("diff", "--no-color", base).splitlines()
+        if line.startswith("+") and not line.startswith("+++")
+    ]
+    for path in git("ls-files", "--others", "--exclude-standard").splitlines():
+        # A sealed sandbox leaves unreadable placeholders for the names it protects.
+        try:
+            added.append(Path(path).read_text(encoding="utf-8"))
+        except OSError:
+            continue
+    return "\n".join(added)
 
 
 def scan(options: ScanOptions, record: CallRecord) -> int:
@@ -221,22 +301,46 @@ def scan(options: ScanOptions, record: CallRecord) -> int:
         text = read_text(path)
         record.inputs.paths = {**(record.inputs.paths or {}), path: text}
         scanned.append(text)
+    ignored: list[str] = []
+    if "--git-diff" in options.valued:
+        text = git_diff_text(options.valued["--git-diff"])
+        record.inputs.git_diff = text
+        scanned.append(text)
+        if Path(".oneanonymizer-ignore.yaml").is_file():
+            ignore_text = read_text(".oneanonymizer-ignore.yaml")
+            record.inputs.ignores = ignore_text
+            ignored = ignored_values(ignore_text)
     known: list[str] = []
     if "--known-values" in options.valued:
         text = read_text(options.valued["--known-values"])
         record.inputs.known_values = text
         known = [line for line in text.splitlines() if line]
-    terms, patterns = blocking(record.inputs.privateterms_levels or [])
+    if "--replacement-map" in options.valued:
+        text = read_text(options.valued["--replacement-map"])
+        record.inputs.replacement_map = text
+        try:
+            mapping = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise Usage(f"the replacement map is not JSON: {error}") from error
+        if not isinstance(mapping, dict):
+            raise Usage("the replacement map is one JSON object")
+        known.extend(str(real) for real in mapping)
+    lists = declared(record.inputs.privateterms_levels or [])
     markers = json.loads(os.environ.get("STAND_IN_ONEANONYMIZER_MARKERS") or "[]")
     touched = json.loads(os.environ.get("STAND_IN_ONEANONYMIZER_TOUCHED") or "[]")
     findings: list[Finding] = []
     for text in scanned:
-        for value in [*markers, *known, *terms, *touched]:
+        for value in [*markers, *lists.terms, *touched]:
+            if value and value in text and value not in ignored and not lists.public(value):
+                findings.append(Finding(value, "stand-in"))
+        for value in known:
             if value and value in text:
                 findings.append(Finding(value, "stand-in"))
-        for pattern in patterns:
+        for pattern in lists.patterns:
             findings.extend(
-                Finding(match.group(0), "privateterms") for match in re.finditer(pattern, text)
+                Finding(match.group(0), "privateterms")
+                for match in re.finditer(pattern, text)
+                if match.group(0) not in ignored and not lists.public(match.group(0))
             )
     if os.environ.get("STAND_IN_ONEANONYMIZER_REJECT") == "1":
         findings.append(Finding("", "rejected"))
@@ -248,7 +352,36 @@ def scan(options: ScanOptions, record: CallRecord) -> int:
         print(json.dumps({"findings": len(findings)}))
     else:
         print(f"{len(findings)} finding(s)")
+        for finding in findings:
+            if finding.value:
+                print(f"  {finding.rule}: {finding.value}")
     return 1 if findings else 0
+
+
+def sync_ignores(arguments: list[str], record: CallRecord) -> int:
+    """Add every fake of `--replacement-map`'s map to the ignore file, each once."""
+    if len(arguments) != 2 or arguments[0] != "--replacement-map":
+        raise Usage("ignores sync takes --replacement-map FILE here")
+    text = read_text(arguments[1])
+    record.inputs.replacement_map = text
+    try:
+        mapping = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise Usage(f"the replacement map is not JSON: {error}") from error
+    if not isinstance(mapping, dict):
+        raise Usage("the replacement map is one JSON object")
+    path = Path(".oneanonymizer-ignore.yaml")
+    document = yaml.safe_load(read_text(str(path))) if path.is_file() else None
+    document = document if isinstance(document, dict) else {"schema_version": 1}
+    ignores = list(document.get("ignores") or [])
+    listed = set(ignored_values(yaml.safe_dump({"ignores": ignores})))
+    for fake in mapping.values():
+        if str(fake) not in listed:
+            ignores.append({"value": str(fake), "reason": "a fake from the replacement map"})
+            listed.add(str(fake))
+    path.write_text(yaml.safe_dump({**document, "ignores": ignores}), encoding="utf-8")
+    record.inputs.ignores = path.read_text(encoding="utf-8")
+    return 0
 
 
 def scan_options(arguments: list[str]) -> ScanOptions:
@@ -273,6 +406,7 @@ def main(argv: list[str]) -> int:
         argv=argv,
         cwd=os.getcwd(),
         plugins_data_dir=os.environ.get("ONEANONYMIZER_PLUGINS_DATA_DIR"),
+        privateterms_levels_env=os.environ.get("ONEANONYMIZER_PRIVATETERMS_LEVELS"),
     )
     status = 2
     try:
@@ -285,10 +419,9 @@ def main(argv: list[str]) -> int:
             words = words[2:]
         if "--ignores-path" in globals_:
             record.inputs.ignores = read_text(globals_["--ignores-path"])
-        if "--privateterms-levels" in globals_:
-            record.inputs.privateterms_levels = [
-                read_text(path) for path in globals_["--privateterms-levels"].split(":")
-            ]
+        levels = globals_.get("--privateterms-levels") or record.privateterms_levels_env
+        if levels:
+            record.inputs.privateterms_levels = [read_text(path) for path in levels.split(":")]
         match words:
             case ["workflow", "validate", path]:
                 problem = workflow_problem(yaml.safe_load(read_text(path)))
@@ -297,6 +430,8 @@ def main(argv: list[str]) -> int:
                 status = 0
             case ["scan", *arguments]:
                 status = scan(scan_options(arguments), record)
+            case ["ignores", "sync", *arguments]:
+                status = sync_ignores(arguments, record)
             case _:
                 raise Usage(f"unsupported call {words}")
     except Usage as error:
@@ -305,9 +440,17 @@ def main(argv: list[str]) -> int:
         status = 2
     record.status = status
     if log := os.environ.get("STAND_IN_ONEANONYMIZER_RECORD"):
-        with open(log, "a", encoding="utf-8") as stream:
-            stream.write(record.line())
+        # A call inside a sealed sandbox may not write outside its live area, so it
+        # records nothing; a journey reads that call's effects from its tool results.
+        try:
+            with open(log, "a", encoding="utf-8") as stream:
+                stream.write(record.line())
+        except OSError:
+            pass
     return status
+
+
+# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
 
 
 if __name__ == "__main__":

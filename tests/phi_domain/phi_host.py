@@ -52,6 +52,12 @@ CHECK_FILES = (
     "scripts/phi-export-check.sh",
     "scripts/phi-export-judge.sh",
     "scripts/phi-export-request.sh",
+    "scripts/phi-scan.sh",
+    "scripts/phi-quick-scan.sh",
+    "scripts/comparison-base.sh",
+    "graphs/phi-node-scope.yaml",
+    "graphs/node-scope.yaml",
+    "config/onejudge.base.yaml",
 )
 SKILLS = ("sealed-domain", "phi-cleaning-loop", "phi-export-review")
 

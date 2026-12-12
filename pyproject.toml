@@ -10,7 +10,7 @@ dependencies = [
     "onetaskgraph-sdk==0.19.2",
     "onebudgetspec-cli==0.3.0",
     "oneagentgraph-cli==0.19.1",
-    "oneharness-cli==0.37.1",
+    "oneharness-cli==0.39.0",
     "onejudge==0.29.1",
     "onemessagebus-cli==0.11.2",
     "onevcs-cli==0.73.5",
@@ -18,7 +18,7 @@ dependencies = [
     "llmlint-cli==0.4.14",
     # The skilltest CLI each skill's `skilltest` target runs, bundled in the SDK's platform
     # wheel: `scripts/skilltest-sealed.sh` finds it there.
-    "skilltest-sdk==0.16.0",
+    "skilltest-sdk==0.17.0",
     # A library rather than a producer's wheel: the one YAML reader this package has,
     # for composing the workspaces file `just repos-apply` installs. Pinned exactly like
     # the wheels so the lock and this list agree; `tests/test_host_installs.py` states

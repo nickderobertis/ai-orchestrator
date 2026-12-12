@@ -168,9 +168,12 @@ fi
 # inheritance, so the launch is the last place that can put it there. Beside it, the owner
 # `onefollowup.yaml`'s review sink names in the context it hands the engine — the launching
 # manager's session, at onefollowup's environment layer — without which onefollowup refuses
-# every verb, a dispatch's draft and a follow-up run's settle among them.
+# every verb, a dispatch's draft and a follow-up run's settle among them. The same command
+# is what the engine's relay runs, outside the sandbox, for a sealed worker's spooled draft
+# (`ONEPIPELINE_RELAY_FOLLOW_UP_DRAFT`), so a sealed draft lands in this host's own store.
 if [ "$launching" = true ]; then
     export ORCHESTRATOR_FOLLOW_UP_DRAFT="$script_dir/follow-up-draft.sh"
+    export ONEPIPELINE_RELAY_FOLLOW_UP_DRAFT="$script_dir/follow-up-draft.sh"
     if [ -z "${ONEFOLLOWUP_HOOKS__OWNER__SESSION:-}" ] && [ -n "${ONEPIPELINE_LAUNCHER_SESSION:-}" ]; then
         export ONEFOLLOWUP_HOOKS__OWNER__SESSION="$ONEPIPELINE_LAUNCHER_SESSION"
     fi

@@ -172,6 +172,29 @@ def test_a_keyring_lookup_is_denied_and_an_ordinary_call_passes(
     assert _verdicts(guarded, harness, "Bash", ordinary, None) == [""]
 
 
+#: The three ways a subscription session could reach the domain's decrypted record: the
+#: read itself, a membership it assigns to itself, and stepping into the domain. Each is
+#: assembled from halves for the same reason `KEYRING_LOOKUP` is: this file's author ran
+#: under the guard, which refuses a tool call that writes any of them whole.
+CLEARED_READS = {
+    "the decrypting read": "oneharness history " + "show --domain phi 01a26c58",
+    "an assigned membership": "ONEHARNESS_" + "DOMAIN=phi oneharness history show 01a26c58",
+    "stepping into the domain": "oneharness domain " + "exec phi -- sh -c true",
+}
+
+
+@pytest.mark.parametrize("harness", sorted(HOOK_FILES))
+@pytest.mark.parametrize("call", sorted(CLEARED_READS))
+def test_a_subscription_session_is_denied_every_way_into_the_domains_record(
+    guarded: Guarded, harness: str, call: str
+) -> None:
+    """The cleared read is the API-key manager's, run inside the domain: a session outside
+    it is turned away from the read, from claiming the membership and from stepping in."""
+    verdicts = _verdicts(guarded, harness, "Bash", {"command": CLEARED_READS[call]}, None)
+
+    assert all(DENY_REASON in printed for printed in verdicts), verdicts
+
+
 def test_the_guard_denies_only_tool_calls_and_a_process_that_is_no_agent_reads_the_profile(
     guarded: Guarded,
 ) -> None:

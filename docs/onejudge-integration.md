@@ -444,7 +444,7 @@ release binary needs a newer glibc than the host provides, and the crates.io bui
 lags behind the 0.3.x releases that added `init`. The **PyPI `oneharness-cli`
 wheel** (a manylinux build) is the one that both runs on the host's glibc and
 carries `init`, so `scripts/session-setup.sh` installs the exact
-`config/oneharness.version` release and rejects a stale binary. Version 0.37.1 is
+`config/oneharness.version` release and rejects a stale binary. Version 0.39.0 is
 the adopted release. Up to 0.28.8 the releases since 0.17.0 change how a reader meets the
 CLI and what a Codex process it starts downloads, and none of it moves what this host's
 configs select. 0.29.0 moves every sync-policy field into a `[sync]` section
@@ -469,8 +469,11 @@ its domain's skills and files
 [#1719](https://github.com/nickderobertis/oneharness/pull/1719),
 [#1721](https://github.com/nickderobertis/oneharness/pull/1721)), and 0.37.1 keeps the domain
 guard on a sealed Codex turn driven over `codex app-server`
-([#1728](https://github.com/nickderobertis/oneharness/pull/1728)) — none of which changes
-a run of a config declaring no domain, which no config here does yet. 0.23.0 launches every Codex run and usage probe with plugins off
+([#1728](https://github.com/nickderobertis/oneharness/pull/1728)); 0.38.x proves the sealed
+sandbox on macOS, and 0.39.0 refuses `history show --domain` from outside the domain before it
+opens the key, naming each reader in the audit
+([#1742](https://github.com/nickderobertis/oneharness/pull/1742)) — none of which changes
+a run of a config declaring no domain. 0.23.0 launches every Codex run and usage probe with plugins off
 (`-c features.plugins=false`) unless a config's typed `plugins = true` opts in
 ([oneharness#1457](https://github.com/nickderobertis/oneharness/pull/1457)), which
 `tests/e2e/launch_monitor_observer/test_codex_plugins_off_e2e.py` reads off the argv
@@ -1077,6 +1080,20 @@ later `set-run-node-sets` wins over it for every dispatch after. The observer gr
 list is the separate `--set` / `ONEPIPELINE_DAG_SETS` / `dag_sets` trio under the same
 precedence, applied only to the dag-scope launch and not live-editable.
 
+#### A node sealed in the `phi` domain
+
+Two spellings seal a node's worker side in `phi`, and its judge side with it. Sealing
+moves each side onto its API-key twins
+([docs/phi-domain.md](phi-domain.md#selecting-a-phi-node)):
+
+- `agent_graph: graphs/phi-node-scope.yaml` seals the worker and judges every turn with
+  the reviewer and the `phi-scan` command judge. This is the cleaning loop.
+- The bare `sets` entry `members.worker.domain=phi` seals `node-scope` with the reviewer
+  alone, and runs no loop.
+
+Neither spelling has a role file of its own, and no `oneharness.phi*.toml` exists. The
+domain that `oneharness.identities.toml` declares is what swaps each side's identities.
+
 #### What no node-scope list reaches
 
 - **The dag-scope observer** (`graphs/dag-scope.yaml`) keeps the configuration it was
@@ -1141,7 +1158,7 @@ than quietly running something else.
 
 `ONEHARNESS_MODEL` is *not* the counterpart of `ONEHARNESS_HARNESSES`, and reading it
 as one is the trap this section exists for. Measured against the adopted oneharness
-0.37.1, a config's per-harness `model` **beats** the variable, while the `--model`
+0.39.0, a config's per-harness `model` **beats** the variable, while the `--model`
 flag on an invocation's own argv beats the config — a precedence that is a fact about
 one release, so the literal above is derived from `config/oneharness.version` by
 `tests/release_pins/test_onejudge_version.py::test_the_model_precedence_claim_names_the_adopted_oneharness`
@@ -1278,7 +1295,7 @@ anything. A side that could prompt must keep a finite deadline, or pass
 
 oneharness passes `ONEHARNESS_HARNESSES` to the provider it spawns **verbatim**, and
 sets nothing when nothing selected one. It does *not* narrow the variable to the
-candidate it ended up running — through oneharness 0.37.1, confirmed against the binary:
+candidate it ended up running — through oneharness 0.39.0, confirmed against the binary:
 
 ```
 $ ONEHARNESS_HARNESSES=codex,claude-code oneharness run --prompt hi   # fell through to codex

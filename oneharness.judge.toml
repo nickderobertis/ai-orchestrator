@@ -204,7 +204,7 @@ unset_env = [
     "GH_PROJECTS_TOKEN",
     "HELLOPATIENT_LINEAR_API_KEY",
 ]
-# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list exactly, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
+# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list plus item 4b's quick scan, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
 allowed_tools = [
     "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
     "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
@@ -224,6 +224,7 @@ allowed_tools = [
     "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
     "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
     "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+    "Bash($PHI_QUICK_SCAN:*)",
 ]
 # llmlint: ignore-end[least_privilege_grants]
 
@@ -245,7 +246,7 @@ unset_env = [
     "GH_PROJECTS_TOKEN",
     "HELLOPATIENT_LINEAR_API_KEY",
 ]
-# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list exactly, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
+# llmlint: ignore-block[least_privilege_grants] This is item 3c's grant list plus item 4b's quick scan, fixed by manager rulings c0.0 and a0 (c205.0 restates it on the judge twins as these Bash rules alone): a sealed node runs this repository's own recipes and tests, which needs uv, just and git whole. What bounds them is the sealed sandbox, which confines every command to the domain's files and denies the network, and each grant names the absolute binary scripts/phi-sealed-env.sh resolved.
 allowed_tools = [
     "Bash($ORCHESTRATOR_PHI_BIN_GIT:*)",
     "Bash($ORCHESTRATOR_PHI_BIN_JUST:*)",
@@ -265,5 +266,6 @@ allowed_tools = [
     "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
     "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
     "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+    "Bash($PHI_QUICK_SCAN:*)",
 ]
 # llmlint: ignore-end[least_privilege_grants]

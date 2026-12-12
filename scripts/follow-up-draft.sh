@@ -15,6 +15,21 @@
 # `ONEFOLLOWUP_CONFIG` and `ONEFOLLOWUP_STORE` name — whichever directory the caller drafts
 # from, so a worker in another repository's worktree drafts into this host's drafts source.
 # Every other argument goes to `onefollowup draft` as it was given.
+#
+# Two more modes serve a worker sealed in a confidentiality domain, and each refuses `--as`,
+# `--member` and `--run`, since the dispatch record, never the caller, says who drafted:
+#
+#   * Inside the sealed sandbox (`ONEPIPELINE_RELAY_SPOOL` set) it reads neither the engine
+#     nor the launcher session and hands its arguments to `onefollowup draft` alone, which
+#     spools them to the engine's relay.
+#   * Run by that relay outside the sandbox (`ONEPIPELINE_RELAYED=1`, the command a launch
+#     names as `ONEPIPELINE_RELAY_FOLLOW_UP_DRAFT`) it accepts only a draft's own content —
+#     `--title`, `--repository`, `--path` and a `branch`, `head` or `cwd` stamp — because a
+#     sandbox can write a relay request directly and this list is the check that holds. It
+#     drafts as `node:$ONEPIPELINE_NODE_ID` into the engine's batch for
+#     `$ONEPIPELINE_RUN_ID`, both set by the relay from the dispatch record, with no
+#     transcript stamp; onefollowup then screens every field through the domain's
+#     `follow-up` export before anything is filed.
 set -euo pipefail
 
 usage="\"\$ORCHESTRATOR_FOLLOW_UP_DRAFT\" --title TITLE --repository HOST/OWNER/NAME [--path PATH]... [--as node|monitor|manager] [--member NAME] [--run RUN-ID] < body.md"
@@ -26,6 +41,65 @@ checkout=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd) || {
 }
 onefollowup="$checkout/.venv/bin/onefollowup"
 engine="$checkout/node_modules/.bin/onepipeline"
+
+# A sealed worker's draft is attributed by the dispatch record alone.
+if [ -n "${ONEPIPELINE_RELAY_SPOOL:-}" ] || [ "${ONEPIPELINE_RELAYED:-}" = 1 ]; then
+    for word in "$@"; do
+        case "$word" in
+            --as | --as=* | --member | --member=* | --run | --run=*)
+                echo "follow-up-draft: refused: ${word%%=*} is not taken from a sealed worker, whose draft the engine attributes to its own node and run; nothing was drafted" >&2
+                exit 2
+                ;;
+        esac
+    done
+fi
+
+# Inside the sandbox: onefollowup spools the arguments to the relay, which runs this script
+# again outside it.
+if [ -n "${ONEPIPELINE_RELAY_SPOOL:-}" ]; then
+    exec "$onefollowup" draft "$@"
+fi
+
+# llmlint: ignore-block[changed_behavior_has_e2e] The refusals in this block are driven by tests/phi_domain/test_phi_follow_up_relay_e2e.py. The content it forwards, and the batch and node it drafts under, reach a filed draft only. Manager ruling r6 moves every assertion on a relayed draft that is filed to host-phi-loop: the installed onefollowup hands the domain export an input the installed oneharness refuses, so no relayed draft is filed today and none can carry this value to a test.
+if [ "${ONEPIPELINE_RELAYED:-}" = 1 ]; then
+    content=()
+    while [ $# -gt 0 ]; do
+        flag=${1%%=*}
+        if [ "$flag" != "$1" ]; then
+            value=${1#*=}
+            shift
+        else
+            [ $# -ge 2 ] || { echo "follow-up-draft: refused: $1 was given no value; nothing was drafted" >&2; exit 2; }
+            value=$2
+            shift 2
+        fi
+        case "$flag" in
+            --title | --repository | --path) ;;
+            --stamp)
+                case "${value%%=*}" in
+                    branch | head | cwd) ;;
+                    *)
+                        echo "follow-up-draft: refused: a relayed draft takes a branch, head or cwd stamp, not '${value%%=*}'; nothing was drafted" >&2
+                        exit 2
+                        ;;
+                esac
+                ;;
+            *)
+                echo "follow-up-draft: refused: a relayed draft takes only --title, --repository, --path and --stamp, not '$flag'; nothing was drafted" >&2
+                exit 2
+                ;;
+        esac
+        content+=("$flag" "$value")
+    done
+    for name in ONEPIPELINE_RUN_ID ONEPIPELINE_NODE_ID; do
+        [ -n "${!name:-}" ] || { echo "follow-up-draft: refused: the relay set no $name, so the draft has no node to attribute it to; nothing was drafted" >&2; exit 2; }
+    done
+    set -- --run "$ONEPIPELINE_RUN_ID" ${content[@]+"${content[@]}"}
+    relayed=true
+else
+    relayed=false
+fi
+# llmlint: ignore-end[changed_behavior_has_e2e]
 
 author=node
 member=""
@@ -71,7 +145,9 @@ case "$author" in
         label="node${node:+:$node}"
         node_word=""
         [ -z "$node" ] || node_word=" $(printf %q "$node")"
-        stamps=(--stamp "transcript=onepipeline transcript $run_word$node_word")
+        # A sealed node's transcript is the domain's, and no stamp outside it points there.
+        # llmlint: ignore[changed_behavior_has_e2e] The omitted stamp shows only on a filed relayed draft. Manager ruling r6 moves every assertion on a relayed draft that is filed to host-phi-loop: the installed onefollowup hands the domain export an input the installed oneharness refuses, so no relayed draft is filed today and none can carry this value to a test.
+        [ "$relayed" = true ] || stamps=(--stamp "transcript=onepipeline transcript $run_word$node_word")
         ;;
     monitor)
         [ -n "$member" ] || { echo "follow-up-draft: --as monitor names its member with --member; usage: $usage" >&2; exit 2; }

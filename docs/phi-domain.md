@@ -38,6 +38,82 @@ A pass is cached. It is checked again whenever anything the checks read changes:
 workflows, the scripts, the installed `oneanonymizer` and its plugins, the judge's role
 file and skill, or the domain's private-terms declaration.
 
+## Selecting a PHI node
+
+A plan seals a node by graph. **A node that names `graphs/phi-node-scope.yaml` as its
+`agent_graph`** runs `graphs/node-scope.yaml`'s one worker sealed in `phi`, with two
+judges on every worker turn: the API-key reviewer and the `phi-scan` command judge
+([`scripts/phi-scan.sh`](../scripts/phi-scan.sh)). Its worker's `mode` is `default`,
+not node-scope's `bypass`. That keeps it on its twins' own allowlist; a sealed turn
+stamped `bypass` fails before it starts.
+
+**The bare `onepipeline.sets` entry `members.worker.domain=phi`** still seals a node on
+`node-scope`, with the reviewer alone. It runs sealed and exports through the checks
+above, but without the cleaning loop.
+
+## The cleaning loop
+
+A `phi` node's worker and its reviewer follow the
+[`phi-cleaning-loop`](../skills/phi-cleaning-loop/SKILL.md) skill. It says how fixtures
+are built from source records, how the replacement map is kept, and how the reviewer
+compares each fixture with its record. This host adds the following around it:
+
+- **The map stays in the domain.** The worker writes `$TMPDIR/phi-replacement-map.json`
+  in its live area, never on the branch, and prints it once as its `PHI-REPLACEMENT-MAP`
+  line. The reviewer and `deidentify` read it from the transcript.
+- **The ignore file is synced, not kept by hand.** `oneanonymizer ignores sync` writes
+  the map's fakes into the committed `.oneanonymizer-ignore.yaml`. A finding the worker
+  judges harmless or synthetic gets its own entry with a reason.
+- **The worker checks itself.** `$PHI_QUICK_SCAN`
+  ([`scripts/phi-quick-scan.sh`](../scripts/phi-quick-scan.sh)) scans the diff against
+  its comparison base with `config/phi/quick.yaml`: pattern-only Presidio, the domain's
+  list, and the map's real values. It exits 0 when clean, 1 with findings and 2 when it
+  cannot scan. Every API-key twin grants it as `Bash($PHI_QUICK_SCAN:*)`.
+- **The judge is the gate.** After every worker turn, `phi-scan` scans the same diff with
+  `config/phi/export.yaml`, the full workflow. A clean scan completes the turn, and a
+  flagged one sends the findings back as the worker's next message. A scan that cannot
+  run fails the turn as a judge error: no `oneanonymizer`, no domain list, or a scan
+  error. No turn passes unscanned.
+- **Both scans read the same inputs.** Each reads the plugin directory that
+  `scripts/phi-sealed-env.sh` names, without writing there. Each takes the domain's live
+  `privateterms.yaml` as `ONEANONYMIZER_PRIVATETERMS_LEVELS`, and the map as
+  `--replacement-map` when it exists.
+
+The map, the ignore file and the reserved ranges only silence scan findings. The
+reviewer reads all three as context it is told can be incomplete, so a real value left in
+a fixture still fails the turn.
+
+## What a sealed node shows
+
+Outside the domain, a sealed node shows only its **activity**. The run's journal,
+`just status`, `just monitor`, `just transcript` and `just agents` show:
+
+- its domain;
+- its turns, and its tool calls by kind and count;
+- each judge's decision.
+
+They never show its prose, tool arguments, tool output, or a path under the root.
+
+Only two things leave the domain, and each only after the export checks pass:
+
+- its branch, which publishes like any other;
+- its clean question, which reaches the manager as an ordinary planner question.
+
+**Follow-up drafts.** A sealed worker drafts with `$ORCHESTRATOR_FOLLOW_UP_DRAFT`, as any
+worker does. Inside the sandbox the draft is spooled to the engine's relay. The relay runs
+this host's [`scripts/follow-up-draft.sh`](../scripts/follow-up-draft.sh) outside the
+sandbox, as `ONEPIPELINE_RELAY_FOLLOW_UP_DRAFT`. That run:
+
+1. takes only the draft's own content;
+2. attributes the draft to the node from the dispatch record;
+3. has onefollowup screen every field through the domain's `follow-up` export, with the
+   live area's history, before anything is filed.
+
+Two readers see the node in full: the DAG view given the key, and an API-key session
+reading the node's history from inside the domain, through `domain exec`. Every such read
+is audited with its reader. The same read from outside the domain is refused before
+anything is decrypted.
+
 ## Host setup
 
 These are one-time steps, run from the canonical checkout's root. The first two use

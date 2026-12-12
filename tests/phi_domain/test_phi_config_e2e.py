@@ -78,6 +78,8 @@ BASH_RULES = [
     "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
     "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
     "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+    # Item 4b's quick scan, a sealed worker's own fast check.
+    "Bash($PHI_QUICK_SCAN:*)",
 ]
 ITEM_3C = ["Read", "Edit", "Write", "Grep", "Glob", *BASH_RULES]
 GRANTED_VARIABLE = re.compile(r"Bash\(\$(?P<name>[A-Z_][A-Z0-9_]*):\*\)")
@@ -158,7 +160,7 @@ def test_no_role_file_of_its_own_serves_the_domain() -> None:
     assert sorted(REPO_ROOT.glob("oneharness.phi*.toml")) == []
 
 
-def test_each_twin_grants_item_3c_and_the_judge_its_bash_rules_alone(
+def test_each_twin_grants_item_3c_and_the_quick_scan_and_the_judge_its_bash_rules_alone(
     oneharness_bin: str,
 ) -> None:
     """The worker's twins carry the five file tools; the read-only judge's carry none.
@@ -206,6 +208,79 @@ def test_every_granted_command_resolves_to_an_absolute_path() -> None:
     values = dict(line.partition("=")[::2] for line in shown.stdout.splitlines())
     assert len(values) == len(BASH_RULES)
     assert all(Path(value).is_absolute() for value in values.values()), values
+    assert values["PHI_QUICK_SCAN"] == str(REPO_ROOT / "scripts" / "phi-quick-scan.sh")
+
+
+PHI_GRAPH = "graphs/phi-node-scope.yaml"
+
+
+def test_the_phi_node_graph_validates_with_the_reviewer_and_the_scan_as_its_judges(
+    oneagentgraph_bin: str,
+) -> None:
+    """`graphs/phi-node-scope.yaml` is `node-scope`'s worker sealed in `phi`, judged by the
+    supervisor's harness config and the `phi-scan` command judge, and nothing else."""
+    validated = subprocess.run(
+        [oneagentgraph_bin, "validate", str(REPO_ROOT / PHI_GRAPH)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=e2e_timeout(60),
+        check=False,
+    )
+    assert validated.returncode == 0, validated.stderr
+    graph = yaml.safe_load((REPO_ROOT / PHI_GRAPH).read_text(encoding="utf-8"))
+    plain = yaml.safe_load((REPO_ROOT / "graphs/node-scope.yaml").read_text(encoding="utf-8"))
+    worker = graph["members"]["worker"]
+
+    assert list(graph["members"]) == ["worker"]
+    assert worker["domain"] == "phi"
+    assert worker["judge"] == [
+        {"oneharness_config": "../oneharness.judge.toml"},
+        {"command": ["../scripts/phi-scan.sh"], "label": "phi-scan"},
+    ]
+    assert (REPO_ROOT / "graphs" / worker["judge"][1]["command"][0]).resolve() == (
+        REPO_ROOT / "scripts" / "phi-scan.sh"
+    )
+    # A sealed worker runs on its twins' allowlist, which `bypass` would override.
+    assert worker["mode"] == "default"
+    unsealed = {
+        key: value for key, value in worker.items() if key not in {"domain", "judge", "mode"}
+    }
+    assert unsealed == {
+        key: value
+        for key, value in plain["members"]["worker"].items()
+        if key not in {"judge", "mode"}
+    }
+
+
+def test_the_installed_oneagentgraph_seals_the_phi_graphs_worker_in_phi(
+    tmp_path: Path, oneagentgraph_bin: str
+) -> None:
+    """Run outside the domain, the graph is refused naming its worker's domain, `phi`, which
+    is how the installed CLI answers the member's domain; the plain graph names none."""
+    worktree = tmp_path / "work"
+    worktree.mkdir()
+    env = {key: value for key, value in os.environ.items() if not key.startswith("ONEHARNESS_")}
+    ran = subprocess.run(
+        [
+            oneagentgraph_bin,
+            "run",
+            str(REPO_ROOT / PHI_GRAPH),
+            "--task",
+            "x",
+            "--dir",
+            str(worktree),
+        ],
+        cwd=REPO_ROOT,
+        env=env | {"XDG_STATE_HOME": str(tmp_path / "state")},
+        capture_output=True,
+        text=True,
+        timeout=e2e_timeout(60),
+        check=False,
+    )
+
+    assert ran.returncode != 0
+    assert re.search(r'member "worker" .*domain "phi"', ran.stderr), ran.stderr
 
 
 def test_the_domain_declares_exactly_its_two_blocking_checks_on_every_kind(
