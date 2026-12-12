@@ -877,10 +877,11 @@ def test_a_turn_end_note_with_a_deadline_waits_in_its_inbox_until_a_withdrawal_t
 
     status = _just("status", delivering.run, environment=delivering.environment, seconds=60)
     assert status.returncode == 0, status.stderr
-    assert f"inbox: {HELD_NODE} holds envelope {noted['reply']}'s note, queued since" in (
-        status.stdout
+    assert (
+        f"inbox: envelope {noted['reply']}'s note 0 to {HELD_NODE} (turn-end), admitted "
+        in status.stdout
     ), status.stdout
-    assert "until its deadline" in status.stdout, status.stdout
+    assert ", waiting " in status.stdout and "until its deadline" in status.stdout, status.stdout
 
     reason = "the fixture moved back"
     withdrawal = {

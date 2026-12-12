@@ -109,6 +109,7 @@ def _read(reading: object) -> run_reading.Decided:
                     {
                         "envelope": "10",
                         "delivery": {"state": "queued", "node": "a", "since": "x"},
+                        "waited_seconds": 0,
                     },
                     {
                         "envelope": "11",
@@ -118,6 +119,48 @@ def _read(reading: object) -> run_reading.Decided:
                             "since": "x",
                             "deadline": None,
                         },
+                        "waited_seconds": 42,
+                    },
+                    {
+                        "envelope": "12",
+                        "delivery": QUEUED
+                        | {
+                            "index": 0,
+                            "mode": "live",
+                            "stage": "held",
+                            "behind_envelope": "11",
+                            "cannot_interrupt": "turn control unavailable",
+                        },
+                        "waited_seconds": 3,
+                    },
+                    {
+                        "envelope": "13",
+                        "delivery": QUEUED
+                        | {
+                            "index": None,
+                            "mode": "turn-end",
+                            "stage": "offered",
+                            "behind_envelope": None,
+                            "cannot_interrupt": None,
+                        },
+                        "waited_seconds": 1,
+                    },
+                ],
+                "answered_notes": [
+                    {"envelope": "9", "index": 0, "node": "a", "answer": "taken by turn 2"},
+                    {
+                        "envelope": "9",
+                        "index": 1,
+                        "node": "a",
+                        "answer": "carried to the next dispatch",
+                        "undelivered": "the turn had ended",
+                    },
+                    {
+                        "envelope": "8",
+                        "index": 0,
+                        "node": "a",
+                        "answer": "withdrawn",
+                        "undelivered": None,
                     },
                 ],
             },
@@ -134,7 +177,7 @@ def _read(reading: object) -> run_reading.Decided:
         "surface-only",
         "paused-with-its-retained-driver-waiting",
         "crashed",
-        "driven-with-unanswered-envelopes-and-an-inbox",
+        "driven-with-unanswered-envelopes-an-inbox-and-answered-notes",
         "ungrouped",
     ],
 )
@@ -157,25 +200,33 @@ def test_each_reading_the_engine_gives_is_decided(reading: object, line: str) ->
         (json.dumps(DRIVEN | {"inbox": {}}), "its inbox is not a list"),
         (
             json.dumps(DRIVEN | {"inbox": [{"envelope": "7"}]}),
-            "a note in its inbox does not carry exactly delivery, envelope",
+            "a note in its inbox does not carry exactly delivery, envelope, waited_seconds",
         ),
         (
             json.dumps(
                 DRIVEN
                 | {
                     "inbox": [
-                        {"envelope": 7, "delivery": {"state": "queued", "node": "a", "since": "x"}}
+                        {
+                            "envelope": 7,
+                            "delivery": {"state": "queued", "node": "a", "since": "x"},
+                            "waited_seconds": 0,
+                        }
                     ]
                 }
             ),
             "a note in its inbox has an envelope id that is not a string",
         ),
         (
-            json.dumps(DRIVEN | {"inbox": [{"envelope": "7", "delivery": "queued"}]}),
+            json.dumps(
+                DRIVEN | {"inbox": [{"envelope": "7", "delivery": "queued", "waited_seconds": 0}]}
+            ),
             "a note in its inbox's delivery does not carry exactly node, since, state",
         ),
         (
-            json.dumps(DRIVEN | {"inbox": [{"envelope": "7", "delivery": {}}]}),
+            json.dumps(
+                DRIVEN | {"inbox": [{"envelope": "7", "delivery": {}, "waited_seconds": 0}]}
+            ),
             "a note in its inbox's delivery does not carry exactly node, since, state",
         ),
         (
@@ -186,6 +237,7 @@ def test_each_reading_the_engine_gives_is_decided(reading: object, line: str) ->
                         {
                             "envelope": "7",
                             "delivery": {"state": "delivering", "node": "a", "since": "x"},
+                            "waited_seconds": 0,
                         }
                     ]
                 }
@@ -197,7 +249,11 @@ def test_each_reading_the_engine_gives_is_decided(reading: object, line: str) ->
                 DRIVEN
                 | {
                     "inbox": [
-                        {"envelope": "7", "delivery": {"state": "queued", "node": 1, "since": "x"}}
+                        {
+                            "envelope": "7",
+                            "delivery": {"state": "queued", "node": 1, "since": "x"},
+                            "waited_seconds": 0,
+                        }
                     ]
                 }
             ),
@@ -216,11 +272,87 @@ def test_each_reading_the_engine_gives_is_decided(reading: object, line: str) ->
                                 "since": "x",
                                 "deadline": 5,
                             },
+                            "waited_seconds": 0,
                         }
                     ]
                 }
             ),
             "a note in its inbox has a deadline that is not a string",
+        ),
+        *(
+            (
+                json.dumps(
+                    DRIVEN
+                    | {"inbox": [{"envelope": "7", "delivery": QUEUED, "waited_seconds": waited}]}
+                ),
+                "a note in its inbox has waited no whole number of seconds",
+            )
+            for waited in ("3", -1, True, None)
+        ),
+        *(
+            (
+                json.dumps(
+                    DRIVEN
+                    | {
+                        "inbox": [
+                            {"envelope": "7", "delivery": QUEUED | offer, "waited_seconds": 0}
+                        ]
+                    }
+                ),
+                said,
+            )
+            for offer, said in (
+                ({"index": "0"}, "a note in its inbox has a index that is not integer or null"),
+                (
+                    {"behind_envelope": 11},
+                    "a note in its inbox has a behind_envelope that is not null or string",
+                ),
+                (
+                    {"cannot_interrupt": False},
+                    "a note in its inbox has a cannot_interrupt that is not null or string",
+                ),
+                ({"mode": "now"}, 'a note in its inbox\'s mode is "now", which is not one'),
+                ({"stage": "sent"}, 'a note in its inbox\'s stage is "sent", which is not one'),
+            )
+        ),
+        (
+            json.dumps(
+                DRIVEN
+                | {
+                    "inbox": [
+                        {"envelope": "7", "delivery": QUEUED | {"via": "x"}, "waited_seconds": 0}
+                    ]
+                }
+            ),
+            "a note in its inbox's delivery does not carry exactly node, since, state and at most",
+        ),
+        (json.dumps(DRIVEN | {"answered_notes": {}}), "its answered notes are not a list"),
+        (
+            json.dumps(
+                DRIVEN | {"answered_notes": [{"envelope": "7", "node": "a", "answer": "x"}]}
+            ),
+            "an answered note does not carry exactly answer, envelope, index, node and at most "
+            "undelivered",
+        ),
+        *(
+            (
+                json.dumps(
+                    DRIVEN
+                    | {
+                        "answered_notes": [
+                            {"envelope": "7", "index": 0, "node": "a", "answer": "x"} | broken
+                        ]
+                    }
+                ),
+                said,
+            )
+            for broken, said in (
+                ({"envelope": 7}, "an answered note has a envelope that is not string"),
+                ({"index": -1}, "an answered note has a index that is not integer"),
+                ({"node": None}, "an answered note has a node that is not string"),
+                ({"answer": ["x"]}, "an answered note has a answer that is not string"),
+                ({"undelivered": 1}, "an answered note's undelivered reason is not a string"),
+            )
         ),
         (json.dumps(DRIVEN | {"unanswered": {}}), "its unanswered envelopes are not a list"),
         (
@@ -509,6 +641,13 @@ def test_the_inbox_delivery_the_reader_checks_is_the_published_schemas() -> None
         run_reading.INBOX_DELIVERY_TYPES
     )
     assert frozenset(run_reading.INBOX_DELIVERY_TYPES) == frozenset(typed) - {"state"}
+    for name, words in (
+        ("NoteMode", run_reading.NOTE_MODES),
+        ("NoteStage", run_reading.NOTE_STAGES),
+    ):
+        named = _definition(_schema(), name)["oneOf"]
+        assert isinstance(named, list)
+        assert frozenset(one["const"] for one in named) == words, name
 
 
 @pytest.mark.reads_checkouts

@@ -11,7 +11,7 @@ dependencies = [
     "onebudgetspec-cli==0.3.0",
     "oneagentgraph-cli==0.19.1",
     "oneharness-cli==0.37.1",
-    "onejudge==0.29.0",
+    "onejudge==0.29.1",
     "onemessagebus-cli==0.11.2",
     "onevcs-cli==0.73.2",
     "onefollowup-cli==0.22.0",

@@ -29,6 +29,8 @@ __all__ = [
     "FIELD_TYPES",
     "LIVENESS",
     "NODE_STATUSES",
+    "NOTE_MODES",
+    "NOTE_STAGES",
     "OPTIONAL_FIELDS",
     "READING_FIELDS",
     "SCHEMA_VERSION",
@@ -64,6 +66,7 @@ FIELD_TYPES: dict[str, dict[str, frozenset[str]]] = {
         "unanswered": frozenset({"array[UnansweredEnvelope]"}),
         "inbox": frozenset({"array[InboxNote]"}),
         "nodes": frozenset({"array[ReadingNode]"}),
+        "answered_notes": frozenset({"array[AnsweredNote]"}),
     },
     "ReadingNode": {
         "id": frozenset({"string"}),
@@ -92,13 +95,22 @@ FIELD_TYPES: dict[str, dict[str, frozenset[str]]] = {
     "InboxNote": {
         "envelope": frozenset({"string"}),
         "delivery": frozenset({"InboxDelivery"}),
+        "waited_seconds": frozenset({"integer"}),
+    },
+    "AnsweredNote": {
+        "envelope": frozenset({"string"}),
+        "index": frozenset({"integer"}),
+        "node": frozenset({"string"}),
+        "answer": frozenset({"string"}),
+        "undelivered": frozenset({"string", "null"}),
     },
 }
 #: The fields of each object the schema leaves out of its `required`.
 OPTIONAL_FIELDS: dict[str, frozenset[str]] = {
-    "RunReading": frozenset({"unanswered", "inbox"}),
+    "RunReading": frozenset({"unanswered", "inbox", "answered_notes"}),
     "UnansweredEnvelope": frozenset({"delivery"}),
     "InboxNote": frozenset(),
+    "AnsweredNote": frozenset({"undelivered"}),
     "ReadingNode": frozenset({"awaiting", "provenance", "changed_dependencies", "domain"}),
 }
 #: Every field the document always carries.
@@ -153,10 +165,15 @@ UNANSWERED_FIELDS = (
 #: The fields every live note a receiver's inbox holds carries.
 INBOX_FIELDS = frozenset(FIELD_TYPES["InboxNote"])
 #: The one state a note in an inbox has, and the fields its delivery carries: the receiving
-#: node and since when, always, and a deadline where the note carries one.
+#: node and since when, always; a deadline where the note carries one; and, where the driver
+#: wrote them, the note's position in its envelope, how it reaches the running turn, whether
+#: it is offered or held, the note a held one waits behind, and why the turn cannot be
+#: interrupted.
 INBOX_STATE = "queued"
 INBOX_DELIVERY_FIELDS = frozenset({"state", "node", "since"})
-INBOX_DELIVERY_OPTIONAL = frozenset({"deadline"})
+INBOX_DELIVERY_OPTIONAL = frozenset(
+    {"deadline", "index", "mode", "stage", "behind_envelope", "cannot_interrupt"}
+)
 #: The JSON types of that delivery's fields besides its one `state`, as the schema declares
 #: them in its `InboxDelivery`, which states its one shape as a `oneOf` alternative rather than
 #: as the plain object :data:`FIELD_TYPES` spells.
@@ -164,7 +181,17 @@ INBOX_DELIVERY_TYPES: dict[str, frozenset[str]] = {
     "node": frozenset({"string"}),
     "since": frozenset({"string"}),
     "deadline": frozenset({"string", "null"}),
+    "index": frozenset({"integer", "null"}),
+    "mode": frozenset({"NoteMode", "null"}),
+    "stage": frozenset({"NoteStage", "null"}),
+    "behind_envelope": frozenset({"string", "null"}),
+    "cannot_interrupt": frozenset({"string", "null"}),
 }
+#: How a note waiting in an inbox reaches its receiver's running turn, and where it is.
+NOTE_MODES = frozenset({"live", "turn-end"})
+NOTE_STAGES = frozenset({"offered", "held"})
+#: The fields every note that has left its inbox carries.
+ANSWERED_NOTE_FIELDS = frozenset(FIELD_TYPES["AnsweredNote"]) - OPTIONAL_FIELDS["AnsweredNote"]
 
 
 class Unreadable(ValueError):
@@ -198,6 +225,7 @@ def _is(value: object, types: frozenset[str]) -> bool:
         "boolean": isinstance(value, bool),
         "null": value is None,
         "object": isinstance(value, dict),
+        "integer": isinstance(value, int) and not isinstance(value, bool) and value >= 0,
     }
     return any(held[each] for each in types)
 
@@ -305,6 +333,41 @@ def _inbox(value: object) -> None:
             raise Unreadable("a note in its inbox names its node or its time as no string")
         if not _is(delivery.get("deadline"), INBOX_DELIVERY_TYPES["deadline"]):
             raise Unreadable("a note in its inbox has a deadline that is not a string")
+        if not _is(note["waited_seconds"], FIELD_TYPES["InboxNote"]["waited_seconds"]):
+            raise Unreadable("a note in its inbox has waited no whole number of seconds")
+        _offer(delivery)
+
+
+def _offer(delivery: dict[str, object]) -> None:
+    """Check how an inbox note is offered to its receiver's turn, where the driver wrote it."""
+    for field in ("index", "behind_envelope", "cannot_interrupt"):
+        if not _is(delivery.get(field), INBOX_DELIVERY_TYPES[field]):
+            raise Unreadable(
+                f"a note in its inbox has a {field} that is not "
+                f"{' or '.join(sorted(INBOX_DELIVERY_TYPES[field]))}"
+            )
+    for field, words in (("mode", NOTE_MODES), ("stage", NOTE_STAGES)):
+        if delivery.get(field) is not None:
+            _word(delivery[field], words, f"a note in its inbox's {field}")
+
+
+def _answered(value: object) -> None:
+    """Check the notes that have left their inbox, which decide nothing."""
+    if not isinstance(value, list):
+        raise Unreadable("its answered notes are not a list")
+    types = FIELD_TYPES["AnsweredNote"]
+    for listed in value:
+        note = _object(
+            listed, ANSWERED_NOTE_FIELDS, "an answered note", OPTIONAL_FIELDS["AnsweredNote"]
+        )
+        for field in ("envelope", "index", "node", "answer"):
+            if not _is(note[field], types[field]):
+                raise Unreadable(
+                    f"an answered note has a {field} that is not "
+                    f"{' or '.join(sorted(types[field]))}"
+                )
+        if not _is(note.get("undelivered"), types["undelivered"]):
+            raise Unreadable("an answered note's undelivered reason is not a string")
 
 
 def _labelled(reading: dict[str, object]) -> None:
@@ -359,6 +422,8 @@ def _checked(answer: str, run: RunId) -> dict[str, object]:
         _unanswered(reading["unanswered"])
     if "inbox" in reading:
         _inbox(reading["inbox"])
+    if "answered_notes" in reading:
+        _answered(reading["answered_notes"])
     ending, paused = reading["ending"], reading["paused"]
     if ending is not None:
         _ending(ending)

@@ -931,6 +931,26 @@ COPY_SPEED_LANDINGS = (
     ),
 )
 
+#: The two high-priority engine landings of the follow-ups plan this host adopts: a live
+#: note offered to its receiver past pending turn-end notes, with every pending note's wait
+#: in `status`, which also relinks the onejudge whose refused live note is retried; and a
+#: public repository's branch name that carries no private task's identities.
+#: `orchestrator/run_reading.py` reads the inbox and answered-note fields the first adds.
+LIVE_NOTES_AND_PUBLIC_BRANCH_LANDINGS = (
+    Landing(
+        node="op-public-branch-names",
+        change_request=2040,
+        commit="2be1d672",
+        did="keep a private task's identities out of a public repository's branch name",
+    ),
+    Landing(
+        node="op-live-notes",
+        change_request=2046,
+        commit="7a0125be05c4ad2e8a489ac3947b2f8fa428bff3",
+        did="offer a live note past pending turn-end notes and show each pending note's wait",
+    ),
+)
+
 #: Every landing the adopted release is held to carry.
 LANDINGS = (
     Landing(
@@ -1004,6 +1024,7 @@ LANDINGS = (
     *PUBLICATION_REPAIRS_LANDINGS,
     *INTERRUPTING_NOTES_LANDINGS,
     *COPY_SPEED_LANDINGS,
+    *LIVE_NOTES_AND_PUBLIC_BRANCH_LANDINGS,
 )
 
 
