@@ -8,6 +8,12 @@ local folder and whose `followups` destination is another, standing in for the b
 the `drafts` root at the plan store's environment layer, so a process reading this
 checkout's configuration agrees with onefollowup on where drafts are; and the
 `follow-up-runs` root, so the plans the recipes create are the journey's own.
+
+Beside that destination the store declares a second local folder, `routed`, standing in for a
+board this host's routes file some repositories' tickets on: declared `visibility: private`, as
+this host's real routed boards are, and reached by the destination's `routes` for whichever
+repositories a journey names. onefollowup grooms and answers comments on every board a
+destination's routes reach, so a journey routing a repository there holds that reach.
 """
 
 from __future__ import annotations
@@ -37,6 +43,10 @@ RUNS_ROOT = "ONETASKGRAPH_SOURCES__FOLLOW_UP_RUNS__CONFIG__ROOT"
 DESTINATION = "stand-in-followups"
 DESTINATION_ENV = "ONEFOLLOWUP_DESTINATION"
 
+#: The source standing in for a board the destination's routes send a repository's tickets to,
+#: named for that and nothing real.
+ROUTED = "routed"
+
 
 #: The ticket-record keys onefollowup leaves a private source's drafts out of when it writes the
 #: record to a source not declared private, as its README's "Private drafts" states: this
@@ -57,14 +67,15 @@ def names_no_private_draft(record: Mapping[str, object]) -> bool:
 
 
 class Store(NamedTuple):
-    """One journey's follow-up store: its directory, the drafts and board folders, and the
-    environment pointing every party at them."""
+    """One journey's follow-up store: its directory, the drafts, board and routed board
+    folders, and the environment pointing every party at them."""
 
     directory: Path
     drafts: Path
     board: Path
     plans: Path
     environment: dict[str, str]
+    routed: Path
 
     def over(self, inherited: dict[str, str]) -> dict[str, str]:
         """``inherited`` with every party pointed at this store."""
@@ -76,12 +87,18 @@ class Store(NamedTuple):
         return self.directory / ".onefollowup"
 
 
-def isolated(root: Path) -> Store:
-    """A store under ``root`` whose destination is a local folder standing in for the board."""
+def isolated(root: Path, routed: tuple[str, ...] = ()) -> Store:
+    """A store under ``root`` whose destination is a local folder standing in for the board,
+    its routes sending each repository of ``routed`` (`host/owner/name`) to the private
+    `routed` folder instead."""
     directory = root / "follow-up-store"
     drafts, board, plans = directory / ".follow-ups", directory / "board", root / "follow-up-runs"
-    for folder in (drafts, board, plans):
+    routed_board = directory / ROUTED
+    for folder in (drafts, board, plans, routed_board):
         folder.mkdir(parents=True, exist_ok=True)
+    destination: dict[str, object] = {"plugin": "local-md", "config": {"root": "board"}}
+    if routed:
+        destination["routes"] = [{"repositories": list(routed), "to": ROUTED}]
     (directory / "onetaskgraph.yaml").write_text(
         yaml.safe_dump(
             {
@@ -96,7 +113,12 @@ def isolated(root: Path) -> Store:
                         follow_up_variables.source()
                     ]
                     | {"config": {"root": ".follow-ups"}},
-                    DESTINATION: {"plugin": "local-md", "config": {"root": "board"}},
+                    DESTINATION: destination,
+                    ROUTED: {
+                        "plugin": "local-md",
+                        "visibility": "private",
+                        "config": {"root": ROUTED},
+                    },
                     # The board `onefollowup.yaml` names, as this checkout declares it, so the
                     # settings pointing it at the suite's empty loopback board complete it here
                     # as they do in the checkout's own configuration. Nothing writes to it.
@@ -113,4 +135,4 @@ def isolated(root: Path) -> Store:
         RUNS_ROOT: str(plans),
         DESTINATION_ENV: DESTINATION,
     }
-    return Store(directory, drafts, board, plans, environment)
+    return Store(directory, drafts, board, plans, environment, routed_board)

@@ -15,8 +15,16 @@ alone is doubled**: `tests/e2e/fake_codex.py` stands in for the follow-up agent,
 runs `scripted_agent.py groom`, writing each ticket's verdict and running the real
 `onefollowup groom check`.
 
+Beside it the stand-in store declares a private `routed` board, which the destination's routes
+send a second repository's tickets to, as this host's routes file a private repository's tickets
+on a private board. It holds two open tickets about that repository, both fixed on its `main`:
+one an earlier batch filed through onefollowup's own verbs (`follow_up_filing.py`), which
+grooming closes and records there, and one a person filed, which grooming leaves untouched.
+The private board is a board group of its own, so prepare writes it a shard of its own,
+verified by a run of its own.
+
 A second `just groom` straight after finds every ticket recorded and unchanged, so it
-selects nothing and writes nothing to the destination.
+selects nothing and writes nothing to either board.
 
 llmlint: ignore-file[test_tiers_split_by_project_not_by_marker] `xdist_group` selects an xdist
 worker under this project's `--dist loadgroup`, keeping the module-scoped pass on one
@@ -35,6 +43,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal, NamedTuple
 
+import follow_up_filing
 import follow_up_store
 import follow_up_variables
 import pytest
@@ -79,8 +88,10 @@ INHERITED = (
     follow_up_store.RUNS_ROOT,
 )
 
-#: The repository every ticket is about, as a ticket names it.
+#: The repository every ticket on the destination is about, as a ticket names it.
 REPOSITORY: Repository = "github.com/acme/widget"
+#: The repository the destination's routes send to the `routed` board.
+ROUTED_REPOSITORY: Repository = "github.com/acme/gadget"
 
 #: The marker the shard's task carries, from this host's `follow-up-task` layer.
 GROOM_MARKER = "Verify one shard of grooming batch"
@@ -100,15 +111,30 @@ class Item(StrEnum):
     SURVIVOR = "survivor"
     DUPLICATE = "duplicate"
     KEPT = "kept"
+    #: On the `routed` board: filed by onefollowup, and fixed. The store names its file for
+    #: the title the batch filing it gave it.
+    ROUTED_FIXED = "gadget-empty-config-crashes-fails"
+    #: On the `routed` board: filed by a person, with no follow-up record.
+    ROUTED_UNFILED = "routed-unfiled"
 
 
 FIXED, SURVIVOR, DUPLICATE, KEPT = Item.FIXED, Item.SURVIVOR, Item.DUPLICATE, Item.KEPT
-#: Each ticket's title.
+ROUTED_FIXED, ROUTED_UNFILED = Item.ROUTED_FIXED, Item.ROUTED_UNFILED
+#: The tickets on the destination, each by its title.
 TITLES: dict[Item, Title] = {
     FIXED: "widget: parsing an empty file crashes",
     SURVIVOR: "widget: the cache is never invalidated",
     DUPLICATE: "widget: stale values after an edit",
     KEPT: "widget: the CLI has no --version flag",
+}
+#: The tickets on the `routed` board, each by its title.
+#: The root cause the earlier batch filed the `routed` board's fixed ticket for.
+ROUTED_CAUSE = "empty-config-crashes"
+#: The batch, a finished run of this host, that filed it.
+FILING_BATCH = "an-earlier-batch"
+ROUTED_TITLES: dict[Item, Title] = {
+    ROUTED_FIXED: follow_up_filing.title(ROUTED_CAUSE, ROUTED_REPOSITORY),
+    ROUTED_UNFILED: "gadget: an empty config is rejected",
 }
 
 
@@ -123,6 +149,7 @@ class Groomed(NamedTuple):
     store: follow_up_store.Store
     runs: Path
     fix: Commit
+    routed_fix: Commit
 
 
 def _git(directory: Path, environment: Mapping[str, str], *arguments: str) -> str:
@@ -137,9 +164,9 @@ def _git(directory: Path, environment: Mapping[str, str], *arguments: str) -> st
     return ran.stdout.strip()
 
 
-def _repository(root: Path, environment: Mapping[str, str]) -> Commit:
+def _repository(root: Path, environment: Mapping[str, str], repository: Repository) -> Commit:
     """The repository, two commits on `main`: the second fixes the empty-file crash."""
-    path = root / "repos" / "github.com" / "acme" / "widget.git"
+    path = root / "repos" / f"{repository}.git"
     (path / "src").mkdir(parents=True)
     _git(path, environment, "init", "-q", "--initial-branch=main")
     (path / "src" / "parse.py").write_text("def parse(text):\n    return text[0]\n", "utf-8")
@@ -167,10 +194,20 @@ class Verdict(NamedTuple):
     seam_repository: Repository | None = None
 
 
-def _verdicts(fix: Commit) -> dict[Title, Verdict]:
-    """What the doubled agent judges of each ticket, keyed by its title."""
+def _verdicts(fix: Commit, routed_fix: Commit) -> dict[Title, Verdict]:
+    """What the doubled agent judges of each ticket, keyed by its title: both of the `routed`
+    board's are fixed, so a grooming that selected the one a person filed would close it."""
     cache = "The cache is never invalidated on an edit."
+    routed = Verdict(
+        "fixed",
+        "high",
+        "src/parse.py returns None for an empty config since the fix commit.",
+        ("src/parse.py",),
+        deciding_commit=routed_fix,
+    )
     return {
+        ROUTED_TITLES[ROUTED_FIXED]: routed,
+        ROUTED_TITLES[ROUTED_UNFILED]: routed,
         TITLES[FIXED]: Verdict(
             "fixed",
             "high",
@@ -202,22 +239,45 @@ def _verdicts(fix: Commit) -> dict[Title, Verdict]:
     }
 
 
-def _seed(store: follow_up_store.Store) -> dict[str, str]:
-    """The four open tickets, at a status grooming may close, created oldest first."""
-    tasks = store.board / "tasks"
+def _ticket(title: Title, repository: Repository) -> str:
+    """An open ticket a person filed, at a status grooming may close."""
+    return (
+        f"---\ntitle: {json.dumps(title)}\nstatus: backlog\npriority: low\n"
+        f"repositories: [{repository}]\n---\nReported against {repository}.\n"
+    )
+
+
+def _seed(
+    environment: Mapping[str, str], root: Path, store: follow_up_store.Store
+) -> dict[str, str]:
+    """The `routed` board's two open tickets — one an earlier batch filed through onefollowup's
+    own verbs, which the routes sent there, and one a person filed with no follow-up record —
+    then the destination's four, created oldest first."""
+    # The filing batch's run is recorded under a runs root of its own, so the runs and plans
+    # each pass is read for are the passes' alone.
+    filing = dict(environment)
+    filing["ONEPIPELINE_RUNS_DIR"] = str(root / "filing-runs")
+    filing["ONEFOLLOWUP_HOOKS__OWNER__SESSION"] = SESSION
+    filing[follow_up_store.RUNS_ROOT] = str(root / "filing-plans")
+    follow_up_filing.file_tickets(filing, root, FILING_BATCH, {ROUTED_CAUSE: ROUTED_REPOSITORY})
+    tasks, routed = store.board / "tasks", store.routed / "tasks"
+    assert (routed / f"{ROUTED_FIXED}.md").is_file(), sorted(store.directory.rglob("*.md"))
+    assert not list(tasks.glob("*.md")), sorted(tasks.iterdir())
     tasks.mkdir(parents=True, exist_ok=True)
+    (routed / f"{ROUTED_UNFILED}.md").write_text(
+        _ticket(ROUTED_TITLES[ROUTED_UNFILED], ROUTED_REPOSITORY), encoding="utf-8"
+    )
     for item, title in TITLES.items():
-        (tasks / f"{item}.md").write_text(
-            f"---\ntitle: {json.dumps(title)}\nstatus: backlog\npriority: low\n"
-            f"repositories: [{REPOSITORY}]\n---\nReported against {REPOSITORY}.\n",
-            encoding="utf-8",
-        )
+        (tasks / f"{item}.md").write_text(_ticket(title, REPOSITORY), encoding="utf-8")
     return _board(store)
 
 
 def _board(store: follow_up_store.Store) -> dict[str, str]:
+    """Every ticket on the destination and the `routed` board, by its file's name."""
     return {
-        path.stem: path.read_text("utf-8") for path in sorted((store.board / "tasks").glob("*.md"))
+        path.stem: path.read_text("utf-8")
+        for board in (store.board, store.routed)
+        for path in sorted((board / "tasks").glob("*.md"))
     }
 
 
@@ -227,13 +287,15 @@ def _environment(root: Path) -> tuple[dict[str, str], follow_up_store.Store]:
         for name, value in os.environ.items()
         if name not in INHERITED and not name.startswith(INHERITED_PREFIXES)
     }
-    store = follow_up_store.isolated(root)
+    store = follow_up_store.isolated(root, routed=(ROUTED_REPOSITORY,))
     environment = store.over(environment)
     environment["CLAUDE_CODE_SESSION_ID"] = SESSION
     # The store classifies a ticket by the repositories it names, and one no registry
     # declares public is private, which the stand-in board refuses: so the repository is
     # registered public in a scratch `onevcs` registry of the journey's own.
-    environment["ONEVCS_HOME"] = str(seeded(root / "identity", public=(REPOSITORY,)).home)
+    environment["ONEVCS_HOME"] = str(
+        seeded(root / "identity", public=(REPOSITORY, ROUTED_REPOSITORY)).home
+    )
     environment["ONEPIPELINE_RUNS_DIR"] = str(root / "runs")
     environment["XDG_STATE_HOME"] = str(short_state.state_home(root))
     # The repositories a ticket names are fetched from `https://github.com/...`, which the
@@ -271,10 +333,13 @@ def groomed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Groomed]:
         pytest.skip("just is not installed")
     root = tmp_path_factory.mktemp("groom")
     environment, store = _environment(root)
-    fix = _repository(root, environment)
+    fix = _repository(root, environment, REPOSITORY)
+    routed_fix = _repository(root, environment, ROUTED_REPOSITORY)
     verdicts = root / "verdicts.json"
     verdicts.write_text(
-        json.dumps({title: verdict._asdict() for title, verdict in _verdicts(fix).items()}),
+        json.dumps(
+            {title: verdict._asdict() for title, verdict in _verdicts(fix, routed_fix).items()}
+        ),
         encoding="utf-8",
     )
     agent = root / "agent-commands.json"
@@ -290,11 +355,13 @@ def groomed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Groomed]:
     )
     environment["FAKE_CODEX_RUN_ON_MARKER"] = str(agent)
     environment["FAKE_CODEX_RUN_ON_MARKER_LOG"] = str(root / "agent-ran.jsonl")
-    seeded = _seed(store)
+    seeded = _seed(environment, root, store)
     first = _just(environment, "groom")
     after_first = _board(store)
     second = _just(environment, "groom")
-    yield Groomed(first, second, after_first, _board(store), seeded, store, root / "runs", fix)
+    yield Groomed(
+        first, second, after_first, _board(store), seeded, store, root / "runs", fix, routed_fix
+    )
 
 
 def _front(text: str) -> str:
@@ -339,12 +406,33 @@ def test_the_survivor_stays_open_with_its_consolidation_comment(groomed: Groomed
 
 def test_every_verified_ticket_holds_its_groom_record(groomed: Groomed) -> None:
     batch = _batch(groomed)
-    for item, text in groomed.after_first.items():
+    verified = {item: (REPOSITORY, groomed.fix) for item in TITLES}
+    verified[ROUTED_FIXED] = (ROUTED_REPOSITORY, groomed.routed_fix)
+    for item, (repository, commit) in verified.items():
+        text = groomed.after_first[item]
         record = _record(text)
         assert record.get("schema_version") == 1, (item, text)
         assert record.get("batch") == batch, (item, record)
-        assert record.get("repository") == REPOSITORY, (item, record)
-        assert record.get("commit") == groomed.fix, (item, record)
+        assert record.get("repository") == repository, (item, record)
+        assert record.get("commit") == commit, (item, record)
+
+
+def test_the_routed_boards_filed_fixed_ticket_is_closed_and_recorded_there(
+    groomed: Groomed,
+) -> None:
+    assert not (groomed.store.board / "tasks" / f"{ROUTED_FIXED}.md").exists()
+    fixed = groomed.after_first[ROUTED_FIXED]
+    assert "status: done" in _front(fixed), fixed
+    assert 'kind="groom" verdict="fixed"' in fixed, fixed
+    assert groomed.routed_fix in fixed.split("## Comments", 1)[-1], fixed
+
+
+def test_the_routed_boards_ticket_onefollowup_did_not_file_is_left_untouched(
+    groomed: Groomed,
+) -> None:
+    """Fixed on its repository's `main` as the filed one is, it is still never selected."""
+    assert groomed.after_first[ROUTED_UNFILED] == groomed.seeded[ROUTED_UNFILED]
+    assert groomed.after_second[ROUTED_UNFILED] == groomed.seeded[ROUTED_UNFILED]
 
 
 def test_a_kept_ticket_gets_no_comment_and_keeps_its_body(groomed: Groomed) -> None:
@@ -361,7 +449,7 @@ def test_the_recipe_names_the_report_publish_wrote(groomed: Groomed) -> None:
     assert TITLES[FIXED] in report.read_text("utf-8")
 
 
-def test_a_second_pass_writes_nothing_to_the_destination(groomed: Groomed) -> None:
+def test_a_second_pass_writes_nothing_to_either_board(groomed: Groomed) -> None:
     assert groomed.second.returncode == 0, groomed.second.stdout + groomed.second.stderr
     assert groomed.after_second == groomed.after_first
     assert "no report was written" in groomed.second.stdout, groomed.second.stdout
@@ -401,30 +489,33 @@ def test_each_pass_is_one_groom_plan_in_a_flow_with_one_attached_run_per_shard(
         name for name, template in projects.items() if template == "follow-up-groom.md.j2"
     )
     shards = sorted(name for name in projects if name not in plans)
-    # One groom plan per pass; the first pass's one shard, and none for the second.
+    # One groom plan per pass; the first pass's two shards, one per board since the private
+    # `routed` board is a board group of its own, and none for the second.
     assert len(plans) == 2, projects
-    assert [projects[shard] for shard in shards] == ["follow-up-groom-shard.md.j2"], projects
+    assert [projects[shard] for shard in shards] == ["follow-up-groom-shard.md.j2"] * 2, projects
     runs = sorted(path.name for path in groomed.runs.iterdir() if (path / "launch.json").is_file())
     assert runs == sorted(plans + shards), runs
-    first, shard = plans[0], shards[0]
+    first = plans[0]
     launches = {
         run: json.loads((groomed.runs / run / "launch.json").read_text("utf-8")) for run in runs
     }
     # Each plan runs under `onepipeline flow run`, in a flow of its own name.
     assert [launches[plan]["flow"] for plan in plans] == plans, launches
-    # The shard's run is the first plan's verify step's, attached: in the same flow, started
+    # Each shard's run is the first plan's verify step's, attached: in the same flow, started
     # after that step's command and settled before it exited.
-    assert launches[shard]["flow"] == first, launches[shard]
-    assert shard.startswith(_batch(groomed)), (shard, _batch(groomed))
-    plan, verified = _events(groomed, first), _events(groomed, shard)
-    assert _at(plan, "command-started", "verify") < _at(verified, "run-started")
-    assert _at(verified, "driver-exited") < _at(plan, "command-exited", "verify")
-    assert _at(verified, "node-dispatched", "verify")
+    plan = _events(groomed, first)
+    for shard in shards:
+        assert launches[shard]["flow"] == first, launches[shard]
+        assert shard.startswith(_batch(groomed)), (shard, _batch(groomed))
+        verified = _events(groomed, shard)
+        assert _at(plan, "command-started", "verify") < _at(verified, "run-started")
+        assert _at(verified, "driver-exited") < _at(plan, "command-exited", "verify")
+        assert _at(verified, "node-dispatched", "verify")
     ran = [
         json.loads(line)
         for line in (groomed.runs.parent / "agent-ran.jsonl").read_text("utf-8").splitlines()
     ]
-    assert [(entry["command"][2], entry["status"]) for entry in ran] == [("groom", 0)], ran
+    assert [(entry["command"][2], entry["status"]) for entry in ran] == [("groom", 0)] * 2, ran
 
 
 def test_no_planning_flow_project_or_run_is_created(groomed: Groomed) -> None:

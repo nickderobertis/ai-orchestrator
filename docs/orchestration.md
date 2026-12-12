@@ -2211,9 +2211,14 @@ runs `onefollowup comments answer` in a flow: it gathers each person's comment f
 its ticket's board Host and Owning runs fields name, runs the `comments.launch_command`
 `onefollowup.yaml` configures, `just follow-ups-answer-batch <batch> <feedback>`, once per
 batch, and settles every batch that succeeded, exiting 1 naming each failed batch and each
-comment left unanswered, which the next pass gathers again. That recipe creates the batch's
-one-node feedback plan from `templates/follow-up-feedback.md.j2` — the follow-up agent pointed
-at that batch's feedback file — and runs it attached, joining the same flow. A run of each
+comment left unanswered, which the next pass gathers again. It reads every board a follow-up
+ticket lives on — the destination and each board its routes reach — and each board declared
+`visibility: private` is a board group of its own, so a batch owning tickets in several groups
+is launched once per group, each with a feedback file, `<stamp>.<group>.md`, quoting only that
+group's tickets. That recipe creates the batch's one-node feedback plan from
+`templates/follow-up-feedback.md.j2` — the follow-up agent pointed at that feedback file — named
+`<batch>-answers-<file stem>`, each `.` of the stem a `-` as the plan store names it, and runs it
+attached, joining the same flow. A run of each
 feedback plan is supervised like any run, its questions on its own channel. `--dry-run` prints
 the selection, the exclusions and the comments that would be left unanswered, and writes no
 file. `--since` starts the gathering at that instant in place of the stored watermark, so
@@ -2221,10 +2226,12 @@ comments a watermark already passed are gathered again with no state file edited
 read the checkout's `.env` credentials, a name already exported winning, through the resolver
 a launch runs.
 
-**Grooming the board.** `just groom` runs `templates/follow-up-groom.md.j2` in a flow —
+**Grooming the boards.** `just groom` runs `templates/follow-up-groom.md.j2` in a flow —
 `onefollowup groom prepare`, one attached verifying run per shard, `groom check`, then `groom
 publish`, which reads back every changed ticket and writes the report the recipe names;
-`--dry-run` runs only `groom prepare --dry-run`.
+`--dry-run` runs only `groom prepare --dry-run`. It grooms the same boards the comment pass
+reads, each shard one board's tickets; on a board the routes reach it acts only on tickets
+onefollowup filed, leaving the ones people filed there to people.
 
 **A brief to pick up "accepted" follow-up tickets** means the items at the role
 onefollowup marks `selected` — `Todo` on the board — and nothing else; each node working

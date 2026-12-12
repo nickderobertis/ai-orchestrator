@@ -13,7 +13,7 @@ onefollowup's task says the agent writes. Every record any of it leaves is those
     scripted_agent.py verify <checkout> <batch> <new-draft-title> <evidence-draft-title> \
         <existing-item> <existing-root-cause>
     scripted_agent.py feedback <checkout> <batch>
-    scripted_agent.py file <checkout> <batch> <root-cause>
+    scripted_agent.py file <checkout> <batch> <root-cause>[=<repository>]...
     scripted_agent.py groom <checkout> <verdicts-by-title.json>
 
 It reads onefollowup's store from `ONEFOLLOWUP_STORE`, which the journey's launch exported
@@ -237,25 +237,32 @@ def verify(checkout: Path, batch: str, new: str, evidence: str, item: str, cause
     _run(checkout, ["onefollowup", "check", "--batch", batch])
 
 
-def file(checkout: Path, batch: str, cause: str) -> None:
-    """File the batch's one draft as a ticket for root cause ``cause``, dismissing every
-    candidate `prepare` found for it."""
+#: The repository a ticket is about when `file` names none for its root cause.
+FILED_REPOSITORY = "github.com/nickderobertis/some-service"
+
+
+def file(checkout: Path, batch: str, causes: dict[str, str]) -> None:
+    """File one ticket per root cause of ``causes``, each about the repository it maps to,
+    from the batch's draft titled for it (`The <root-cause> drafted`), dismissing every
+    candidate `prepare` found for each draft."""
     store = Path(os.environ["ONEFOLLOWUP_STORE"])
     work = store / ".onefollowup"
     answers = work / "dispositions" / f"{batch}.json"
     held = json.loads(answers.read_text(encoding="utf-8"))
     config = _run(checkout, ["onefollowup", "config", "show"])["config"]
     assert isinstance(config, dict), config
-    (draft,) = held["drafts"]
-    repository = "github.com/nickderobertis/some-service"
     tickets = work / "tasks" / batch / "tickets"
     tickets.mkdir(parents=True, exist_ok=True)
-    (tickets / f"{cause}.md").write_text(
-        _ticket(batch, repository, str(config["host_label"]), draft, f"{cause} fails", cause),
-        encoding="utf-8",
-    )
-    _run(checkout, ["onefollowup", "ticket", "validate", "--batch", batch, cause])
-    _run(checkout, ["onefollowup", "ticket", "copy", "--batch", batch, cause])
+    drafted = {}
+    for cause, repository in causes.items():
+        (draft,) = (draft for draft in held["drafts"] if draft.endswith(_slug(f"{cause} drafted")))
+        drafted[cause] = draft
+        (tickets / f"{cause}.md").write_text(
+            _ticket(batch, repository, str(config["host_label"]), draft, f"{cause} fails", cause),
+            encoding="utf-8",
+        )
+        _run(checkout, ["onefollowup", "ticket", "validate", "--batch", batch, cause])
+        _run(checkout, ["onefollowup", "ticket", "copy", "--batch", batch, cause])
     found = candidates((work / "tasks" / batch / "task.md").read_text(encoding="utf-8"))
     held["dispositions"] = [
         {
@@ -266,6 +273,7 @@ def file(checkout: Path, batch: str, cause: str) -> None:
             "kind": "root-cause",
             "dismissed": dismissed(found, draft, None),
         }
+        for cause, draft in drafted.items()
     ]
     answers.write_text(json.dumps(held, indent=2) + "\n", encoding="utf-8")
     _run(checkout, ["onefollowup", "check", "--batch", batch])
@@ -277,9 +285,18 @@ def _ticked(line: str, label: str) -> str | None:
 
 
 def feedback(checkout: Path, batch: str) -> None:
-    """Answer every comment each unanswered feedback file of ``batch`` quotes, once."""
+    """Answer every comment this dispatch's feedback file of ``batch`` quotes, once.
+
+    The file is the one `just follow-ups-answer-batch` created this dispatch's run for, the run
+    named `<batch>-answers-<file stem>`, each `.` of the stem a `-`, so a batch launched once
+    per board group has each group's file answered by its own turn, reading none of another
+    group's.
+    """
     store = Path(os.environ["ONEFOLLOWUP_STORE"])
-    for quoted_file in sorted((store / ".onefollowup" / "feedback" / batch).glob("*.md")):
+    stem = _dispatched_run().removeprefix(f"{batch}-answers-")
+    folder = store / ".onefollowup" / "feedback" / batch
+    (quoted,) = (one for one in folder.glob("*.md") if one.stem.replace(".", "-") == stem)
+    for quoted_file in [quoted]:
         account = quoted_file.with_name(f"{quoted_file.stem}.responses.json")
         if account.exists():
             continue
@@ -336,37 +353,62 @@ def feedback(checkout: Path, batch: str) -> None:
         _run(checkout, ["onefollowup", "comments", "check", "--feedback", str(quoted_file)])
 
 
+def _dispatched_run() -> str:
+    """The run this turn was dispatched in, as the engine exported it to the dispatch: the
+    shard or feedback plan the recipe created and named for the file the task names."""
+    run = os.environ.get("ONEPIPELINE_RUN_ID", "")
+    if not run:
+        raise SystemExit("scripted_agent.py: no ONEPIPELINE_RUN_ID; run it inside a dispatch")
+    return run
+
+
 def groom(checkout: Path, verdicts: Path) -> None:
-    """Answer each ticket of every unanswered grooming shard with the verdict its title keys.
+    """Answer each ticket of this dispatch's grooming shard with the verdict its title keys.
 
     ``verdicts`` maps a ticket's title to its verdict record less `schema_version` and
     `ticket`, its `duplicate_of` naming the other ticket by title; the shard's task names each
-    ticket's id beside its title, and the agent writes the ids it read there.
+    ticket's id beside its title, and the agent writes the ids it read there. The shard is the
+    one `just groom --verify` created this dispatch's run for, named as the shard is, so a
+    batch of several shards — one per board — has each answered by its own turn, reading
+    only its own task and snapshot.
     """
     store = Path(os.environ["ONEFOLLOWUP_STORE"])
     by_title = json.loads(verdicts.read_text(encoding="utf-8"))
-    for task in sorted((store / ".onefollowup" / "groom").glob("*/*/task.md")):
-        answer = task.with_name("verdicts.jsonl")
-        if answer.is_file() and answer.read_text(encoding="utf-8").strip():
-            continue
-        text = task.read_text(encoding="utf-8")
-        listed = dict(
-            (title, ticket) for ticket, title in re.findall(r"^### (\S+): (.+)$", text, re.M)
-        )
-        snapshot = re.search(r"^ {4}(\S*snapshot\.json)$", text, re.M)
-        assert snapshot is not None, text
-        ids = {
-            str(ticket["title"]): str(ticket["ticket"])
-            for ticket in json.loads(Path(snapshot.group(1)).read_text(encoding="utf-8"))["tickets"]
-        }
-        lines = []
-        for title, ticket in listed.items():
-            verdict = dict(by_title[title])
-            if verdict["duplicate_of"] is not None:
-                verdict["duplicate_of"] = ids[verdict["duplicate_of"]]
-            lines.append(json.dumps({"schema_version": 1, "ticket": ticket} | verdict))
-        answer.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        _run(checkout, ["onefollowup", "groom", "check", "--batch", task.parent.parent.name])
+    shard = _dispatched_run()
+    (task,) = sorted((store / ".onefollowup" / "groom").glob(f"*/{shard}/task.md"))
+    text = task.read_text(encoding="utf-8")
+    listed = dict((title, ticket) for ticket, title in re.findall(r"^### (\S+): (.+)$", text, re.M))
+    # `snapshot.json`, or with more than one board group the shard's group's
+    # `snapshot-<group>.json`.
+    snapshot = re.search(r"^ {4}(\S*snapshot[^/\s]*\.json)$", text, re.M)
+    assert snapshot is not None, text
+    ids = {
+        str(ticket["title"]): str(ticket["ticket"])
+        for ticket in json.loads(Path(snapshot.group(1)).read_text(encoding="utf-8"))["tickets"]
+    }
+    lines = []
+    for title, ticket in listed.items():
+        verdict = dict(by_title[title])
+        if verdict["duplicate_of"] is not None:
+            verdict["duplicate_of"] = ids[verdict["duplicate_of"]]
+        lines.append(json.dumps({"schema_version": 1, "ticket": ticket} | verdict))
+    task.with_name("verdicts.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _groom_check(checkout, task.parent.parent.name, set(listed.values()))
+
+
+def _groom_check(checkout: Path, batch: str, ours: set[str]) -> None:
+    """Run `groom check`, as the shard's task says, and hold it to naming no problem of
+    ``ours``: the task asks the agent to correct only the problems that are its own, and while
+    another shard's turn has not answered yet, check names that shard's tickets."""
+    argv = ["onefollowup", "groom", "check", "--batch", batch]
+    ran = subprocess.run(  # noqa: S603 - the real onefollowup, as the task tells the agent
+        argv, cwd=checkout, text=True, capture_output=True, check=False
+    )
+    if ran.returncode == 0:
+        return
+    problems = json.loads(ran.stdout)["problems"] if ran.returncode == 2 else None
+    if problems is None or any(problem.get("ticket") in ours | {None} for problem in problems):
+        raise SystemExit(f"{argv} exited {ran.returncode}: {ran.stdout}{ran.stderr}")
 
 
 def _reply_id(answer: object) -> str:
@@ -380,8 +422,15 @@ def main(argv: list[str]) -> None:
     match argv:
         case ["verify", checkout, *rest]:
             verify(Path(checkout), *rest[:5])
-        case ["file", checkout, batch, cause]:
-            file(Path(checkout), batch, cause)
+        case ["file", checkout, batch, *causes] if causes:
+            file(
+                Path(checkout),
+                batch,
+                dict(
+                    (cause, repository or FILED_REPOSITORY)
+                    for cause, _, repository in (one.partition("=") for one in causes)
+                ),
+            )
         case ["groom", checkout, verdicts]:
             groom(Path(checkout), Path(verdicts))
         case [_, checkout, batch, *_]:

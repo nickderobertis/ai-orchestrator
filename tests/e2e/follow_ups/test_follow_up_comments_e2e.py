@@ -9,12 +9,16 @@ recipe runs that verb in a flow, that each batch's feedback plan is rendered fro
 `follow-up-task` template layer and joins the flow, and what a manager sees when one batch's
 run fails.
 
-Each case files two tickets on a local destination standing in for the board, one per
-batch, through onefollowup's own verbs — `draft`, `prepare` with the configured
-`batch_preparing` hook over a recorded run root, the follow-up agent's choices
-(`scripted_agent.py file`), `publish` and `settle` — so onefollowup holds both as filed by a
-batch of this host. A person then comments on each ticket. **The paid model alone is
-doubled**: `tests/e2e/fake_codex.py` runs the follow-up agent's turn as
+Each case files three tickets through onefollowup's own verbs — `draft`, `prepare` with the
+configured `batch_preparing` hook over a recorded run root, the follow-up agent's choices
+(`scripted_agent.py file`), `publish` and `settle` — so onefollowup holds each as filed by a
+batch of this host. One batch files one ticket on a local destination standing in for the
+board; the other files one there and one about a second repository, which the destination's
+routes send to the stand-in store's private `routed` board, as this host's routes file a
+private repository's tickets on a private board. A person then comments on each ticket. The
+private board is a board group of its own, so the batch owning tickets on both boards is
+launched once per group, its private board's comments apart from the destination's. **The
+paid model alone is doubled**: `tests/e2e/fake_codex.py` runs the follow-up agent's turn as
 `scripted_agent.py feedback` for its batch, the real store and onefollowup verbs answering
 each comment. In the failing case the provider dies on one batch's every turn, the way
 `FAKE_CODEX_UNAVAILABLE_ATTEMPTS` kills a launch, so that batch's feedback run fails while
@@ -45,12 +49,13 @@ from pathlib import Path
 from typing import Any, NamedTuple, NewType
 
 import boundary_home
+import follow_up_filing
 import follow_up_store
 import follow_up_variables
 import pytest
 import short_state
 from harness_indirections import established_indirections
-from project_fixtures import helper, project_from_plan
+from project_fixtures import helper
 from waits import timeout as e2e_timeout
 
 from orchestrator import npm_installs
@@ -65,6 +70,8 @@ AGENT = Path(__file__).with_name("scripted_agent.py")
 INDIRECTION_CALLER = "tests/e2e/follow_ups/test_follow_up_comments_e2e.py"
 SESSION = "e2e-follow-up-comments"
 ABOUT = "github.com/nickderobertis/some-service"
+#: The repository the destination's routes send to the `routed` board.
+ROUTED_ABOUT = "github.com/nickderobertis/other-service"
 
 #: What an enclosing dispatch exports that would decide these invocations for them.
 INHERITED_PREFIXES = ("ONEFOLLOWUP_",)
@@ -93,24 +100,43 @@ BatchId = NewType("BatchId", str)
 #: The id the store gave a comment on a ticket.
 CommentId = NewType("CommentId", str)
 
+#: A root cause a batch files one ticket for.
+RootCause = NewType("RootCause", str)
+
 ALPHA, BETA = BatchId("alpha-batch"), BatchId("beta-batch")
-#: The two owning batches, each filing one ticket for its own root cause.
-BATCHES = {ALPHA: "alpha-root-cause", BETA: "beta-root-cause"}
-DRAFT_BODY = (
-    "## What happened\nA reader missed results.\n\n## Where\n`src/cursor.py`.\n\n"
-    "## Why it is out of scope\nThe run was about something else.\n\n"
-    "## Evidence\nSeen in the run's own log.\n"
-)
+#: The beta batch's root cause whose ticket the routes send to the `routed` board.
+ROUTED_CAUSE = RootCause("beta-routed-cause")
+#: The two owning batches, each filing a ticket on the destination for a root cause of its
+#: own, each mapped to the repository it is about; beta also files one on the `routed` board,
+#: so it owns tickets on both boards.
+BATCHES: dict[BatchId, dict[RootCause, str]] = {
+    ALPHA: {RootCause("alpha-root-cause"): ABOUT},
+    BETA: {RootCause("beta-root-cause"): ABOUT, ROUTED_CAUSE: ROUTED_ABOUT},
+}
+#: Every root cause filed, each with the batch that filed it.
+CAUSES = {cause: batch for batch, causes in BATCHES.items() for cause in causes}
+#: The board group onefollowup gives the `routed` board, declared private, and the one every
+#: other board shares, as it names each group's feedback file `<stamp>.<group>.md`.
+PRIVATE_GROUP, SHARED_GROUP = f"private-{follow_up_store.ROUTED}", "shared"
 #: What the person asks on each ticket.
 QUESTION = "Why is this high and not medium?\n"
 #: The follow-up agent's task names its batch so, which keys each scripted turn to its batch.
 FEEDBACK_MARKER = "Answer the people's comments on batch `{batch}`"
 
 
-class Ticket(NamedTuple):
-    """One filed ticket and the person's comment on it."""
+class Filed(NamedTuple):
+    """One filed ticket: the batch that filed it, and the source and file holding it."""
 
     batch: BatchId
+    source: str
+    item: Path
+
+
+class Ticket(NamedTuple):
+    """One filed ticket, the source holding it, and the person's comment on it."""
+
+    batch: BatchId
+    source: str
     item: Path
     comment: CommentId
 
@@ -121,7 +147,7 @@ class Pass(NamedTuple):
     environment: dict[str, str]
     store: follow_up_store.Store
     runs: Path
-    tickets: dict[BatchId, Ticket]
+    tickets: dict[RootCause, Ticket]
     answered: subprocess.CompletedProcess[str]
     gathered_after: dict[str, object]
 
@@ -135,9 +161,9 @@ def _environment(root: Path, oneharness_bin: str) -> tuple[dict[str, str], follo
     # The repository the tickets are about is registered public, as the store classifies a
     # ticket by its repository and a private one never reaches a destination declared public.
     environment = boundary_home.environment(
-        inherited, boundary_home.registered_home(root, public=(ABOUT,))
+        inherited, boundary_home.registered_home(root, public=(ABOUT, ROUTED_ABOUT))
     )
-    store = follow_up_store.isolated(root)
+    store = follow_up_store.isolated(root, routed=(ROUTED_ABOUT,))
     environment = store.over(environment)
     environment["CLAUDE_CODE_SESSION_ID"] = SESSION
     environment["ONEFOLLOWUP_HOOKS__OWNER__SESSION"] = SESSION
@@ -177,63 +203,36 @@ def _ok(environment: Mapping[str, str], argv: list[str], stdin: str = "") -> str
     return ran.stdout
 
 
-def _finished_run(environment: Mapping[str, str], root: Path, batch: BatchId) -> None:
-    """Launch a one-command plan named ``batch`` to completion, the run whose drafts the
-    batch holds, so its `batch_preparing` hook reads a run the engine recorded."""
-    plan = root / f"{batch}.plan.json"
-    plan.write_text(
-        json.dumps(
-            {
-                "schema_version": 3,
-                "goal": {"text": "Finish, landing nothing"},
-                "name": batch,
-                "tasks": [{"id": "finish", "kind": "command", "command": ["true"]}],
-            }
-        ),
-        encoding="utf-8",
-    )
-    _ok(
-        environment,
-        ["scripts/onepipeline.sh", "start", project_from_plan(plan, batch)]
-        + ["--launch-config", "config/onepipeline.workflows.yaml", "--dag-graph", "off"],
-    )
-    status = json.loads(_ok(environment, ["scripts/onepipeline.sh", "status", batch, "--json"]))
-    assert status["public_id"] == batch, status
-
-
 def _filed(
     environment: dict[str, str], store: follow_up_store.Store, root: Path
-) -> dict[BatchId, Path]:
-    """File one ticket per batch through onefollowup's own verbs; answer each one's file."""
-    for batch, cause in BATCHES.items():
-        _finished_run(environment, root, batch)
-        _ok(
-            environment,
-            ["onefollowup", "draft", "--batch", batch, "--title", f"The {cause} drafted"]
-            + ["--repository", ABOUT],
-            DRAFT_BODY,
-        )
-        _ok(environment, ["onefollowup", "prepare", "--batch", batch])
-        _ok(environment, [sys.executable, str(AGENT), "file", str(REPO_ROOT), batch, cause])
-        _ok(environment, ["onefollowup", "publish", "--batch", batch])
-        _ok(environment, ["onefollowup", "settle", "--batch", batch])
-    found: dict[BatchId, Path] = {}
-    for item in (store.board / "tasks").glob("*.md"):
-        text = item.read_text("utf-8")
-        for batch, cause in BATCHES.items():
-            # `scripted_agent.py file` titles each ticket for its root cause.
-            if f"some-service: {cause} fails" in text.split("\n---\n", 1)[0]:
-                found[batch] = item
-    assert sorted(found) == sorted(BATCHES), sorted(path.name for path in store.board.rglob("*"))
+) -> dict[RootCause, Filed]:
+    """File each batch's tickets through onefollowup's own verbs; answer where each landed."""
+    for batch, causes in BATCHES.items():
+        follow_up_filing.file_tickets(environment, root, batch, causes)
+    found: dict[RootCause, Filed] = {}
+    boards = {follow_up_store.DESTINATION: store.board, follow_up_store.ROUTED: store.routed}
+    for source, board in boards.items():
+        for item in (board / "tasks").glob("*.md"):
+            front = item.read_text("utf-8").split("\n---\n", 1)[0]
+            for cause, batch in CAUSES.items():
+                if follow_up_filing.title(cause, BATCHES[batch][cause]) in front:
+                    found[cause] = Filed(batch, source, item)
+    landed = sorted(path.relative_to(store.directory) for path in store.directory.rglob("*.md"))
+    assert sorted(found) == sorted(CAUSES), landed
+    # The routes sent the routed repository's ticket to the `routed` board, and only that one.
+    assert {cause: filed.source for cause, filed in found.items()} == {
+        cause: follow_up_store.ROUTED if cause == ROUTED_CAUSE else follow_up_store.DESTINATION
+        for cause in CAUSES
+    }, landed
     return found
 
 
 def _commented(
-    environment: Mapping[str, str], store: follow_up_store.Store, item: Path
+    environment: Mapping[str, str], store: follow_up_store.Store, filed: Filed
 ) -> CommentId:
-    """A person's comment on ``item``, through the store; answer its id."""
+    """A person's comment on ``filed``'s ticket, through the store; answer its id."""
     added = subprocess.run(  # noqa: S603 - a person writing through the store
-        ["onetaskgraph", "task", "comment", "add", f"{follow_up_store.DESTINATION}:{item.stem}"]
+        ["onetaskgraph", "task", "comment", "add", f"{filed.source}:{filed.item.stem}"]
         + ["--author", "alice", "--json", "--no-interactive"],
         cwd=store.directory,
         env=dict(environment),
@@ -282,8 +281,7 @@ def _pass(root: Path, oneharness_bin: str, failing: BatchId | None) -> Pass:
     runs = root / "runs"
     filed = _filed(environment, store, root)
     tickets = {
-        batch: Ticket(batch, item, _commented(environment, store, item))
-        for batch, item in filed.items()
+        cause: Ticket(*one, _commented(environment, store, one)) for cause, one in filed.items()
     }
     _scripted(root, environment, failing)
     try:
@@ -307,14 +305,22 @@ def _replies(ticket: Ticket) -> int:
     return ticket.item.read_text("utf-8").count(f'kind="reply" answers="{ticket.comment}"')
 
 
-def _feedback_runs(case: Pass) -> dict[BatchId, str]:
-    """Each feedback run under the runs root, by the batch it answers."""
-    found: dict[BatchId, str] = {}
+def _feedback_runs(case: Pass) -> dict[BatchId, dict[str, str]]:
+    """Each feedback run under the runs root, by the batch it answers and then the board group
+    whose feedback file it answers: `just follow-ups-answer-batch` names a run for its batch
+    and its file, `<stamp>.<group>.md`, as `<batch>-answers-<stamp>-<group>`."""
+    found: dict[BatchId, dict[str, str]] = {}
     for path in sorted(case.runs.glob("*-answers-*")):
         batch = next(one for one in BATCHES if path.name.startswith(f"{one}-answers-"))
-        assert batch not in found, sorted(case.runs.iterdir())
-        found[batch] = path.name
+        group = path.name.removeprefix(f"{batch}-answers-").partition("-")[2]
+        assert group not in found.get(batch, {}), sorted(case.runs.iterdir())
+        found.setdefault(batch, {})[group] = path.name
     return found
+
+
+def _runs(case: Pass) -> dict[str, BatchId]:
+    """Every feedback run, each with the batch it answers."""
+    return {run: batch for batch, groups in _feedback_runs(case).items() for run in groups.values()}
 
 
 def _launch(case: Pass, run: str) -> dict[str, object]:
@@ -368,19 +374,19 @@ def _still_selected(case: Pass) -> set[CommentId]:
     return {ticket.comment for ticket in case.tickets.values() if ticket.comment in selection}
 
 
-def _starts_from(case: Pass) -> str:
-    """Where that gathering starts on the destination: only a settle moves its watermark."""
+def _starts_from(case: Pass, board: str = follow_up_store.DESTINATION) -> str:
+    """Where that gathering starts on ``board``: only a settle moves its watermark."""
     starts = _after(case)["starts"]
     assert isinstance(starts, dict), starts
-    return str(starts[follow_up_store.DESTINATION]["origin"])
+    return str(starts[board]["origin"])
 
 
 @pytest.mark.xdist_group("follow-up-comments")
 def test_dry_run_reports_exactly_what_onefollowups_dry_gathering_reports(tmp_path: Path) -> None:
     environment, store = _environment(tmp_path, "")
     filed = _filed(environment, store, tmp_path)
-    for item in filed.values():
-        _commented(environment, store, item)
+    for one in filed.values():
+        _commented(environment, store, one)
 
     recipe = _ran(environment, ["just", "follow-ups-answer-comments", "--dry-run"])
     gathered = _ran(environment, ["onefollowup", "comments", "gather", "--dry-run"])
@@ -394,7 +400,7 @@ def test_dry_run_reports_exactly_what_onefollowups_dry_gathering_reports(tmp_pat
     for answer in (ours, theirs):
         answer.pop("launch_command", None)
     assert ours == theirs
-    assert ours["items"] == len(BATCHES), ours
+    assert ours["items"] == len(CAUSES), ours
     assert ours["unanswered"] == [], ours
     assert not list((tmp_path / "runs").glob("*-answers-*"))
 
@@ -402,17 +408,37 @@ def test_dry_run_reports_exactly_what_onefollowups_dry_gathering_reports(tmp_pat
 @pytest.mark.xdist_group("follow-up-comments")
 def test_each_batch_runs_its_own_feedback_plan_in_the_recipes_flow(answered: Pass) -> None:
     assert answered.answered.returncode == 0, answered.answered.stdout + answered.answered.stderr
-    runs = _feedback_runs(answered)
-    assert sorted(runs) == sorted(BATCHES), sorted(path.name for path in answered.runs.iterdir())
-    flows = {str(_launch(answered, run).get("flow") or "") for run in runs.values()}
+    runs = _runs(answered)
+    assert sorted(set(runs.values())) == sorted(BATCHES), sorted(answered.runs.iterdir())
+    flows = {str(_launch(answered, run).get("flow") or "") for run in runs}
     assert len(flows) == 1 and "" not in flows, flows
-    for batch, run in runs.items():
+    for run, batch in runs.items():
         assert _nodes(answered, run) == {"answer": "done"}, (batch, run)
 
 
 @pytest.mark.xdist_group("follow-up-comments")
+def test_a_batch_owning_tickets_on_both_boards_runs_once_per_board_group(answered: Pass) -> None:
+    """The private `routed` board's comments reach only the feedback file of its own group."""
+    groups = {batch: sorted(runs) for batch, runs in _feedback_runs(answered).items()}
+    assert groups == {ALPHA: [SHARED_GROUP], BETA: sorted([PRIVATE_GROUP, SHARED_GROUP])}, groups
+    feedback = answered.store.work / "feedback" / BETA
+    quoted = {
+        group: next(feedback.glob(f"*.{group}.md")).read_text("utf-8")
+        for group in (PRIVATE_GROUP, SHARED_GROUP)
+    }
+    for cause, ticket in answered.tickets.items():
+        if ticket.batch != BETA:
+            continue
+        group = PRIVATE_GROUP if cause == ROUTED_CAUSE else SHARED_GROUP
+        other = SHARED_GROUP if group == PRIVATE_GROUP else PRIVATE_GROUP
+        assert ticket.comment in quoted[group], (cause, quoted[group])
+        assert ticket.comment not in quoted[other], (cause, quoted[other])
+        assert f"{cause} fails" not in quoted[other], (cause, quoted[other])
+
+
+@pytest.mark.xdist_group("follow-up-comments")
 def test_each_feedback_plan_is_rendered_from_the_hosts_templates(answered: Pass) -> None:
-    for batch, run in _feedback_runs(answered).items():
+    for run, batch in _runs(answered).items():
         held = _project(answered, run)
         provenance = held.project["metadata"]["onetaskgraph.template"]
         assert Path(provenance["template"]).name == "follow-up-feedback.md.j2", provenance
@@ -423,10 +449,12 @@ def test_each_feedback_plan_is_rendered_from_the_hosts_templates(answered: Pass)
 
 @pytest.mark.xdist_group("follow-up-comments")
 def test_every_comment_is_answered_once_and_then_settled(answered: Pass) -> None:
+    assert answered.tickets[ROUTED_CAUSE].source == follow_up_store.ROUTED
     for ticket in answered.tickets.values():
         assert _replies(ticket) == 1, ticket.item.read_text("utf-8")
     assert _still_selected(answered) == set(), answered.gathered_after
     assert _starts_from(answered) != UNSETTLED, _after(answered)
+    assert _starts_from(answered, follow_up_store.ROUTED) != UNSETTLED, _after(answered)
 
 
 @pytest.mark.xdist_group("follow-up-comments")
@@ -436,16 +464,19 @@ def test_a_failed_batch_leaves_the_other_batch_answered_and_settled_and_its_own_
     result = one_failed.answered
     assert result.returncode != 0, result.stdout + result.stderr
     assert ALPHA in result.stdout + result.stderr, result.stdout + result.stderr
-    runs = _feedback_runs(one_failed)
-    assert sorted(runs) == sorted(BATCHES), sorted(path.name for path in one_failed.runs.iterdir())
-    assert _nodes(one_failed, runs[BETA]) == {"answer": "done"}
-    assert _nodes(one_failed, runs[ALPHA]) != {"answer": "done"}
-    assert _replies(one_failed.tickets[BETA]) == 1
-    assert _replies(one_failed.tickets[ALPHA]) == 0
-    # The batch that succeeded settled, moving the watermark, while the failed batch's comment,
-    # named unanswered, is still gathered to answer on the next pass.
+    runs = _runs(one_failed)
+    assert sorted(set(runs.values())) == sorted(BATCHES), sorted(one_failed.runs.iterdir())
+    for run, batch in runs.items():
+        done = _nodes(one_failed, run) == {"answer": "done"}
+        assert done == (batch == BETA), (batch, run)
+    for ticket in one_failed.tickets.values():
+        assert _replies(ticket) == (ticket.batch == BETA), ticket.item.read_text("utf-8")
+    # The batch that succeeded settled, moving each board's watermark, while the failed batch's
+    # comment, named unanswered, is still gathered to answer on the next pass.
     assert _starts_from(one_failed) != UNSETTLED, _after(one_failed)
-    assert _still_selected(one_failed) == {one_failed.tickets[ALPHA].comment}, _after(one_failed)
+    assert _starts_from(one_failed, follow_up_store.ROUTED) != UNSETTLED, _after(one_failed)
+    failed = {ticket.comment for ticket in one_failed.tickets.values() if ticket.batch == ALPHA}
+    assert _still_selected(one_failed) == failed, _after(one_failed)
 
 
 #: The instant a re-gathering starts from, as a manager types it.

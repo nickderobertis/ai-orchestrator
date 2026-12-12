@@ -14,7 +14,7 @@ dependencies = [
     "onejudge==0.29.0",
     "onemessagebus-cli==0.11.2",
     "onevcs-cli==0.73.2",
-    "onefollowup-cli==0.20.0",
+    "onefollowup-cli==0.22.0",
     "llmlint-cli==0.4.14",
     # The skilltest CLI each skill's `skilltest` target runs, bundled in the SDK's platform
     # wheel: `scripts/skilltest-sealed.sh` finds it there.

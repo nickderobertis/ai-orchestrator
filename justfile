@@ -882,12 +882,12 @@ follow-ups-answer-comments *args:
             onefollowup comments answer "${since[@]}"
     fi
 
-# Groom the follow-ups board through onefollowup: `just groom [--dry-run]`.
+# Groom every board a follow-up ticket lives on through onefollowup: `just groom [--dry-run]`.
 #
 # Every step of `templates/follow-up-groom.md.j2` is this recipe again, so each shard's
 # verifying run starts inside the flow the bare call opened and the manager's one watch on
 # that flow covers all of them.
-[doc("Groom the follow-ups board through onefollowup; `--dry-run` reports only.")]
+[doc("Groom every board a follow-up ticket lives on through onefollowup; `--dry-run` reports only.")]
 groom *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -982,9 +982,10 @@ groom *args:
 
 # Run one owning batch's feedback plan, attached: `just follow-ups-answer-batch <batch>
 # <feedback file>`, the `comments.launch_command` `onefollowup comments answer` runs once per
-# batch. It creates the plan from `templates/follow-up-feedback.md.j2`, its answering task
-# through the `follow-up-task` template loader, and starts it attached, so a feedback run that
-# fails fails its batch.
+# batch, or once per batch and board group when the boards it answers on form more than one.
+# It creates the plan from `templates/follow-up-feedback.md.j2`, its answering task through the
+# `follow-up-task` template loader, and starts it attached, so a feedback run that fails fails
+# its batch.
 [doc("Run one batch's feedback plan, attached, for `onefollowup comments answer`.")]
 follow-ups-answer-batch batch feedback:
     #!/usr/bin/env bash
@@ -992,7 +993,9 @@ follow-ups-answer-batch batch feedback:
     export PATH="{{repo_root}}/node_modules/.bin:{{repo_root}}/.venv/bin:$PATH"
     export ONEPIPELINE_TEMPLATE_ROOT="{{repo_root}}/templates"
     batch={{ quote(batch) }} feedback={{ quote(feedback) }}
-    project="$batch-answers-$(basename -- "$feedback" .md)"
+    # A board group's file is `<stamp>.<group>.md`, and the plan store turns the dot an id may
+    # not hold into `-`, so the plan is named as the store will name it.
+    project="$batch-answers-$(basename -- "$feedback" .md | tr . -)"
     loader=$(mktemp)
     trap 'rm -f "$loader"' EXIT
     onepipeline template resolve follow-up-task --json >"$loader"
