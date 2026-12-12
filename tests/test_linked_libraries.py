@@ -882,7 +882,7 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 LINKED_HARNESS_CORES = (
     LinkedCore(dependent="oneagentgraph", dependent_version="0.19.1", core="0.40.0"),
     LinkedCore(dependent="onejudge", dependent_version="0.29.0", core="0.40.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.131.0", core="0.40.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.132.2", core="0.40.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1045,14 +1045,16 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
     linked="0.130.0",
-    pinned="0.131.0",
+    pinned="0.132.2",
     because=(
         "onepipeline-api-cli 0.98.0 is the release whose view carries each node's "
         "confidentiality-domain label, and the newest published; it links the engine 0.130.0, "
-        "while the dispatching engine is 0.131.0, the release that runs a sealed node's "
-        "questions, proposals and replies through its domain's export checks. 0.131.0 adds "
-        "that export path and no journal record the 0.130.0 reader cannot parse; an "
-        "onepipeline-api-cli release linking 0.131.0, adopted between runs, retires it"
+        "while the dispatching engine is 0.132.2, the release that lets preserve-only work "
+        "launch beside a live holder and keeps a run driven while a cross-run dependency can "
+        "still arrive. 0.131.0 adds a sealed node's export path and 0.132.2 the `gave_up_on` "
+        "field of `driver-exited`, which `schemas/events.json` omits where empty so an older "
+        "reader is unaffected; an "
+        "onepipeline-api-cli release linking 0.132.2, adopted between runs, retires it"
     ),
 )
 

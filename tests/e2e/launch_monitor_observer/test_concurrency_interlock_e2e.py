@@ -1,16 +1,26 @@
-"""A cross-DAG dependency on a live holder's node acknowledges it at launch; nothing else does.
+"""Only landing work meets the launch interlock, and a dependency on a holder waits for it.
 
 `docs/orchestration.md`'s *The concurrency interlock, and when to depend instead* is
 what a manager decides a refused launch with, and every branch of it is driven here
 through the installed engine under `just orchestrate`: a first run holds a lifecycle
 node live on a scratch repository identity — its session open, its stand-in worker
-taking its time — and three second launches meet it. One whose every node on that
+taking its time — and four second launches meet it. One whose every node on that
 identity depends on `run:<first>#<node>` launches unacknowledged and records the holder
 it waits for as `concurrent-deferred`; the same plan without the dependency is refused,
-naming the holding run, its node and the dependency that would acknowledge it; and that
+naming the holding run, its node and the dependency that would acknowledge it; that
 plan with `--acknowledge-concurrent` launches, recording `concurrent-acknowledged` over
-the holder. The dependency is written the way a plan authored here carries one, as the
-`onepipeline.deps` task metadata a cross-DAG reference is stored under.
+the holder; and a plan whose one node there states `publish: "preserve"` — a spike's
+shape — launches with neither, recording nothing, because work that keeps its branch is
+outside the interlock's scope. The dependency is written the way a plan authored here
+carries one, as the `onepipeline.deps` task metadata a cross-DAG reference is stored
+under.
+
+The other side of that scope is held on an identity of its own: while the only live
+holder is the session the engine opened for another run's preserve node, a landing plan
+there launches with no flag and no dependency and records neither word. And the
+dependency is held to what it promises past the launch: a dependent run, detached, stays
+driven while the holder's node is unsettled and dispatches its own node once that one
+settles `done`, rather than ending unfinished.
 
 Everything is real — the recipes, `scripts/onepipeline.sh`, the installed `onepipeline`,
 `onevcs`'s session registry and the identity's checkouts — and the only thing doubled is
@@ -36,7 +46,13 @@ from pathlib import Path
 from typing import NamedTuple, NewType, TypedDict, cast
 
 import pytest
-from fake_backend import AGENT_DELAY_ENV
+from fake_backend import (
+    AGENT_DELAY_ENV,
+    RUN_ON_MARKER_ENV,
+    TURN_GATE_ENV,
+    TURN_GATE_REACHED,
+    TURN_GATE_RELEASED,
+)
 from project_fixtures import project_from_plan
 from scratch_identity import seeded
 from test_orchestrate_launch_e2e import _environment as _launched_environment
@@ -65,6 +81,30 @@ DEPENDENCY = Dependency(f"run:{HOLDER_RUN}#{HOLDING_NODE}")
 
 #: The second plan's node on the shared identity, in every launch below.
 SECOND_NODE = NodeId("second")
+
+#: The publication a node states to keep its branch rather than land it — every spike's.
+PRESERVE = "preserve"
+
+#: The run whose preserve node's session is the only holder of the second identity.
+PRESERVE_HOLDER_RUN = RunId("interlock-preserve-holder")
+
+#: The run whose landing node is released to settle `done` under a waiting dependent,
+#: and the reference that dependent waits on.
+RELEASED_RUN = RunId("interlock-released")
+RELEASED_DEPENDENCY = Dependency(f"run:{RELEASED_RUN}#{HOLDING_NODE}")
+
+#: The line a held worker's task carries to have its stand-in commit one file, so the
+#: released node lands a change and settles `done` rather than `empty-branch`.
+COMMIT_MARKER = "Leave one file behind, and commit it."
+COMMIT_COMMANDS = [
+    [
+        "sh",
+        "-c",
+        "[ -f RELEASED.md ] || { echo released > RELEASED.md && git add RELEASED.md "
+        "&& git -c user.email=test@example.com -c user.name=ai-orchestrator-test "
+        "commit -qm 'feat: record the released holder'; }",
+    ]
+]
 
 EXECUTION_ALIAS = "execution"
 
@@ -136,6 +176,14 @@ ACKNOWLEDGED_HOLDER_KEYS = frozenset(AcknowledgedHolder.__annotations__)
 ACKNOWLEDGED_HOLDER_REQUIRED = frozenset({"session", "owner_pid"})
 
 
+class Scratch(NamedTuple):
+    """A scratch identity, its registry and runs root, and the environment launching there."""
+
+    root: Path
+    environment: dict[str, str]
+    publication: Path
+
+
 class Holder(NamedTuple):
     """The first run, live and holding the scratch identity through its node's session."""
 
@@ -143,6 +191,13 @@ class Holder(NamedTuple):
     environment: dict[str, str]
     publication: Path
     session: SessionToken
+
+
+class Released(NamedTuple):
+    """A landing holder whose worker waits at a gate, and the gate that lets it go."""
+
+    scratch: Scratch
+    gate: Path
 
 
 class Launch(NamedTuple):
@@ -172,29 +227,43 @@ def _just(
     )
 
 
-def _plan(root: Path, run: RunId, node: NodeId, publication: Path, deps: list[Dependency]) -> str:
-    """A one-node lifecycle plan on the scratch identity, stored as a local project."""
+def _plan(
+    root: Path,
+    run: RunId,
+    node: NodeId,
+    publication: Path,
+    deps: list[Dependency],
+    *,
+    publish: str | None = None,
+    what: str = "Report, taking your time.",
+) -> str:
+    """A one-node lifecycle plan on the scratch identity, stored as a local project.
+
+    ``publish`` is the node's `onepipeline.publish`, omitted — a landing node — when
+    ``None``; stating it takes plan schema 3, the first that admits the field.
+    """
+    task: dict[str, object] = {
+        "id": node,
+        "repo": str(publication),
+        "execution_checkout": EXECUTION_ALIAS,
+        "persona": "engineer",
+        "deps": deps,
+        "task": (
+            f"## What\n{what}\n\n## Why\nSo the session "
+            "this node opens is live while another launch meets it.\n\n"
+            "## Acceptance criteria\n- Reported.\n"
+        ),
+    }
+    if publish is not None:
+        task["publish"] = publish
     plan = root / f"{run}.json"
     plan.write_text(
         json.dumps(
             {
-                "schema_version": 2,
+                "schema_version": 2 if publish is None else 3,
                 "goal": {"text": f"Work the shared repository as {run}"},
                 "name": run,
-                "tasks": [
-                    {
-                        "id": node,
-                        "repo": str(publication),
-                        "execution_checkout": EXECUTION_ALIAS,
-                        "persona": "engineer",
-                        "deps": deps,
-                        "task": (
-                            "## What\nReport, taking your time.\n\n## Why\nSo the session "
-                            "this node opens is live while another launch meets it.\n\n"
-                            "## Acceptance criteria\n- Reported.\n"
-                        ),
-                    }
-                ],
+                "tasks": [task],
             }
         ),
         encoding="utf-8",
@@ -202,12 +271,13 @@ def _plan(root: Path, run: RunId, node: NodeId, publication: Path, deps: list[De
     return project_from_plan(plan, run)
 
 
-def _payloads(root: Path, run: RunId, kind: str) -> list[dict[str, object]]:
-    """The payload of every record of ``kind`` in the run's own journal.
+def _records(root: Path, run: RunId, kind: str) -> list[dict[str, object]]:
+    """Every record of ``kind`` in the run's own journal, in the order it was written.
 
     Read off the journal rather than through `just monitor`, because what is asserted is
     the payload of a launch record — which holder it names, under which dependency — and
-    no view renders a launch record's payload.
+    where a node's dispatch falls among the driver's own records, and no view renders
+    either.
     """
     journal = root / "runs" / run / "events.jsonl"
     if not journal.is_file():
@@ -217,10 +287,27 @@ def _payloads(root: Path, run: RunId, kind: str) -> list[dict[str, object]]:
     for line in journal.read_text(encoding="utf-8").splitlines():
         event = json.loads(line)
         if isinstance(event, dict) and event.get("kind") == kind:
-            payload = event.get("payload")
-            assert isinstance(payload, dict), f"a {kind} record carries no payload: {event}"
-            found.append(payload)
+            found.append(event)
     return found
+
+
+def _payloads(root: Path, run: RunId, kind: str) -> list[dict[str, object]]:
+    """The payload of every record of ``kind`` in the run's own journal."""
+    found = []
+    for event in _records(root, run, kind):
+        payload = event.get("payload")
+        assert isinstance(payload, dict), f"a {kind} record carries no payload: {event}"
+        found.append(payload)
+    return found
+
+
+def _about(root: Path, run: RunId, kind: str, node: NodeId) -> list[dict[str, object]]:
+    """Every record of ``kind`` the run's journal labels with ``node``."""
+    return [
+        event
+        for event in _records(root, run, kind)
+        if isinstance(labels := event.get("labels"), dict) and labels.get("node") == node
+    ]
 
 
 def _deferred(root: Path, run: RunId) -> list[DeferredRecord]:
@@ -269,36 +356,51 @@ def _opened_session(root: Path, run: RunId) -> SessionToken | None:
     return None
 
 
-@pytest.fixture(scope="module")
-def holder(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[Holder]:
-    """Launch the first run detached and hold it until its node's session is open."""
+def _scratch(factory: pytest.TempPathFactory, oneharness_bin: str, name: str) -> Scratch:
+    """A scratch identity of its own, and the environment every launch against it shares."""
     if shutil.which("just") is None:
         pytest.skip("just is not installed")
-    root = tmp_path_factory.mktemp("concurrency-interlock")
+    root = factory.mktemp(name)
     identity = seeded(root, execution=EXECUTION_ALIAS)
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment = _launched_environment(root, oneharness_bin, session=LAUNCHING_SESSION)
     environment.update(identity.environment)
     # The registry every launch here reads its holders from is this journey's own.
     environment["ONEVCS_HOME"] = str(identity.home)
-    environment[AGENT_DELAY_ENV] = str(HELD_SECONDS)
-    project = _plan(root, HOLDER_RUN, HOLDING_NODE, identity.publication, [])
+    return Scratch(root, environment, identity.publication)
+
+
+def _launch_holder(scratch: Scratch, run: RunId, **plan: str) -> SessionToken:
+    """Launch ``run`` detached on the scratch identity and wait for its node's session."""
+    project = _plan(scratch.root, run, HOLDING_NODE, scratch.publication, [], **plan)
+    launched = _just(
+        "orchestrate", project, "--detach", "--dag-graph", "off", environment=scratch.environment
+    )
+    assert launched.returncode == 0, f"the {run} launch failed:\n{launched.stdout}{launched.stderr}"
+    return _until(f"the {run} node's session", lambda: _opened_session(scratch.root, run))
+
+
+@pytest.fixture(scope="module")
+def holder(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[Holder]:
+    """Launch the first run detached and hold it until its node's session is open."""
+    scratch = _scratch(tmp_path_factory, oneharness_bin, "concurrency-interlock")
+    scratch.environment[AGENT_DELAY_ENV] = str(HELD_SECONDS)
     try:
-        launched = _just(
-            "orchestrate", project, "--detach", "--dag-graph", "off", environment=environment
-        )
-        assert launched.returncode == 0, (
-            f"the first launch failed:\n{launched.stdout}{launched.stderr}"
-        )
-        session = _until("the holding node's session", lambda: _opened_session(root, HOLDER_RUN))
-        yield Holder(root, environment, identity.publication, session)
+        session = _launch_holder(scratch, HOLDER_RUN)
+        yield Holder(scratch.root, scratch.environment, scratch.publication, session)
     finally:
-        _just("stop", HOLDER_RUN, environment=environment, seconds=120)
+        _just("stop", HOLDER_RUN, environment=scratch.environment, seconds=120)
 
 
-def _second(holder: Holder, run: RunId, deps: list[Dependency], *flags: str) -> Iterator[Launch]:
+def _second(
+    holder: Holder | Scratch,
+    run: RunId,
+    deps: list[Dependency],
+    *flags: str,
+    publish: str | None = None,
+) -> Iterator[Launch]:
     """Launch a second plan against the held identity, and stop it if it started."""
-    project = _plan(holder.root, run, SECOND_NODE, holder.publication, deps)
+    project = _plan(holder.root, run, SECOND_NODE, holder.publication, deps, publish=publish)
     completed = _just(
         "orchestrate",
         project,
@@ -331,6 +433,51 @@ def undeclared(holder: Holder) -> Iterator[Launch]:
 def acknowledging(holder: Holder) -> Iterator[Launch]:
     """The same undeclared plan, launched past the refusal with the flag."""
     yield from _second(holder, RunId("interlock-acknowledging"), [], "--acknowledge-concurrent")
+
+
+@pytest.fixture
+def preserving(holder: Holder) -> Iterator[Launch]:
+    """A plan whose one node on the held identity keeps its branch, as every spike does."""
+    yield from _second(holder, RunId("interlock-preserving"), [], publish=PRESERVE)
+
+
+@pytest.fixture(scope="module")
+def preserve_held(
+    tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str
+) -> Iterator[Scratch]:
+    """An identity whose only live holder is the session opened for a preserve node."""
+    scratch = _scratch(tmp_path_factory, oneharness_bin, "concurrency-preserve-holder")
+    scratch.environment[AGENT_DELAY_ENV] = str(HELD_SECONDS)
+    try:
+        _launch_holder(scratch, PRESERVE_HOLDER_RUN, publish=PRESERVE)
+        yield scratch
+    finally:
+        _just("stop", PRESERVE_HOLDER_RUN, environment=scratch.environment, seconds=120)
+
+
+@pytest.fixture
+def landing_beside_preserve(preserve_held: Scratch) -> Iterator[Launch]:
+    """A landing plan on that identity, with no dependency and no flag."""
+    yield from _second(preserve_held, RunId("interlock-landing-beside-preserve"), [])
+
+
+@pytest.fixture
+def released(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[Released]:
+    """A landing holder whose worker is held at a gate the journey opens, so it can settle."""
+    scratch = _scratch(tmp_path_factory, oneharness_bin, "concurrency-released-holder")
+    gate = scratch.root / "gate"
+    gate.mkdir()
+    scratch.environment[TURN_GATE_ENV] = str(gate)
+    keyed = scratch.root / "commands.json"
+    keyed.write_text(json.dumps({COMMIT_MARKER: COMMIT_COMMANDS}), encoding="utf-8")
+    scratch.environment[RUN_ON_MARKER_ENV] = str(keyed)
+    try:
+        _launch_holder(scratch, RELEASED_RUN, what=COMMIT_MARKER)
+        _until("the held worker at its gate", lambda: (gate / TURN_GATE_REACHED).exists() or None)
+        yield Released(scratch, gate)
+    finally:
+        (gate / TURN_GATE_RELEASED).touch()
+        _just("stop", RELEASED_RUN, environment=scratch.environment, seconds=120)
 
 
 def test_a_dependency_on_the_holding_node_launches_and_records_the_deferral(
@@ -405,4 +552,107 @@ def test_the_flag_launches_past_the_holder_and_records_the_acknowledgement(
     assert "dependency" not in named, record
     assert not _deferred(holder.root, acknowledging.run), (
         "a holder no dependency covers was journalled as deferred"
+    )
+
+
+def test_a_preserve_plan_launches_beside_the_holder_with_no_acknowledgement(
+    holder: Holder, preserving: Launch
+) -> None:
+    """A node that keeps its branch cannot race a landing, so it is outside the interlock.
+
+    The plan states no dependency and the launch no flag — exactly the launch the
+    undeclared plan above is refused for — and it launches, with nothing to acknowledge
+    and nothing deferred.
+    """
+    assert preserving.completed.returncode == 0, (
+        f"the preserve launch was refused:\n{preserving.said}"
+    )
+    assert REFUSAL not in preserving.said, preserving.said
+    assert (holder.root / "runs" / preserving.run).is_dir(), "the preserve launch minted no run"
+    assert not _acknowledged(holder.root, preserving.run), (
+        "a preserve launch journalled an acknowledgement"
+    )
+    assert not _deferred(holder.root, preserving.run), "a preserve launch journalled a deferral"
+
+
+def test_a_live_preserve_session_refuses_no_landing_launch(
+    preserve_held: Scratch, landing_beside_preserve: Launch
+) -> None:
+    """The session the engine opened for a preserve node holds its identity and blocks nobody.
+
+    The landing plan states no dependency and the launch no flag; were that session a
+    landing node's, the launch would be refused exactly as the undeclared one above is.
+    """
+    assert _opened_session(preserve_held.root, PRESERVE_HOLDER_RUN) is not None
+    assert not _about(preserve_held.root, PRESERVE_HOLDER_RUN, "node-settled", HOLDING_NODE), (
+        "the preserve holder settled before the landing launch met it"
+    )
+    launch = landing_beside_preserve
+    assert launch.completed.returncode == 0, (
+        f"a landing launch was refused by a preserve session:\n{launch.said}"
+    )
+    assert REFUSAL not in launch.said, launch.said
+    assert not _acknowledged(preserve_held.root, launch.run), (
+        "a launch beside a preserve session journalled an acknowledgement"
+    )
+    assert not _deferred(preserve_held.root, launch.run), (
+        "a launch beside a preserve session journalled a deferral"
+    )
+
+
+def _status(scratch: Scratch, run: RunId) -> dict[str, object]:
+    """`just status <run> --json`, the reading a manager branches on."""
+    reading = _just(
+        "status", run, "--json", "--no-providers", environment=scratch.environment, seconds=120
+    )
+    assert reading.returncode == 0, reading.stdout + reading.stderr
+    return cast(dict[str, object], json.loads(reading.stdout))
+
+
+@pytest.fixture
+def waiting(released: Released) -> Iterator[Launch]:
+    """The dependent plan, every node on the identity depending on the released holder's node."""
+    yield from _second(released.scratch, RunId("interlock-waiting"), [RELEASED_DEPENDENCY])
+
+
+def test_a_dependent_run_stays_driven_until_the_holder_settles_done_then_dispatches(
+    released: Released, waiting: Launch
+) -> None:
+    """A dependency on a live holder is a wait the run keeps, not a step that ends unfinished.
+
+    While the holder's worker is held at its gate, the dependent run — nothing else in it
+    able to move — is still driven and has dispatched nothing. Once the gate opens and the
+    holder's node settles `done`, the same driver dispatches the dependent's node: no
+    `driver-exited` comes before that dispatch.
+    """
+    root = released.scratch.root
+    assert waiting.completed.returncode == 0, f"the dependent launch was refused:\n{waiting.said}"
+    (deferral,) = _deferred(root, waiting.run)
+    assert deferral["holders"][0]["dependency"] == RELEASED_DEPENDENCY, deferral
+
+    assert not _about(root, RELEASED_RUN, "node-settled", HOLDING_NODE), (
+        "the holder settled while its worker was held at the gate"
+    )
+    reading = _status(released.scratch, waiting.run)
+    assert reading["driven"] is True, f"the dependent run let go of an awaited upstream: {reading}"
+    assert reading["ending"] is None, reading
+    assert not _about(root, waiting.run, "node-dispatched", SECOND_NODE), (
+        "the dependent node dispatched before the node it depends on settled"
+    )
+
+    (released.gate / TURN_GATE_RELEASED).touch()
+    settled = _until(
+        "the holder's settlement",
+        lambda: _about(root, RELEASED_RUN, "node-settled", HOLDING_NODE) or None,
+        seconds=HELD_SECONDS,
+    )
+    payload = settled[-1].get("payload")
+    assert isinstance(payload, dict) and payload.get("status") == "done", settled
+    _until(
+        "the dependent node's dispatch",
+        lambda: _about(root, waiting.run, "node-dispatched", SECOND_NODE) or None,
+    )
+    assert not _records(root, waiting.run, "driver-exited"), (
+        "the dependent run's driver let go before it dispatched the awaited node: "
+        f"{_records(root, waiting.run, 'driver-exited')}"
     )

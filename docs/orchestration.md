@@ -34,7 +34,7 @@ one plan at a time until 2026-08-29, and the local Markdown store this repositor
 to in the meantime is gone: the two defects that forced it were repaired upstream and
 adopted here as onetaskgraph 0.2.12 — a release this host has since moved past — and,
 in the engine that carries the write-back repair and every release since,
-onepipeline 0.131.0. The whole of that reasoning —
+onepipeline 0.132.2. The whole of that reasoning —
 the defects, the releases, what was measured against the real board, and why the retreat
 was undone by deleting a source rather than repointing this one — is recorded once, in
 [Where a plan of this repository
@@ -570,7 +570,7 @@ It never writes the project's title, description or labels, and on an item it na
 the fields a projection changed — the status word, the engine's own `onepipeline.*` keys,
 and, where the node's definition moved, its title, body, `delivers` and `depends_on` — so
 a body somebody authored on the board survives every settlement of every run launched from
-it, re-read on the adopted onepipeline 0.131.0, and a person's edit to any field stands
+it, re-read on the adopted onepipeline 0.132.2, and a person's edit to any field stands
 until the run next changes that same field. Below the 0.16.3 that fixed it, it did not:
 the shadow project a copy wrote over the board was built with the body hardcoded to an
 empty string and the copy is a total replacement by contract, so every destination
@@ -592,7 +592,7 @@ is written, and the destination is left exactly as it was. A read that could fal
 a default is a read that can delete, so this is the property that makes the preservation
 above worth anything. It is held in onepipeline's own suite rather than here: since
 https://github.com/nickderobertis/onepipeline/pull/542 the engine — the adopted onepipeline
-0.131.0 among them — reads and projects plans through the linked onetaskgraph crates and
+0.132.2 among them — reads and projects plans through the linked onetaskgraph crates and
 ignores `ONETASKGRAPH_BIN`, so no host seam can
 inject a refused read into the store in process any more, and
 `store::a_refusal_of_the_member_read_the_copy_or_the_project_read_stops_the_retry_timer`
@@ -605,7 +605,7 @@ prompt first retry to a one-minute ceiling instead of retrying about four times 
 resets that schedule once it recovers, and retries until the projection lands; stopping or
 settling stays prompt during a long backoff. Since
 https://github.com/nickderobertis/onepipeline/pull/285, in force on the adopted onepipeline
-0.131.0, that schedule answers only the failures a retry can change. A projection the store
+0.132.2, that schedule answers only the failures a retry can change. A projection the store
 **refuses**, by the `class` of its own failure document, is reported once and put on no
 timer: the driver's line and the finding the run raises each carry the store's `class` and
 `kind` and say the projection is attempted again when the run's graph next changes. A
@@ -942,7 +942,7 @@ The tracked-plan contract is the published `onepipeline` plan schema, and declar
 a `schema_version` is required: a plan that omits it, or declares a number this
 build does not read, is refused at launch naming the ones it does. **Write version
 3** — what every plan here declares, and the one the fields below describe. The
-adopted `onepipeline` 0.131.0 also still reads 2 and 1, so an older plan file an
+adopted `onepipeline` 0.132.2 also still reads 2 and 1, so an older plan file an
 operator kept a copy of launches rather than failing; that is a courtesy to old
 copies, not a version to write. There is no compatibility ladder to read a version
 number against any more — the node shapes this repository grew through its own
@@ -1013,19 +1013,31 @@ older engine — is unattributed. A stale holder is reported on stderr and does 
 The rule's one source is onepipeline's `docs/contract.md` at the pinned tag, in its
 launch-interlock paragraph; what follows is what a manager decides with.
 
+**Only work that lands is in scope, on either side.** A node stating `onepipeline.publish:
+"preserve"` keeps its branch, so it cannot race a landing. On the launching side it is not
+counted as on its identity: it needs no dependency, and a plan whose every node on an identity I is
+preserve launches beside any live holder of I with no `--acknowledge-concurrent`, records
+neither `concurrent-acknowledged` nor `concurrent-deferred`, and is refused by nothing. On
+the holder side, the engine labels every session it opens for a preserve node
+`publish=preserve`, and such a holder refuses no launch. Every spike is preserve, so the
+spikes step of `just plan` and `just finish-plan` launches beside live work unacknowledged.
+A **landing** node — `publish` omitted or `"land"`, `draft: true` included — is what the
+rest of this section governs, and a holder without that label (a landing node's, an older
+engine's, or one opened by hand) is judged by it.
+
 **A dependency acknowledges the holder it waits for.** A live holder on identity I,
-attributed to run R and node N, does not refuse the launch when every node of the new plan
-on I reaches exactly `run:R#N` — as its own dependency, or through the plan's own in-plan
+attributed to run R and node N, does not refuse the launch when every landing node of the
+new plan on I reaches exactly `run:R#N` — as its own dependency, or through the plan's own in-plan
 edges to a node that has it. Nothing wider counts: a dependency on another node of R,
 even one downstream of N, does not (R is live-editable, so that node settling need not
-mean N has), and neither does one `run:R#N` edge while another node of the plan on I
-lacks it, because that other node still races the holder. An unattributed holder is never
+mean N has), and neither does one `run:R#N` edge while another landing node of the plan on
+I lacks it, because that other node still races the holder. An unattributed holder is never
 acknowledged by a dependency. Every other live holder still refuses.
 
 **The refusal names what would acknowledge each holder.** It exits 2, keeps its prefix
 `concurrent project work refused for run '<run>':`, and names each conflicting holder by
 its identity, session and owner pid; for an attributed one, its run and node, the plan's
-node ids on that identity that do not reach it, and the remedy — declare
+landing node ids on that identity that do not reach it, and the remedy — declare
 `run:<R>#<N>` under `onepipeline.deps` on them. It closes with both ways forward, one of
 them `pass --acknowledge-concurrent`, and the one-sentence judgment the flag's `--help`
 states too. For an unattributed holder only the flag passes it.
@@ -1039,33 +1051,41 @@ onetaskgraph task create authoring --project <project> --title <title> \
   --metadata 'onepipeline.deps=["run:<run_id>#<node_id>"]'
 ```
 
-— on every task of the plan that works the shared repository (or on a task they all
+— on every task of the plan that lands on the shared repository (or on a task they all
 depend on in-plan); `just check-plan` accepts it, and the
 dependency also schedules the node: it stays blocked, never failed, until that node
-settles `done`. A node added to a live run carries the same reference in the `deps` of its
+settles `done`. **The run waits for it.** While a blocked node waits only on `run:R#N`
+and run R has not ended, the driver keeps driving though nothing else can move — an
+attached launch and `just watch` keep waiting — and dispatches the node on the pass that
+sees N `done`. Once R has ended without N `done`, or no run R exists, the dependency holds
+no driver: the run lets go and ends unfinished, its `driver-exited` naming each such
+dependency under `gave_up_on` with its `cause`, `upstream-ended` or `no-such-run`. A node added to a live run carries the same reference in the `deps` of its
 `add`; the interlock runs at launch only, so there the dependency schedules the added node
 behind the holder rather than being checked against it.
 
 **What the run records.** `--acknowledge-concurrent` keeps its meaning: supplied, it
-acknowledges **every** live holder, dependency-covered ones included, says so on stderr,
+acknowledges **every** live holder in scope, dependency-covered ones included, says so on stderr,
 and journals `concurrent-acknowledged` with `shared_identities`, `runs` and a `holders`
 entry for every live holder, each carrying its `session` and `owner_pid` and, where
 known, its `identity`, `run` and `node`, plus a `dependency` exactly when a dependency
 also covers that holder. Every dependency-covered holder, with or without the flag, is
 named on one stderr line and journalled as `concurrent-deferred`, `{launching, holders:
 [{identity, session, owner_pid, run, node, dependency, dependents}]}`, `dependents`
-being the plan's node ids on that identity.
+being the plan's landing node ids on that identity.
 
 **Known limit.** The interlock sees only live sessions. A concurrent run's work that has
 not been dispatched yet — its next node on the identity waiting on its own dependencies —
 is invisible to it, with or without a dependency, so a launch the interlock passes can
 still meet that run's later nodes on the same repository.
 
-**Which way forward is a manager's judgment**, made per conflicting holder:
+**Which way forward is a manager's judgment**, made per conflicting holder. Preserve
+work — a spike among it — is never refused and needs none of these; it states a
+dependency only when it really needs the other run's work first, and then waits for it.
 
-- **Depend** on the other run's node — `run:<id>#<node>` on every node of this plan that
-  works the shared repository — when this work actually needs that work first: it builds
-  on that change, or would otherwise redo or contradict it.
+- **Depend** on the other run's node — `run:<id>#<node>` on every landing node of this
+  plan on the shared repository — when this work actually needs that work first: it builds
+  on that change, or would otherwise redo or contradict it. The run waits, driven, until
+  that node settles `done`, so a dependent launch is not a step that ends unfinished.
 - **Acknowledge and race it** when this work is higher priority than the concurrent run:
   waiting would put the more important change behind the less important one.
 - **Acknowledge** when no conflict is expected between the two runs' changes — different
@@ -1121,7 +1141,7 @@ sibling, `oneagentgraph validate graphs/dag-scope.yaml`.
   not claim one. A member's own `task` **replaces** it, so a member that claims one
   must interpolate it back in to learn which run it is on. `onepipeline` does also
   export `ONEPIPELINE_RUN_ID`, set to the run id, to an observer member — measured
-  against onepipeline 0.131.0 by dumping both sides of a monitor member's whole
+  against onepipeline 0.132.2 by dumping both sides of a monitor member's whole
   environment on the suite's real launches, their paid model doubled: the judge side by
   the probe `tests/e2e/observer_environment.py` stands in for the judge command with, the
   agent side by the stand-in harness's monitor turn recording all of it.
@@ -1525,7 +1545,7 @@ from the end of a harness transcript, and named its identity against
 The channel directory is the run's own, and the judge command composes it from
 `ONEPIPELINE_RUNS_DIR` and `ONEPIPELINE_RUN_ID`, which the engine exports to both sides
 of an observer member — `ONEPIPELINE_RUN_ID` set to the run id, measured against
-onepipeline 0.131.0 in the judge command's own environment on a real launch, and re-taken
+onepipeline 0.132.2 in the judge command's own environment on a real launch, and re-taken
 on every gate run by `tests/e2e/launch_monitor_observer/test_orchestrate_launch_e2e.py`.
 
 | Frame | What the binding does |
@@ -1696,7 +1716,7 @@ once](#a-planner-writes-a-reply-once).
 `ONEPIPELINE_RUN_ID` names the run to ask on, and an unset one is refused rather than
 guessed at. What sets it depends on the launch, measured per shape by
 `tests/ask_seam/launch/test_launch_ask_seam_e2e.py`: **every node dispatch of a run carries it
-as of onepipeline 0.131.0**, composed where the dispatch is made, so all three `just
+as of onepipeline 0.132.2**, composed where the dispatch is made, so all three `just
 orchestrate` shapes reach a worker that can ask. That names the release in force rather
 than the one it arrived in — `executor::dispatch_env` has composed the pair since
 https://github.com/nickderobertis/onepipeline/pull/76, and `AGENTS.md` carries that
@@ -1972,7 +1992,7 @@ events stay the record of what an edit became, and are where a `queued` one is r
 **A `queued` receipt resolves even across a driver's death.** A driver claims an
 envelope — moves the channel's command cursor past it — before it answers it, so one
 that died between the two used to take the claimed edits and notes with it. On the
-adopted onepipeline 0.131.0 every record an envelope's effects leave — `edit-committed`,
+adopted onepipeline 0.132.2 every record an envelope's effects leave — `edit-committed`,
 `command-accepted`, `edit-rejected` and `note-shown` — names that `envelope`, and `just
 orchestrate --adopt` replays each envelope the dead driver claimed and never answered
 exactly once: one the journal already shows applied is answered from that record rather
@@ -3637,7 +3657,7 @@ the contract.
 
 **A landing a manager starts is owed the same way, from before it acts until it closes.**
 `just publish-branch`, `just repo-recover` and `just integrate` run the engine's own landing
-verbs, which on the adopted onepipeline 0.131.0 register each landing as supervised work of the
+verbs, which on the adopted onepipeline 0.132.2 register each landing as supervised work of the
 session that started it — in the live flow of that session the verb runs inside, or in a
 flow registered for that landing alone — before drafting, preparing or pushing anything,
 and print it:
@@ -4318,7 +4338,7 @@ engine collapsed `context` into it and removed `context` from the reply envelope
 outright, so an envelope still carrying that op is refused by name at the wire. The
 field set, each field's default, and the dispositions the op answers with are declared
 once, on `onepipeline::channel::Command::Note`; everything below derives from that
-declaration as it stands in onepipeline 0.131.0 rather than restating it independently.
+declaration as it stands in onepipeline 0.132.2 rather than restating it independently.
 
 A note carries `id`, a required `addressee` of `worker`, `supervisor` or `both`,
 `text`, and four optional fields: a `criterion`; a `deliver` of `live`, `turn-end` or
@@ -4476,7 +4496,7 @@ outcome` — is answered by that next driver before anything it claims itself, s
 lost.
 
 **A `cancel` does not wait behind a note its node never answers.** On the adopted
-onepipeline 0.131.0 a `cancel` its envelope would apply refuses, in its node's
+onepipeline 0.132.2 a `cancel` its envelope would apply refuses, in its node's
 conversation's place, each note to that node still outstanding — offered or waiting
 behind another — with a reason naming the cancelling envelope, so no turn is presented
 with it; each such refusal is the note's own `edit-rejected` record, and the notes'
