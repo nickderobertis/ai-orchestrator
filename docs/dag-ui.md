@@ -324,7 +324,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.98.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.99.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, each launching session above the runs it launched
 with their child runs nested under them, question cards answered by choice or in a
