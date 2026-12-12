@@ -22,6 +22,9 @@
 #       `graph.json`; or the description, named `tasks/` and `delivered/`. A live edit's
 #       composed `task` is judged in place of the stored record whose `node` is the edited
 #       node, which is left out, and an `add`'s (`record: null`) is judged the same way.
+#       A task's judge is told its subject by name: the stored task's id, or the live edit's
+#       node id, which its judged file's front matter alone opens with, its title, and that
+#       file's path under the scratch directory; every named artifact is context.
 #       Every judge, a task's and the description's, is also named as artifacts the current
 #       code of each repository the plan changes — the document's `node.repo` and every
 #       task's `context.tasks[].repo`, each the `publication_checkout` `onevcs resolve`
@@ -201,15 +204,17 @@ native_file() {
 }
 
 # A record's front matter, then its body, then any amendment passed; written through a
-# command substitution, which drops a body's trailing newlines, and ended with one.
+# command substitution, which drops a body's trailing newlines, and ended with one. Only the
+# judged task's front matter opens with its `id`, the identity its framing names; every
+# other laid-out task's is its title, `depends_on` and metadata alone.
 # shellcheck disable=SC2016 # jq's own variable, expanded by jq rather than the shell.
-compose='"---\n" + ({title, depends_on: (.depends_on | sort), metadata} | tojson) + "\n---\n" + .body
+compose='"---\n" + ({title, depends_on: (.depends_on | sort), metadata} | if $id != "" then {id: $id} + . else . end | tojson) + "\n---\n" + .body
     + (if $amendment != ""
        then "\n\n## Amendment: criteria the run added to this task by a live edit\n\nThis is the run'"'"'s applied record, not a ruling this plan records: the run added these criteria to the task above by a live edit, and they are part of its bar as written. No ruling reference is expected of them, and their having none is no ground to refuse the task. The task'"'"'s own text is not expected to restate them:\n\n" + $amendment + "\n"
        else "" end)'
 write_task() {
-    local task=$1 file=$2 amendment=${3:-} composed
-    composed=$(jq -r --arg amendment "$amendment" "$compose" <<<"$task") || scratch_failed "$file"
+    local task=$1 file=$2 amendment=${3:-} id=${4:-} composed
+    composed=$(jq -r --arg amendment "$amendment" --arg id "$id" "$compose" <<<"$task") || scratch_failed "$file"
     printf '%s\n' "$composed" >"$file" || scratch_failed "$file"
 }
 tasks=$(jq -c --arg edited "$edited" '.context.tasks[] | select($edited == "" or .node != $edited)' "$document") ||
@@ -293,14 +298,17 @@ plan_artifacts() {
     printf '%s\n' --artifact "$scratch/delivered" --artifact "$described" --artifact "$scratch/graph.json"
 }
 
-# The judged file, its framing and artifacts, and the title a refusal names.
+# The judged file, its framing and artifacts, the subject a task's framing names, and the
+# title a refusal names.
 artifacts=()
+subject=""
 if [ -n "$edited" ]; then
     judged=$(native_file "$edited" "$scratch/tasks") || exit 2
-    composed=$(jq -r '"---\n" + ({title: .task.title, depends_on: (.node.deps // [])} | tojson) + "\n---\n" + .task.body' "$document") ||
+    composed=$(jq -r '"---\n" + ({id: .node.id, title: .task.title, depends_on: (.node.deps // [])} | tojson) + "\n---\n" + .task.body' "$document") ||
         scratch_failed "$judged"
     printf '%s\n' "$composed" >"$judged" || scratch_failed "$judged"
     title=$(read_doc 'if .task.title == "" then .node.id else .task.title end')
+    if [ "$op" = add ]; then subject="node $edited, which this live edit adds"; else subject="node $edited, as this live edit ($op) changes it"; fi
     task="$task_framing"
     mapfile -t artifacts < <(plan_artifacts "$judged")
 elif [ "$kind" = project ]; then
@@ -322,12 +330,18 @@ else
     else
         amendment=$(jq -r '.amendment' <<<"$stored") || scratch_failed "$judged"
     fi
-    [ -z "$amendment" ] || write_task "$stored" "$judged" "$amendment"
+    write_task "$stored" "$judged" "$amendment" "$record"
     title=$(jq -r .title <<<"$stored")
+    subject="the stored task $record"
     task="$task_framing"
     mapfile -t artifacts < <(plan_artifacts "$judged")
 fi
 title=$(tr -s '[:space:]' ' ' <<<"$title" | sed 's/^ //; s/ $//')
+# A task's judge is told, per call, which record is its subject — the identity its judged
+# file's front matter opens with, its title, and that file's path under the review directory,
+# which the judge is never otherwise given — so no sibling's defect or merit is attributed to it.
+[ -z "$subject" ] ||
+    task="$task Its subject is $subject, titled '$title', laid out as ${judged#"$scratch"/} under the review directory, its front matter's id naming it: that file alone is the subject of this verdict, and every artifact named beside it is context, whose defects and merits are not this task's."
 
 # The judge's envelopes go to a log no refusal reads, its stderr kept to be shown when it
 # reached no verdict; the verdict is the one `judge-verdict` envelope among them.
