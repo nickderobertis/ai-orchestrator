@@ -46,6 +46,8 @@
     "test": {
       "//": "llmlint: ignore-block[external_service_suite_stays_out_of_the_affected_tier] The task that created this project puts its model-loading journeys in this test target, which the merge path runs, with the plugins provisioned once per session through the real `just bootstrap` plugin step into a directory standing in for the host's, so the step and the scans are proven together. The project's own narrow key keeps it off every change but one to what the real detectors read. On a provisioned host `oneanonymizer plugins install` is served from uv's cache and the model weights from the Hugging Face cache, which it fetches once per machine. JSON has no comment to scope this to the one target, so the keys open and close it here.",
       "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/phi_domain_real --deselect tests/phi_domain_real/test_phi_real_quick_scan_host_e2e.py::test_the_quick_scan_flags_each_seed_by_its_detector_and_passes_the_diff_made_clean --no-cov -n 3 --dist loadgroup",
+      "// scheduling": "The real detector environments and model cache must fit the gate's temporary disk budget alongside fresh toolchain provisioning; run this installation alone.",
+      "parallelism": false,
       "options": {
         "cwd": "."
       },

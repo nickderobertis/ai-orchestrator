@@ -115,9 +115,7 @@ def bootstrapped(
     # Plugin installation has its own real journey in phi-domain-real; this offline
     # toolchain journey supplies a healthy CLI rather than downloading detector models.
     anonymizer = base / "bin" / "oneanonymizer"
-    anonymizer.write_text(
-        '#!/bin/sh\n[ "$*" = "plugins check" ] || exit 2\n', encoding="utf-8"
-    )
+    anonymizer.write_text('#!/bin/sh\n[ "$*" = "plugins check" ] || exit 2\n', encoding="utf-8")
     anonymizer.chmod(0o755)
     inherited = {
         name: value for name, value in os.environ.items() if name not in PROVIDED_ENVIRONMENT
