@@ -1,0 +1,150 @@
+{
+  "name": "phi-domain-real",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "tests/phi_domain_real",
+  "tags": [
+    "scope:phi-domain-real",
+    "type:tests"
+  ],
+  "implicitDependencies": [
+    "support-budget-telemetry",
+    "support-conftest",
+    "support-fake-backend",
+    "support-fake-codex",
+    "support-follow-up-store",
+    "support-no-paid-provider",
+    "support-plan-words",
+    "support-project-fixtures",
+    "support-served-recipe",
+    "support-short-state",
+    "support-stand-in-claude",
+    "support-user-turns",
+    "support-waits"
+  ],
+  "namedInputs": {
+    "phiDomainRealWorkspace": [
+      "{projectRoot}/**/*",
+      "{workspaceRoot}/config/oneanonymizer.version",
+      "{workspaceRoot}/config/phi/**/*",
+      "{workspaceRoot}/scripts/phi-sealed-env.sh",
+      "{workspaceRoot}/scripts/phi-plugins.sh",
+      "{workspaceRoot}/scripts/phi-scan.sh",
+      "{workspaceRoot}/scripts/phi-quick-scan.sh",
+      "{workspaceRoot}/scripts/phi-export-check.sh",
+      "{workspaceRoot}/scripts/phi-export-request.sh",
+      "{workspaceRoot}/scripts/phi-export-judge.sh",
+      "{workspaceRoot}/graphs/phi-node-scope.yaml",
+      "{workspaceRoot}/tests/phi_domain/phi_host.py",
+      "{workspaceRoot}/tests/phi_domain/phi_launch.py",
+      "{workspaceRoot}/tests/phi_domain/scripted_model.py",
+      "{workspaceRoot}/tests/phi_domain/synthetic_words.py"
+    ]
+  },
+  "targets": {
+    "test": {
+      "//": "llmlint: ignore-block[external_service_suite_stays_out_of_the_affected_tier] The task that created this project puts its model-loading journeys in this test target, which the merge path runs, with the plugins provisioned once per session through the real `just bootstrap` plugin step into a directory standing in for the host's, so the step and the scans are proven together. The project's own narrow key keeps it off every change but one to what the real detectors read. On a provisioned host `oneanonymizer plugins install` is served from uv's cache and the model weights from the Hugging Face cache, which it fetches once per machine. JSON has no comment to scope this to the one target, so the keys open and close it here.",
+      "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/phi_domain_real --deselect tests/phi_domain_real/test_phi_real_quick_scan_host_e2e.py::test_the_quick_scan_flags_each_seed_by_its_detector_and_passes_the_diff_made_clean --no-cov -n 3 --dist loadgroup",
+      "options": {
+        "cwd": "."
+      },
+      "inputs": [
+        "phiDomainRealWorkspace",
+        {
+          "input": "testSupport",
+          "projects": [
+            "support-boundary-home",
+            "support-conftest",
+            "support-engine-writeback-keys",
+            "support-fake-backend",
+            "support-fake-codex",
+            "support-follow-up-store",
+            "support-follow-up-variables",
+            "support-no-paid-provider",
+            "support-nx-inputs",
+            "support-onejudge-bundle",
+            "support-onevcs-state-snapshot",
+            "support-plan-fixture-source",
+            "support-plan-root-variable",
+            "support-plan-sources",
+            "support-plan-store-cache",
+            "support-plan-store-user-layer",
+            "support-plan-words",
+            "support-pooled-server-state",
+            "support-project-fixtures",
+            "support-published-tools",
+            "support-pytest-temp-root",
+            "support-registered-checkouts",
+            "support-served-recipe",
+            "support-short-state",
+            "support-stand-in-claude",
+            "support-user-turns",
+            "support-waits"
+          ]
+        }
+      ],
+      "// end": "llmlint: ignore-end[external_service_suite_stays_out_of_the_affected_tier]"
+    },
+    "test-host": {
+      "cache": false,
+      "command": "rm -rf .telemetry/phi-domain-real/test-host && env -u FORCE_COLOR BUDGET_TELEMETRY_DIR=.telemetry/phi-domain-real/test-host NO_COLOR=1 uv run pytest tests/phi_domain_real/test_phi_real_quick_scan_host_e2e.py::test_the_quick_scan_flags_each_seed_by_its_detector_and_passes_the_diff_made_clean --no-cov",
+      "options": {
+        "cwd": "."
+      },
+      "inputs": [
+        "phiDomainRealWorkspace",
+        {
+          "input": "testSupport",
+          "projects": [
+            "support-boundary-home",
+            "support-budget-telemetry",
+            "support-conftest",
+            "support-engine-writeback-keys",
+            "support-fake-codex",
+            "support-follow-up-variables",
+            "support-no-paid-provider",
+            "support-nx-inputs",
+            "support-onejudge-bundle",
+            "support-onevcs-state-snapshot",
+            "support-plan-fixture-source",
+            "support-plan-root-variable",
+            "support-plan-sources",
+            "support-plan-store-cache",
+            "support-plan-store-user-layer",
+            "support-plan-words",
+            "support-pooled-server-state",
+            "support-project-fixtures",
+            "support-published-tools",
+            "support-pytest-temp-root",
+            "support-registered-checkouts",
+            "support-short-state",
+            "support-stand-in-claude",
+            "support-user-turns",
+            "support-waits"
+          ]
+        }
+      ],
+      "outputs": [
+        "{workspaceRoot}/.telemetry/phi-domain-real/test-host"
+      ]
+    },
+    "budgets": {
+      "inputs": [
+        "{projectRoot}/budgets.yaml",
+        "{workspaceRoot}/config/onebudgetspec.version",
+        "{workspaceRoot}/scripts/budgets.sh"
+      ]
+    },
+    "budgets-host": {
+      "dependsOn": [
+        "test-host"
+      ],
+      "options": {
+        "cwd": ".",
+        "env": {
+          "BUDGET_TELEMETRY_SOURCES": ".telemetry/phi-domain-real/test-host"
+        }
+      }
+    }
+  }
+}

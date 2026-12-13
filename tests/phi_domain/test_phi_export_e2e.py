@@ -5,13 +5,15 @@ kind pass: `deidentify` (`scripts/phi-export-check.sh`, over `oneanonymizer scan
 export judge (`scripts/phi-export-judge.sh`, one sealed `oneharness run` on the
 supervisor's role file). Every journey here runs the installed oneharness's own export
 runner over a freshly initialised domain rendered from the committed role files
-(`phi_host`), with only the paid model and the not-yet-installed `oneanonymizer` doubled
+(`phi_host`), with only the paid model and `oneanonymizer` doubled
 at their binaries. The judge reaches its Claude Code twin by the Codex twin failing on a
 usage limit, so both stand-ins are spent and the Claude one answers by marker.
 
 Every value is synthetic: names and identifiers from the spike's generator
 (`synthetic_words`) and canary strings, never real health data.
 """
+
+# llmlint: ignore-file[e2e_not_mocked] Only the paid model and oneanonymizer are doubled, each at its binary: oneanonymizer is doubled so these wiring journeys load no detector model and can read back exactly what each check handed the CLI, and tests/phi_domain_real/test_phi_real_export_e2e.py drives the same export checks with the installed CLI and its plugins. oneharness, its domain store and export runner are the installed release.  # noqa: E501 - a directive is one line
 
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import pytest
 import yaml
@@ -306,24 +308,6 @@ def _skill_digests() -> dict[str, str]:
     }
 
 
-# llmlint: ignore[e2e_not_mocked] oneanonymizer is not installed on this host until host-anonymizer-adoption adopts its first release, and the task proves deidentify against this stand-in at the CLI's own boundary until then; that node replaces it with the real validator.  # noqa: E501 - a directive is one line
-def test_the_stand_in_holds_every_workflow_to_the_step_graph_schema(world: World) -> None:
-    validate = world.host.bin / "oneanonymizer"
-    for workflow, steps in (
-        ("export.yaml", {"presidio": [], "stanford": ["presidio"], "privateterms": []}),
-        ("touched.yaml", {"presidio": []}),
-    ):
-        path = REPO_ROOT / "config" / "phi" / workflow
-        checked = world.host.run(validate, "workflow", "validate", path)
-        assert checked.returncode == 0, checked.stderr
-        declared = yaml.safe_load(path.read_text(encoding="utf-8"))["steps"]
-        assert {step: body.get("needs", []) for step, body in declared.items()} == steps
-    sequence = world.tmpdir.parent / "sequence.yaml"
-    sequence.write_text("schema_version: 1\nsequence: [presidio]\n", encoding="utf-8")
-    assert world.host.run(validate, "workflow", "validate", sequence).returncode == 2
-    sequence.unlink()
-
-
 @pytest.mark.parametrize("kind", KINDS)
 def test_a_clean_export_passes_both_checks_over_everything_it_carries(
     world: World, kind: str
@@ -343,7 +327,19 @@ def test_a_clean_export_passes_both_checks_over_everything_it_carries(
     (scan,) = [c for c in calls if _workflow(c) == "export.yaml"]
     assert "--emit" in touched["argv"] and "values" in touched["argv"]
     assert TOUCHED in "".join(touched["inputs"]["paths"].values())
-    assert json.loads(scan["inputs"]["json"]) == content
+    if kind == "branch":
+        # A branch is scanned as what its node wrote: every added line, per file, and every
+        # field but the diff and its base, with the file names scanned apart.
+        fields = {k: v for k, v in content.items() if k not in ("diff", "base", "paths")}
+        assert json.loads(scan["inputs"]["json"]) == fields
+        added = "\n".join(scan["inputs"]["paths"].values())
+        for line in content["diff"].splitlines():
+            if line.startswith("+") and not line.startswith("+++"):
+                assert line[1:] in added, line
+        (named,) = [c for c in calls if _workflow(c) == "paths.yaml"]
+        assert set(json.loads(named["inputs"]["json"])["paths"]) == set(content["paths"])
+    else:
+        assert json.loads(scan["inputs"]["json"]) == content
     known = set(scan["inputs"]["known_values"].splitlines())
     assert {REAL_NAME, REAL_MRN, TOUCHED} <= known
     for call in calls:
@@ -620,6 +616,150 @@ def test_a_scan_that_errors_holds_the_export(world: World, workflow: str) -> Non
 
     assert _verdict(ran)["verdict"] == "fail"
     assert _verdict(ran)["deidentify"] == "fail"
+
+
+def test_a_branch_whose_file_name_scan_errors_is_held(world: World) -> None:
+    # Content of its own: a pass is cached by content, and the error is no input of it.
+    content = _content(world, "branch", extra="paths.yaml errors")
+
+    ran = _export(world, "branch", content, STAND_IN_ONEANONYMIZER_ERROR_ON="paths.yaml")
+
+    assert _verdict(ran)["deidentify"] == "fail", ran.stdout
+
+
+#: A clean hunk adding two lines to a new file.
+CLEAN_HUNK = "@@ -0,0 +1,2 @@\n+note: synthetic\n+note: clean\n"
+
+
+def _new_file(path: str, *, name: str | None = None, hunk: str = CLEAN_HUNK) -> str:
+    """A diff block adding `path`, its `+++` line naming `name` when given."""
+    return (
+        f"diff --git a/{path} b/{path}\nnew file mode 100644\nindex 0000000..1111111\n"
+        f"--- /dev/null\n+++ {name or 'b/' + path}\n{hunk}"
+    )
+
+
+class BranchExport(TypedDict):
+    """A branch export's content, in the shape the engine hands the domain's checks."""
+
+    title: str
+    diff: str
+    paths: list[str]
+    base: dict[str, str]
+
+
+def _crafted(world: World, diff: str) -> BranchExport:
+    """A branch export carrying `diff` as the engine would hand it over."""
+    return {
+        "title": "M-branch-title: crafted",
+        "diff": diff,
+        "paths": ["notes.md"],
+        "base": {"checkout": str(world.repo), "commit": world.base_commit},
+    }
+
+
+def test_a_well_formed_crafted_branch_passes(world: World) -> None:
+    """The control for the held cases below: each differs from this one in its defect."""
+    ran = _export(world, "branch", _crafted(world, _new_file("notes.md")))
+
+    assert _verdict(ran) == {"verdict": "pass", "deidentify": "pass", "export-judge": "pass"}
+
+
+#: Diffs the branch scan cannot read as added lines, each holding the export.
+UNREADABLE = {
+    "mode change with an edit": (
+        "diff --git a/README.md b/README.md\nold mode 100644\nnew mode 100755\n"
+        "index 1111111..2222222\n--- a/README.md\n+++ b/README.md\n"
+        "@@ -1 +1,2 @@\n synthetic fixtures\n+note: clean\n"
+    ),
+    "quoted file name": _new_file("notes.md", name='"b/na\\303\\257ve.md"'),
+    "unprefixed file name": _new_file("notes.md", name="notes.md"),
+    "climbing file name": _new_file("notes.md", name="b/../outside.md"),
+    "no diff header": "--- /dev/null\n+++ b/notes.md\n" + CLEAN_HUNK,
+    "truncated hunk": _new_file("notes.md", hunk="@@ -0,0 +1,3 @@\n+note: clean\n"),
+    "line outside a hunk": _new_file("notes.md") + "stray: line\n",
+    "malformed hunk header": _new_file("notes.md", hunk="@@ bogus @@\n+note: clean\n"),
+    "a hunk under no file": "diff --git a/notes.md b/notes.md\nindex 1111111..2222222\n"
+    + CLEAN_HUNK,
+    "a quoted rename destination": (
+        "diff --git a/README.md b/notes.md\nsimilarity index 100%\n"
+        'rename from README.md\nrename to "na\\303\\257ve.md"\n'
+    ),
+    "a file that is also a directory": (_new_file("notes.md") + _new_file("notes.md/inner.md")),
+    "a deletion that adds lines": (
+        "diff --git a/README.md b/README.md\ndeleted file mode 100644\n"
+        "index 1111111..0000000\n--- a/README.md\n+++ /dev/null\n"
+        "@@ -1 +0,1 @@\n-synthetic fixtures\n+note: clean\n"
+    ),
+}
+
+
+UNREADABLE |= {
+    "the same file twice": _new_file("notes.md") + _new_file("notes.md"),
+    "a file with no hunk": (
+        "diff --git a/notes.md b/notes.md\nindex 1111111..2222222\n--- a/notes.md\n+++ b/notes.md\n"
+    ),
+    "a header git does not write": _new_file("notes.md").replace(
+        "index 0000000", "x-smuggled: header\nindex 0000000"
+    ),
+}
+
+#: Changes that add no line, or whose only marker is on a line the branch does not add:
+#: each passes, since nothing the node wrote carries one.
+NOTHING_ADDED = {
+    "pure rename": (
+        "diff --git a/README.md b/NOTES.md\nsimilarity index 100%\n"
+        "rename from README.md\nrename to NOTES.md\n"
+    ),
+    "pure mode change": "diff --git a/README.md b/README.md\nold mode 100644\nnew mode 100755\n",
+    "deletion": (
+        "diff --git a/README.md b/README.md\ndeleted file mode 100644\n"
+        f"index 1111111..0000000\n--- a/README.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-{FINDING}\n"
+    ),
+    "removed and context lines": (
+        "diff --git a/README.md b/README.md\nindex 1111111..2222222\n"
+        "--- a/README.md\n+++ b/README.md\n"
+        f"@@ -1,2 +1,2 @@\n {FINDING} in context\n-{FINDING} removed\n+note: clean\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("change", list(NOTHING_ADDED))
+def test_a_branch_whose_marker_is_on_no_added_line_passes(world: World, change: str) -> None:
+    ran = _export(world, "branch", _crafted(world, NOTHING_ADDED[change]))
+
+    assert _verdict(ran)["deidentify"] == "pass", (change, ran.stdout)
+
+
+def test_a_pure_renames_new_name_is_scanned(world: World) -> None:
+    """A moved file adds no line, but its new name is the node's: a marker in it is held,
+    whether or not the export's own path list names it."""
+    diff = (
+        f"diff --git a/README.md b/{FINDING}.md\nsimilarity index 100%\n"
+        f"rename from README.md\nrename to {FINDING}.md\n"
+    )
+
+    ran = _export(world, "branch", _crafted(world, diff))
+
+    assert _verdict(ran)["deidentify"] == "fail", ran.stdout
+
+
+@pytest.mark.parametrize("added", ["++ ", "+++ "])
+def test_an_added_line_that_reads_like_a_diff_header_is_scanned(world: World, added: str) -> None:
+    hunk = f"@@ -0,0 +1,1 @@\n+{added}{FINDING}\n"
+
+    ran = _export(world, "branch", _crafted(world, _new_file("notes.md", hunk=hunk)))
+
+    assert _verdict(ran)["deidentify"] == "fail", ran.stdout
+
+
+@pytest.mark.parametrize("defect", list(UNREADABLE))
+def test_a_branch_diff_that_cannot_be_read_as_added_lines_is_held(
+    world: World, defect: str
+) -> None:
+    ran = _export(world, "branch", _crafted(world, UNREADABLE[defect]))
+
+    assert _verdict(ran)["deidentify"] == "fail", (defect, ran.stdout)
 
 
 @pytest.mark.parametrize(

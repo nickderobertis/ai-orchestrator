@@ -86,6 +86,9 @@ from nx_inputs import (
     MERGE_POLICY_ROOT,
     MERGE_POLICY_SCOPED,
     PHI_DOMAIN_HOST_SCOPED,
+    PHI_DOMAIN_REAL_HOST_SCOPED,
+    PHI_DOMAIN_REAL_ROOT,
+    PHI_DOMAIN_REAL_SCOPED,
     PHI_DOMAIN_ROOT,
     PHI_DOMAIN_SCOPED,
     PLAN_STORE_ASSETS_ROOT,
@@ -874,6 +877,8 @@ SUITE_TIERS = (
     (f"{UNFINISHED_ROOT}/project.json", UNFINISHED_HOST_SCOPED),
     (f"{PHI_DOMAIN_ROOT}/project.json", PHI_DOMAIN_SCOPED),
     (f"{PHI_DOMAIN_ROOT}/project.json", PHI_DOMAIN_HOST_SCOPED),
+    (f"{PHI_DOMAIN_REAL_ROOT}/project.json", PHI_DOMAIN_REAL_SCOPED),
+    (f"{PHI_DOMAIN_REAL_ROOT}/project.json", PHI_DOMAIN_REAL_HOST_SCOPED),
     # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
     # catalog of test projects, where every project has its entry, and

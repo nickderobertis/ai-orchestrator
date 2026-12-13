@@ -25,10 +25,17 @@ checks are:
 
 - **`deidentify`** ([`scripts/phi-export-check.sh`](../scripts/phi-export-check.sh)).
   It reads back every session the export names. It extracts the values those sessions
-  touched with `config/phi/touched.yaml`. Then it scans every string of the export with
-  `config/phi/export.yaml`, passing as known values every real value of every
-  replacement map and every touched value, which no ignore can silence. For a branch, it
-  also passes the ignore file as it stands at the branch tip.
+  touched with `config/phi/touched.yaml`, less the fakes their maps name. Then it scans
+  the export with `config/phi/export.yaml`, passing as known values every real value of
+  every replacement map and every touched value, which no ignore can silence. It scans
+  every string of most kinds. A branch is scanned as the content its node wrote, plus
+  the ignore file as it stands at the branch tip:
+  - every added line of every changed file, one file at a time;
+  - every field but the diff and its base;
+  - its file names, against the known values and the domain's list
+    (`config/phi/paths.yaml`).
+
+  A binary file, or a rename or mode change that also edits the file, holds the export.
 - **The export judge** ([`scripts/phi-export-judge.sh`](../scripts/phi-export-judge.sh)).
   This is one sealed, read-only turn on the supervisor's role file, which runs on its
   API-key twins. It is handed the export's complete content and must answer exactly
@@ -141,16 +148,28 @@ The paths are literal because no oneharness load may depend on an exported varia
 - its key is `/var/lib/oneharness/keys/phi.key`;
 - the skills come from `/var/lib/oneharness/skills/<skill>`.
 
-`/var/lib/oneanonymizer` is `anonymizer-core`'s `plugins.data_dir`. It is the default
-for `ONEANONYMIZER_PLUGINS_DATA_DIR`, which `scripts/phi-sealed-env.sh` exports and a
-host may override. Install `oneanonymizer` on `PATH`, then install its Presidio, Stanford
-clinical and private-terms plugins into that directory with oneanonymizer's own plugin
-installer. A sealed scan reads the plugins there and writes nothing.
+**Provisioning installs the anonymizer and its plugins.** `oneanonymizer` is a pinned
+wheel (`oneanonymizer-cli`, at the release `config/oneanonymizer.version` names), which
+`just bootstrap` syncs into the checkout's `.venv` like every other pinned tool. Its last
+step, `just phi-plugins` ([`scripts/phi-plugins.sh`](../scripts/phi-plugins.sh)), runs
+`oneanonymizer plugins install presidio stanford`. It installs both plugins into the one
+plugin directory, which is `anonymizer-core`'s `plugins.data_dir`.
+`scripts/phi-sealed-env.sh` names that directory as `ONEANONYMIZER_PLUGINS_DATA_DIR`:
 
-**PHI exports fail closed until `oneanonymizer` and its plugins are installed.**
-`deidentify` holds every export when the binary is missing, when a workflow step's
-plugin is missing, or when the scan errors. Nodes still run sealed, but nothing they
-produce leaves the domain.
+- `/var/lib/oneanonymizer`, or `/Library/Application Support/oneanonymizer` on macOS;
+- a value the host already exported, which wins.
+
+The install is idempotent, and the directory sits outside every checkout and live area.
+Every scan and export check reads the plugins there and writes nothing there. A sealed
+scan's `HOME` and XDG directories are routed into its live area, and it writes only under
+that live area's `TMPDIR`. Run `oneanonymizer plugins check` to see that both plugins are
+healthy.
+
+**PHI exports and in-node scans fail closed only on a host where these are absent.**
+`deidentify` holds every export, and `phi-scan` fails the worker's turn, in three cases:
+`oneanonymizer` is missing, a workflow step's plugin is missing, or the scan errors.
+Nodes still run sealed there, but nothing they produce leaves the domain until `just
+bootstrap` has installed them.
 
 Put the API keys in the gitignored root `.env`:
 

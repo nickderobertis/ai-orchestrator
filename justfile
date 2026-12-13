@@ -48,6 +48,9 @@ default:
 # `node_modules` no lockfile describes, and reconciling against a lockfile keeps
 # whatever it does not name. Nothing past these two installs: `scripts/nx.sh` runs the
 # `bootstrap` targets and heals nothing.
+#
+# Last, after everything else is provisioned, `phi-plugins` installs oneanonymizer's
+# detector plugins for the `phi` domain.
 # llmlint: ignore[changed_behavior_has_e2e] This provisioning journey is run on every clean-clone bootstrap; recursively bootstrapping from its own e2e would replace the active test environment.
 bootstrap:
     ./scripts/session-setup.sh
@@ -57,6 +60,13 @@ bootstrap:
     git config core.hooksPath .githooks
     # Allow local-mode lifecycle pushes into this non-bare checkout.
     git config receive.denyCurrentBranch updateInstead
+    just phi-plugins
+
+# Install oneanonymizer's `presidio` and `stanford` plugins into the host's one plugin
+# directory, the one `scripts/phi-sealed-env.sh` names, which every `phi` scan only reads
+# (docs/phi-domain.md); `just bootstrap`'s last step, and idempotent.
+phi-plugins:
+    @./scripts/phi-plugins.sh
 
 # Full quality gate: format check, lint, type check, persona validation, tests
 # (unit + e2e, coverage enforced), and budgets. Must pass before any commit.

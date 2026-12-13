@@ -19,6 +19,9 @@ dependencies = [
     # The skilltest CLI each skill's `skilltest` target runs, bundled in the SDK's platform
     # wheel: `scripts/skilltest-sealed.sh` finds it there.
     "skilltest-sdk==0.17.0",
+    # The anonymizer every `phi` scan and export check runs (`docs/phi-domain.md`); its
+    # plugins are installed by `just bootstrap`, outside every checkout.
+    "oneanonymizer-cli==0.1.1",
     # A library rather than a producer's wheel: the one YAML reader this package has,
     # for composing the workspaces file `just repos-apply` installs. Pinned exactly like
     # the wheels so the lock and this list agree; `tests/test_host_installs.py` states

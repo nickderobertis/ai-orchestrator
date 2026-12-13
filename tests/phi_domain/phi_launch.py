@@ -10,13 +10,13 @@ this checkout's scripts, which the dispatch environment names; their role files 
 at the rendering through `ORCHESTRATOR_PHI_JUDGE_CONFIG` and
 `ORCHESTRATOR_PHI_ONEHARNESS_CONFIG`, the overrides those scripts read.
 
-Only the paid model and the not-yet-installed `oneanonymizer` are doubled. A sealed run's
-Claude Code is the real CLI, pointed at the journey's scripted model (`scripted_model`),
-which answers through `answer_the_other_parties` every party but the worker: the API-key
-reviewer (whose Codex twin is spent), the export judge and the change-request drafter. Every
-run outside the domain reaches the stand-ins every launch journey uses: the subscription
-sides at `tests/e2e/fake_backend.py`, and a single-sided member's Claude Code at
-`tests/e2e/stand_in_claude.py`, so no unsealed turn reaches the real CLI.
+Only the paid model and, unless a journey names the installed one, `oneanonymizer` are
+doubled. A sealed run's Claude Code is the real CLI, pointed at the journey's scripted model
+(`scripted_model`), which answers through `answer_the_other_parties` every party but the
+worker: the API-key reviewer (whose Codex twin is spent), the export judge and the change-
+request drafter. Every run outside the domain reaches the stand-ins every launch journey
+uses: the subscription sides at `tests/e2e/fake_backend.py`, and a single-sided member's
+Claude Code at `tests/e2e/stand_in_claude.py`, so no unsealed turn reaches the real CLI.
 
 The journey's scratch identity is a bare origin with two registered clones, published
 `local-direct`, in a scratch `ONEVCS_HOME`; its follow-up store is `follow_up_store`'s.
@@ -24,7 +24,7 @@ The journey's scratch identity is a bare origin with two registered clones, publ
 then stopped, with the follow-up run its success hook starts.
 """
 
-# llmlint: ignore-file[e2e_not_mocked] Only the paid model (the scripted endpoint the real Claude Code CLI is pointed at, and the stand-ins every launch journey puts at the oneharness and Claude Code seams for unsealed turns) and oneanonymizer are doubled: oneanonymizer is not installed on this host until host-anonymizer-adoption adopts its first release. The recipe, the engine and its relay, onevcs, oneagentgraph, onejudge, oneharness, its domain and the real Claude Code CLI with its sandbox are the installed releases.  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[e2e_not_mocked] Only the paid model (the scripted endpoint the real Claude Code CLI is pointed at, and the stand-ins every launch journey puts at the oneharness and Claude Code seams for unsealed turns) and oneanonymizer are doubled: this suite doubles oneanonymizer so its wiring journeys load no detector model, and `provision`'s `anonymizer` runs the installed CLI in its place for tests/phi_domain_real. The recipe, the engine and its relay, onevcs, oneagentgraph, onejudge, oneharness, its domain and the real Claude Code CLI with its sandbox are the installed releases.  # noqa: E501 - a directive is one line
 
 from __future__ import annotations
 
@@ -262,15 +262,23 @@ def _which(name: str) -> str:
 
 @contextmanager
 def sealed_launch_world(
-    base: Path, oneharness_bin: str, respond: Callable[[Request], Reply]
+    base: Path,
+    oneharness_bin: str,
+    respond: Callable[[Request], Reply],
+    *,
+    anonymizer: Path | None = None,
+    plugins: Path | None = None,
 ) -> Iterator[SealedLaunchWorld]:
-    """Everything a launch with a sealed node needs, under `base`, torn down after."""
+    """Everything a launch with a sealed node needs, under `base`, torn down after.
+
+    `anonymizer` and `plugins` are `phi_host.provision`'s: an installed `oneanonymizer` to
+    run in the stand-in's place, and the plugin directory it reads."""
     claude = _which("claude")
     short = Path(tempfile.mkdtemp(prefix="phi.", dir="/tmp"))
     endpoint = Endpoint(respond)
     try:
         with key_check_stub() as url:
-            host = provision(base, short, url)
+            host = provision(base, short, url, anonymizer=anonymizer, plugins=plugins)
             stored = store_declaration(host)
             assert stored.returncode == 0, stored.stderr
             home = base / "onevcs"
@@ -324,6 +332,10 @@ def sealed_launch_world(
                 "ORCHESTRATOR_PHI_ONEHARNESS_CONFIG": str(host.worker),
                 "ONEFOLLOWUP_HOOKS__OWNER__SESSION": LAUNCHING_SESSION,
             }
+            if anonymizer is None:
+                # A launch puts this checkout's `.venv/bin`, which holds the pinned
+                # oneanonymizer, ahead of every dispatch's PATH, so the stand-in is named.
+                env["ORCHESTRATOR_PHI_ONEANONYMIZER"] = str(host.bin / "oneanonymizer")
             history = base / "history"
             plan_words.record(history, base=env)
             env[user_turns.HISTORY_DIR] = str(history)

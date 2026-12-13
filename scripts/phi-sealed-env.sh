@@ -21,14 +21,21 @@
 #     both. An exported value wins, as `export_host_credentials` lets the environment win;
 #     with neither, each is exported empty, which a sealed run's billing gate refuses.
 #   * `ONEANONYMIZER_PLUGINS_DATA_DIR`: anonymizer-core's one plugin directory, kept when
-#     already exported, else `/var/lib/oneanonymizer`, Linux being the one platform this
-#     domain serves.
+#     already exported, else the host's: `/var/lib/oneanonymizer`, or
+#     `/Library/Application Support/oneanonymizer` on macOS. `just bootstrap` installs the
+#     plugins there (`scripts/phi-plugins.sh`); every scan only reads them.
 #   * `ORCHESTRATOR_PHI_DEIDENTIFY_CHECK` and `ORCHESTRATOR_PHI_EXPORT_JUDGE`: this
 #     checkout's two export checks, which the domain's check commands name through these
 #     variables because the installed oneharness resolves a check's `command[0]` against
 #     the domain root rather than the declaring file.
 #   * `PHI_QUICK_SCAN`: `scripts/phi-quick-scan.sh`, a sealed worker's own fast check,
 #     granted to every API-key twin as `Bash($PHI_QUICK_SCAN:*)`.
+#
+# `ORCHESTRATOR_PHI_ONEANONYMIZER`, when exported, is the absolute path of the
+# `oneanonymizer` the domain grants and every scan runs, in place of the one `PATH` finds:
+# a launch puts this checkout's `.venv/bin`, where the pinned wheel installs it, at the
+# front of every dispatch's `PATH` (`scripts/dispatch-env.sh`), so nothing later on `PATH`
+# can name another one.
 #
 # It also defines `phi_scan_diff`, the one diff scan `scripts/phi-scan.sh` (the per-turn
 # command judge) and `scripts/phi-quick-scan.sh` share.
@@ -45,14 +52,44 @@ PHI_SEALED_COMMANDS=(
 # Every name `export_phi_sealed_environment` exports, for the dispatch hook to hand on.
 phi_sealed_environment_names=()
 
-phi_default_plugins_dir=/var/lib/oneanonymizer
-
-# The host's one oneanonymizer plugin directory, kept when already exported.
+# The host's one oneanonymizer plugin directory, kept when already exported: the path
+# helper every provisioning step and scan reads it through.
+# Returns 2, naming why, when the platform cannot be read or the exported value is not an
+# absolute path.
 export_phi_plugins_dir() {
+    local platform
     if [ -z "${ONEANONYMIZER_PLUGINS_DATA_DIR:-}" ]; then
-        ONEANONYMIZER_PLUGINS_DATA_DIR=$phi_default_plugins_dir
+        platform=$(uname -s) || {
+            echo "phi-sealed-env: uname could not name this platform, so the host's oneanonymizer plugin directory is unknown; export ONEANONYMIZER_PLUGINS_DATA_DIR naming it, then retry" >&2
+            return 2
+        }
+        case $platform in
+            Darwin) ONEANONYMIZER_PLUGINS_DATA_DIR="/Library/Application Support/oneanonymizer" ;;
+            *) ONEANONYMIZER_PLUGINS_DATA_DIR=/var/lib/oneanonymizer ;;
+        esac
     fi
+    # Provisioning and every scan run from different directories, so only an absolute path
+    # names one directory to all of them.
+    case $ONEANONYMIZER_PLUGINS_DATA_DIR in
+        /*) ;;
+        *)
+            echo "phi-sealed-env: ONEANONYMIZER_PLUGINS_DATA_DIR is '$ONEANONYMIZER_PLUGINS_DATA_DIR', not an absolute path, so provisioning and the scans would read different directories; export it as an absolute path, then retry" >&2
+            return 2
+            ;;
+    esac
     export ONEANONYMIZER_PLUGINS_DATA_DIR
+}
+
+# Return 2, naming why, when `ORCHESTRATOR_PHI_ONEANONYMIZER` is exported as anything but
+# an absolute path, which every scan, run from its own worktree, resolves alike.
+phi_chosen_anonymizer() {
+    case $ORCHESTRATOR_PHI_ONEANONYMIZER in
+        /*) ;;
+        *)
+            echo "$1: ORCHESTRATOR_PHI_ONEANONYMIZER is '$ORCHESTRATOR_PHI_ONEANONYMIZER', not an absolute path, so a scan run from its worktree would not find it; export it as an absolute path, or unset it to use the oneanonymizer on PATH, then retry" >&2
+            return 2
+            ;;
+    esac
 }
 
 export_phi_sealed_environment() {
@@ -73,7 +110,12 @@ export_phi_sealed_environment() {
     for entry in "${PHI_SEALED_COMMANDS[@]}"; do
         suffix=${entry%%:*}
         command=${entry#*:}
-        path=$(type -P -- "$command" || true)
+        if [ "$suffix" = ONEANONYMIZER ] && [ -n "${ORCHESTRATOR_PHI_ONEANONYMIZER:-}" ]; then
+            phi_chosen_anonymizer "$caller" || return 2
+            path=$ORCHESTRATOR_PHI_ONEANONYMIZER
+        else
+            path=$(type -P -- "$command" || true)
+        fi
         # A grant names an absolute executable, so a command found only through a relative
         # PATH entry is treated as not installed.
         case $path in
@@ -108,7 +150,7 @@ export_phi_sealed_environment() {
         phi_sealed_environment_names+=("$key")
     done
 
-    export_phi_plugins_dir
+    export_phi_plugins_dir || return 2
     export ORCHESTRATOR_PHI_DEIDENTIFY_CHECK="$here/scripts/phi-export-check.sh"
     export ORCHESTRATOR_PHI_EXPORT_JUDGE="$here/scripts/phi-export-judge.sh"
     export PHI_QUICK_SCAN="$here/scripts/phi-quick-scan.sh"
@@ -119,7 +161,10 @@ export_phi_sealed_environment() {
 }
 
 # Scan the diff of the worktree `$3` against its comparison base with this checkout's
-# workflow `config/phi/$2`, printing the scan's findings on stdout and returning its status:
+# workflow `config/phi/$2` — its tracked changes through `--git-diff`, which reads them with
+# `git diff`, and every untracked file git does not ignore, named as a path beside it, since
+# a file the worker wrote and has not added is in no `git diff` — printing the scan's
+# findings on stdout and returning its status:
 # 0 clean, 1 findings, 2 when it could not scan. The domain's shared block-and-allow list
 # is handed as `ONEANONYMIZER_PRIVATETERMS_LEVELS`, one more level beside the repository's
 # own declarations, and the worker's replacement map, when it has written one, as
@@ -127,21 +172,31 @@ export_phi_sealed_environment() {
 # a base it cannot resolve is a 2, never a pass. It writes nothing; the scan itself only
 # reads the plugin directory and writes under `TMPDIR`.
 phi_scan_diff() {
-    local caller=$1 workflow=$2 worktree=$3 here anonymizer base map status
+    local caller=$1 workflow=$2 worktree=$3 here anonymizer base map path untracked status
     here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) || {
         echo "$caller: this checkout's root could not be resolved; run from a readable checkout, then retry" >&2
         return 2
     }
-    export_phi_plugins_dir
+    export_phi_plugins_dir || return 2
     if [ -z "${ONEHARNESS_DOMAIN_FILES:-}" ] || [ ! -f "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml" ]; then
         echo "$caller: the domain's privateterms.yaml is absent from \$ONEHARNESS_DOMAIN_FILES, so nothing can be scanned against its shared list; run inside the phi domain's live area, with the list stored as docs/phi-domain.md says" >&2
         return 2
     fi
     export ONEANONYMIZER_PRIVATETERMS_LEVELS="$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"
-    anonymizer=$(type -P oneanonymizer) || {
+    if [ -n "${ORCHESTRATOR_PHI_ONEANONYMIZER:-}" ]; then
+        phi_chosen_anonymizer "$caller" || return 2
+        anonymizer=$ORCHESTRATOR_PHI_ONEANONYMIZER
+    fi
+    [ -n "${anonymizer:-}" ] || anonymizer=$(type -P oneanonymizer) || {
         echo "$caller: oneanonymizer is not on PATH, so no diff can be scanned; install it as docs/phi-domain.md says" >&2
         return 2
     }
+    # A dispatch's PATH opens with the relative `.venv/bin` (scripts/dispatch-env.sh), so
+    # the CLI may be found relative to this directory; the scan runs from the worktree.
+    case $anonymizer in
+        /*) ;;
+        *) anonymizer="$PWD/$anonymizer" ;;
+    esac
     base=$(cd -- "$worktree" && "$here/scripts/comparison-base.sh") || {
         echo "$caller: no comparison base resolves in $worktree, so its diff cannot be scanned; run from the dispatch's worktree" >&2
         return 2
@@ -150,13 +205,28 @@ phi_scan_diff() {
     if [ -n "${TMPDIR:-}" ] && [ -f "$TMPDIR/phi-replacement-map.json" ]; then
         map=(--replacement-map "$TMPDIR/phi-replacement-map.json")
     fi
+    # NUL-delimited, so every name arrives as written. Only readable regular files: a sealed
+    # sandbox leaves unreadable placeholders for the names it protects, which hold nothing
+    # the worker wrote.
+    untracked=()
+    while IFS= read -r -d '' path; do
+        if [ -f "$worktree/$path" ] && [ -r "$worktree/$path" ]; then
+            untracked+=("$path")
+        fi
+    done < <(git -C "$worktree" ls-files -z --others --exclude-standard)
+    wait "$!" || {
+        echo "$caller: could not list the untracked files of $worktree, so its diff cannot be scanned whole; run from the dispatch's worktree" >&2
+        return 2
+    }
     status=0
-    (cd -- "$worktree" && "$anonymizer" scan --workflow "$here/config/phi/$workflow" \
-        --git-diff "$base" ${map[@]+"${map[@]}"}) || status=$?
+    # The plugins' Python would otherwise cache bytecode beside its modules, writing into
+    # the plugin directory every scan only reads.
+    (cd -- "$worktree" && PYTHONDONTWRITEBYTECODE=1 "$anonymizer" scan --workflow "$here/config/phi/$workflow" \
+        --git-diff "$base" ${map[@]+"${map[@]}"} -- ${untracked[@]+"${untracked[@]}"}) || status=$?
     case $status in
         0 | 1) return "$status" ;;
         *)
-            echo "$caller: the scan failed (oneanonymizer exit $status); check its plugins under $ONEANONYMIZER_PLUGINS_DATA_DIR, then retry" >&2
+            echo "$caller: the scan failed (oneanonymizer exit $status); check its plugins under $ONEANONYMIZER_PLUGINS_DATA_DIR with \`oneanonymizer plugins check\`, install any missing one with \`just bootstrap\`, then retry" >&2
             return 2
             ;;
     esac

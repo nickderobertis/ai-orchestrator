@@ -1,0 +1,21 @@
+# The phi-domain-real project's budgets. Labelled `host`, so the uncached `budgets-host`
+# target checks them on every check, reading what its uncached `test-host` target measured
+# in the same run: a wall clock a cache replayed would be another moment's. Also
+# `host-variable`, because it is a wall clock on this shared, variably loaded host, so an
+# overrun warns rather than refuses. The command is the one analysis every budget runs
+# (`tests/budget_telemetry.py`).
+schema_version: 1
+budgets:
+  - id: phi-quick-scan-seconds
+    description: >-
+      Wall clock seconds of one `scripts/phi-quick-scan.sh` run, from process start to exit,
+      over a worker diff of 1,500 changed lines across 25 files with a 40-value replacement
+      map and a domain list of 50 terms and 20 patterns, the presidio plugin installed; its
+      detail reports the `oneanonymizer scan` share. A sealed PHI worker runs it before every
+      turn ends, so it protects that loop from a scan too slow to run each time.
+    labels: [host, host-variable]
+    measure: reported
+    command: ["uv", "run", "--directory", "../..", "python", "-m", "tests.budget_telemetry"]
+    unit: seconds
+    direction: max
+    threshold: 1.5

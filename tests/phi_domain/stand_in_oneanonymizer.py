@@ -259,26 +259,19 @@ def ignored_values(text: str) -> list[str]:
 
 
 def git_diff_text(base: str) -> str:
-    """What the working tree adds against `base`: added diff lines and untracked files."""
-
-    def git(*args: str) -> str:
-        ran = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
-        if ran.returncode != 0:
-            raise Usage(f"git {' '.join(args)} failed: {ran.stderr.strip()}")
-        return ran.stdout
-
-    added = [
+    """What the working tree's tracked changes add against `base`, as the released CLI's
+    `--git-diff` reads them with `git diff`: an untracked file is in no diff, and is scanned
+    only when named as a path."""
+    ran = subprocess.run(
+        ["git", "diff", "--no-color", base], capture_output=True, text=True, check=False
+    )
+    if ran.returncode != 0:
+        raise Usage(f"git diff --no-color {base} failed: {ran.stderr.strip()}")
+    return "\n".join(
         line[1:]
-        for line in git("diff", "--no-color", base).splitlines()
+        for line in ran.stdout.splitlines()
         if line.startswith("+") and not line.startswith("+++")
-    ]
-    for path in git("ls-files", "--others", "--exclude-standard").splitlines():
-        # A sealed sandbox leaves unreadable placeholders for the names it protects.
-        try:
-            added.append(Path(path).read_text(encoding="utf-8"))
-        except OSError:
-            continue
-    return "\n".join(added)
+    )
 
 
 def scan(options: ScanOptions, record: CallRecord) -> int:
@@ -389,6 +382,10 @@ def scan_options(arguments: list[str]) -> ScanOptions:
     options = ScanOptions()
     rest = iter(arguments)
     for word in rest:
+        if word == "--":
+            # Everything after it is a path, however it is spelled.
+            options.paths.extend(rest)
+            break
         if word in SCAN_VALUED:
             value = next(rest, None)
             if value is None:

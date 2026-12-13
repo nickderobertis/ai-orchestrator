@@ -61,6 +61,7 @@
       "{workspaceRoot}/config/oneagentgraph.version",
       "{workspaceRoot}/scripts/phi-scan.sh",
       "{workspaceRoot}/scripts/phi-quick-scan.sh",
+      "{workspaceRoot}/scripts/phi-plugins.sh",
       "{workspaceRoot}/scripts/comparison-base.sh",
       "{workspaceRoot}/config/onefollowup.version",
       "{workspaceRoot}/config/onepipeline.version",

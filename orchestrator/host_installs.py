@@ -178,6 +178,13 @@ INSTALLED: tuple[Installed, ...] = (
         pin="skilltest",
         governs_dispatch=False,
     ),
+    Installed(
+        producer="github.com/nickderobertis/oneanonymizer",
+        target="cli-wheel",
+        artifact="pypi:oneanonymizer-cli",
+        pin="oneanonymizer",
+        governs_dispatch=False,
+    ),
 )
 
 

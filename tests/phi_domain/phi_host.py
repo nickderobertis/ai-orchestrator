@@ -10,10 +10,12 @@ and the resolver they source, the skills). The copy is a checkout of its own as 
 `scripts/phi-sealed-env.sh` can tell, so the checks it names are the copy's, and a change
 in place to the copy is a change the domain's cache sees.
 
-Only the paid model and the not-yet-installed `oneanonymizer` are doubled, each at its
-binary: `tests/e2e/stand_in_claude.py`, `tests/e2e/fake_codex.py` and
+Only the paid model and `oneanonymizer` are doubled, each at its binary:
+`tests/e2e/stand_in_claude.py`, `tests/e2e/fake_codex.py` and
 `tests/phi_domain/stand_in_oneanonymizer.py`. Everything else — `oneharness`, its domain
-store, its sealed runs and its export runner — is the installed release.
+store, its sealed runs and its export runner — is the installed release. `provision` can
+put the installed `oneanonymizer` in the stand-in's place instead, which
+`tests/phi_domain_real` does, so the same rendering is proven against the real detectors.
 """
 
 from __future__ import annotations
@@ -239,11 +241,36 @@ def sealed_environment(checkout: Path, env: dict[str, str]) -> dict[str, str]:
     return dict(zip(words[0::2], words[1::2], strict=True))
 
 
-def provision(
-    base: Path, short: Path, key_check_url: str, *, with_anonymizer: bool = True
+def _tools(directory: Path, oneharness: Path, *, anonymizer: Path | None) -> Path:
+    """`directory` holding every command installed beside `oneharness` but `oneanonymizer`,
+    which the pinned wheel installs there too, and `anonymizer` in its place when given: so a
+    journey reaches exactly the `oneanonymizer` it chose, or none."""
+    directory.mkdir()
+    for installed in oneharness.parent.iterdir():
+        if installed.name != "oneanonymizer":
+            (directory / installed.name).symlink_to(installed)
+    if anonymizer is not None:
+        (directory / "oneanonymizer").symlink_to(anonymizer)
+    return directory
+
+
+def provision(  # noqa: PLR0913 - each keyword chooses one double or path a journey runs against
+    base: Path,
+    short: Path,
+    key_check_url: str,
+    *,
+    with_anonymizer: bool = True,
+    anonymizer: Path | None = None,
+    plugins: Path | None = None,
 ) -> PhiHost:
     """A rendered checkout under `base`, an initialised `phi` domain under `short`, and the
     stand-ins.
+
+    `anonymizer` names an installed `oneanonymizer` to run in the stand-in's place, and
+    `plugins` the plugin directory it reads, set for the path helper as
+    `ONEANONYMIZER_PLUGINS_DATA_DIR`. With an `anonymizer` and no `plugins` nothing sets
+    that variable, so every script reaches the host's directory through the helper's
+    default. With neither, the stand-in runs over a fresh, empty directory.
 
     The domain root sits under `short` because a sealed Claude Code binds a unix socket
     inside it, and oneharness refuses a root longer than that address allows (47 bytes on
@@ -259,16 +286,18 @@ def provision(
     bin_dir.mkdir()
     records = base / "records"
     records.mkdir()
-    plugins = base / "plugins"
-    plugins.mkdir()
+    if plugins is None and anonymizer is None:
+        plugins = base / "plugins"
+        plugins.mkdir()
     write_executable(
         bin_dir / "claude", f'#!/bin/sh\nexec "{sys.executable}" "{STAND_IN_CLAUDE}" "$@"\n'
     )
     write_executable(bin_dir / "codex", f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_CODEX}" "$@"\n')
-    if with_anonymizer:
+    if with_anonymizer and anonymizer is None:
         write_stand_in_oneanonymizer(bin_dir)
     oneharness = shutil.which("oneharness")
     assert oneharness is not None, "the installed oneharness is on PATH"
+    tools = _tools(base / "tools", Path(oneharness), anonymizer=anonymizer)
     env = {
         key_: value
         for key_, value in os.environ.items()
@@ -276,7 +305,7 @@ def provision(
     }
     env.update(
         {
-            "PATH": f"{bin_dir}:{Path(oneharness).parent}:/usr/bin:/bin",
+            "PATH": f"{bin_dir}:{tools}:/usr/bin:/bin",
             "ONEHARNESS_BIN_CLAUDE_CODE": str(bin_dir / "claude"),
             "ONEHARNESS_BIN_CODEX": str(bin_dir / "codex"),
             "ONEHARNESS_ANTHROPIC_KEY_CHECK_URL": key_check_url,
@@ -284,7 +313,6 @@ def provision(
             "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY": FAKE_ANTHROPIC_KEY,
             "ORCHESTRATOR_PHI_OPENAI_API_KEY": FAKE_OPENAI_KEY,
             "ORCHESTRATOR_PHI_JUDGE_TIMEOUT": "60",
-            "ONEANONYMIZER_PLUGINS_DATA_DIR": str(plugins),
             "STAND_IN_CLAUDE_RECORD": str(records / "claude.jsonl"),
             "STAND_IN_CLAUDE_ANSWER": "NO",
             "FAKE_CODEX_ANSWERS": json.dumps(["NO"]),
@@ -302,7 +330,13 @@ def provision(
             "GIT_COMMITTER_EMAIL": "phi-domain-test@example.com",
         }
     )
-    env.update(sealed_environment(checkout, env))
+    if plugins is not None:
+        env["ONEANONYMIZER_PLUGINS_DATA_DIR"] = str(plugins)
+    sealed = sealed_environment(checkout, env)
+    if plugins is None:
+        # The helper resolved the host's directory; every script resolves it again itself.
+        del sealed["ONEANONYMIZER_PLUGINS_DATA_DIR"]
+    env.update(sealed)
     host = PhiHost(checkout=checkout, root=root, key=key, bin=bin_dir, records=records, env=env)
     init = host.run("oneharness", "domain", "init", "phi", "--config", host.identities)
     assert init.returncode == 0, init.stderr

@@ -13,6 +13,7 @@ source = { editable = "." }
 dependencies = [
     { name = "llmlint-cli" },
     { name = "oneagentgraph-cli" },
+    { name = "oneanonymizer-cli" },
     { name = "onebudgetspec-cli" },
     { name = "onefollowup-cli" },
     { name = "oneharness-cli" },
@@ -42,6 +43,7 @@ dev = [
 requires-dist = [
     { name = "llmlint-cli", specifier = "==0.4.19" },
     { name = "oneagentgraph-cli", specifier = "==0.19.1" },
+    { name = "oneanonymizer-cli", specifier = "==0.1.1" },
     { name = "onebudgetspec-cli", specifier = "==0.3.0" },
     { name = "onefollowup-cli", specifier = "==0.23.0" },
     { name = "oneharness-cli", specifier = "==0.39.1" },
@@ -407,6 +409,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/4f/8b3bc5cf56ac2d2ac4e32cc040156d299def2d527305ea2bc065519981db/oneagentgraph_cli-0.19.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:803bb19d400775618f24f4387529dae0652eadf70a7d37e7b2acf151da6d0cfb", size = 7147211, upload-time = "2026-12-10T02:26:40.084Z" },
     { url = "https://files.pythonhosted.org/packages/6b/ed/63ac1b387a74bdaebd44ed8e4b57550d70b1c7987081593b91d349e0bae1/oneagentgraph_cli-0.19.1-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:1b827784c25fe428098e1784e23434d23599d4f80a9c35e42db043f37ffbad62", size = 7668707, upload-time = "2026-12-10T02:26:41.565Z" },
     { url = "https://files.pythonhosted.org/packages/fe/82/24cd4f84f33584cbb8c014c6bf78bc012cce45a92f597e78645eed3d752e/oneagentgraph_cli-0.19.1-py3-none-win_amd64.whl", hash = "sha256:588dc8f5c9e3f8e2df17ff15d43d3abc3609fd87e99cca9c32bd2652c3fa7086", size = 7694305, upload-time = "2026-12-10T02:26:42.924Z" },
+]
+
+[[package]]
+name = "oneanonymizer-cli"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/06/04/34f59ebe9d9bc1dcfb73eced7b94c8ebedfcfbc7e271ced935c11112d78c/oneanonymizer_cli-0.1.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:45565c71a031561d4430e100e1ad089e26e0296446a3e2059636e2b2d97c3b49", size = 2849356, upload-time = "2026-12-11T06:29:04.481Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/4e/c971e9b98242c9c5981290e3e9ed264faf1307b93c757f5d10a6879c989c/oneanonymizer_cli-0.1.1-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:6126778752d792c7a0c245054781d5001bfc7862fa8b2b8c57046d662772539f", size = 2913778, upload-time = "2026-12-11T06:29:06.11Z" },
+    { url = "https://files.pythonhosted.org/packages/57/0f/14cc0556b04d95ceb2c3335d2f679d4a16b2c2d7eb4b729108238e2bfff7/oneanonymizer_cli-0.1.1-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:65b51cfa400ee2e26ef17755422e24c7bd816e3a585faac8c6c4cbf757b54230", size = 3144948, upload-time = "2026-12-11T06:29:07.737Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/2e/4e762c24367a1552902d33f5882a34e5738daa93aa2148a907168250c005/oneanonymizer_cli-0.1.1-py3-none-win_amd64.whl", hash = "sha256:951fe0727268d5784294013bd0bd8cb8dc4f9fa401a6f9e5f9d6816c8cd05830", size = 3004455, upload-time = "2026-12-11T06:29:09.438Z" },
 ]
 
 [[package]]

@@ -180,6 +180,13 @@ UNFINISHED_WORKSPACE = "unfinishedWorkspace"
 #: resolvers they source, the three safety skills — the pins naming that oneharness, and
 #: the stand-ins and modules the journeys import.
 PHI_DOMAIN_WORKSPACE = "phiDomainWorkspace"
+#: The key `phi-domain-real:test` and `phi-domain-real:test-host` are memoized on: the
+#: domain's workflows and declaration template, the scan and export scripts and the path
+#: helper they source, the bootstrap plugin step, the PHI node graph, the oneanonymizer pin,
+#: and the `tests/phi_domain` renderings and synthetic generator the journeys reuse — never a
+#: shared global or another recipe, so only a change to what the real detectors read runs
+#: its model-loading journeys.
+PHI_DOMAIN_REAL_WORKSPACE = "phiDomainRealWorkspace"
 # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] The reason above
 # `HOST_SWEEP_WORKSPACE`: this module holds one row per test project.
@@ -777,6 +784,17 @@ PHI_DOMAIN_SCOPED = "test"
 PHI_DOMAIN_HOST_SCOPED = "test-host"
 #: The directory it owns, which every other project's tiers ignore.
 PHI_DOMAIN_ROOT = "tests/phi_domain"
+#: The project that proves the same domain against the installed `oneanonymizer` with its
+#: `presidio` and `stanford` plugins, which load real models: a project of its own, on its
+#: own narrow key, so only a change to what those detectors read pays for them.
+PHI_DOMAIN_REAL_PROJECT = "phi-domain-real"
+#: Its model-loading journeys' target.
+PHI_DOMAIN_REAL_SCOPED = "test"
+#: Its uncached target: the quick-scan journey alone, timed for `phi-quick-scan-seconds`
+#: over the plugins this host's `just bootstrap` installed.
+PHI_DOMAIN_REAL_HOST_SCOPED = "test-host"
+#: The directory it owns, which every other project's tiers ignore.
+PHI_DOMAIN_REAL_ROOT = "tests/phi_domain_real"
 # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 
 # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] The reason above
@@ -1092,6 +1110,7 @@ def catalogued_roots() -> dict[str, str]:
         JUDGE_BAR_PROJECT: JUDGE_BAR_ROOT,
         UNFINISHED_PROJECT: UNFINISHED_ROOT,
         PHI_DOMAIN_PROJECT: PHI_DOMAIN_ROOT,
+        PHI_DOMAIN_REAL_PROJECT: PHI_DOMAIN_REAL_ROOT,
         UNPUBLISHED_VIEW_PROJECT: UNPUBLISHED_VIEW_ROOT,
         UNWATCHED_PROJECT: UNWATCHED_ROOT,
         WRITEBACK_BUDGET_PROJECT: WRITEBACK_BUDGET_ROOT,

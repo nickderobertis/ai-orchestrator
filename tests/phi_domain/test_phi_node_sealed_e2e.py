@@ -19,7 +19,7 @@ before anything is decrypted.
 Every value is a synthetic canary.
 """
 
-# llmlint: ignore-file[e2e_not_mocked] Only the paid model (the scripted endpoint the real Claude Code CLI is pointed at) and oneanonymizer are doubled: oneanonymizer is not installed on this host until host-anonymizer-adoption adopts its first release, and the task doubles its CLI at its binary until then; every layer above it (oneharness, its domain and live area, onejudge, oneagentgraph, the real Claude Code CLI and its sandbox) is the installed release.  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[e2e_not_mocked] Only the paid model (the scripted endpoint the real Claude Code CLI is pointed at) and oneanonymizer are doubled: oneanonymizer is doubled at its binary so these wiring journeys load no detector model, and tests/phi_domain_real proves the same domain against the installed CLI and its plugins; every layer above it (oneharness, its domain and live area, onejudge, oneagentgraph, the real Claude Code CLI and its sandbox) is the installed release.  # noqa: E501 - a directive is one line
 
 from __future__ import annotations
 
@@ -212,7 +212,11 @@ def test_a_clean_turn_passes_the_scan_and_the_reviewer_and_shows_outside_as_acti
     scans = world.host.anonymizer_calls()[calls_before:]
     # The supervisor decision and the criterion check each scan the same diff.
     assert scans and set(_workflows(scans)) == {"export.yaml"}, scans
-    assert all("synthetic and clean" in call["inputs"]["git_diff"] for call in scans)
+    # The worker's new fixture is untracked, so it is scanned as a path beside the diff.
+    assert all(
+        "synthetic and clean" in "".join((call["inputs"].get("paths") or {}).values())
+        for call in scans
+    ), scans
     for canary in (WORKER_CANARY, TASK_CANARY):
         assert canary not in ran.outward
     assert ran.kinds("turn-activity"), ran.outward

@@ -1,0 +1,7 @@
+# The workflow `scripts/phi-export-check.sh` scans a branch export's file names with: the
+# domain's shared private-terms list alone, beside the known values every export scan is
+# handed. No detector model: it reads nearly any short file name as an identifier, so a
+# file named after a source-record value is caught by those values and terms instead.
+schema_version: 1
+steps:
+  privateterms: {uses: privateterms}

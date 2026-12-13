@@ -1640,6 +1640,15 @@ hook names the skills `scripts/pre-push-skills-needed.sh` finds the pushed diff 
 that skill's directory, `skills/skilltest.yaml`, `skills/skilltest.oneharness.toml` or the
 runner.
 
+`phi-domain-real` runs the `phi` domain's journeys against the installed `oneanonymizer`.
+`just bootstrap`'s last step, `just phi-plugins`, installs its `presidio` and `stanford`
+plugins into the host's plugin directory.
+Its `test` target is in the diff selection. It is keyed only on what those detectors read,
+never on a shared global or another recipe, so ordinary churn never loads their models.
+Its uncached `test-host` target times the quick-scan journey alone, over this host's own
+plugins. `budgets-host` checks the result as `phi-quick-scan-seconds` on every check, and
+on a host without the plugins the journey fails naming `just bootstrap`.
+
 `tests/conftest.py` holds that last boundary from the other side: an *unmarked* test
 that opens a registered checkout fails there, naming the checkout and the marker,
 because such a read in a memoized tier is exactly the false green these keys exist

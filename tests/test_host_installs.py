@@ -125,6 +125,13 @@ EXPECTED_ROWS = (
         "skilltest",
         False,
     ),
+    Installed(
+        "github.com/nickderobertis/oneanonymizer",
+        "cli-wheel",
+        "pypi:oneanonymizer-cli",
+        "oneanonymizer",
+        False,
+    ),
 )
 
 PYPROJECT = REPO_ROOT / "pyproject.toml"

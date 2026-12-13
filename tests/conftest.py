@@ -62,6 +62,8 @@ from nx_inputs import (
     MARKER_TIER_ROOT,
     MERGE_POLICY_ROOT,
     MERGE_POLICY_WORKSPACE,
+    PHI_DOMAIN_REAL_ROOT,
+    PHI_DOMAIN_REAL_WORKSPACE,
     PHI_DOMAIN_ROOT,
     PHI_DOMAIN_WORKSPACE,
     PLAN_STORE_ASSETS_ROOT,
@@ -308,6 +310,7 @@ OWNED_PROJECTS = {
     # the tiers it describes; the phi-domain entry sits beside the others' because the
     # catalog is the domain.
     PHI_DOMAIN_ROOT: OwnedProject(key=PHI_DOMAIN_WORKSPACE, docs_tier=False),
+    PHI_DOMAIN_REAL_ROOT: OwnedProject(key=PHI_DOMAIN_REAL_WORKSPACE, docs_tier=False),
     # llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
     # llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This is the repository's one
     # catalog of test projects, where every project has its entry, and

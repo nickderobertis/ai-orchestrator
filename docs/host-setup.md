@@ -24,7 +24,9 @@ logins](#4-the-seven-harness-logins) applies.
 4. `git config core.hooksPath .githooks` — activates the pre-push `just gate` and the
    `commit-msg` subject policy, since the setting names the whole directory,
 5. `git config receive.denyCurrentBranch updateInstead` — lets a local-mode
-   lifecycle push land in this non-bare checkout.
+   lifecycle push land in this non-bare checkout,
+6. last, `just phi-plugins` — installs `oneanonymizer`'s `presidio` and `stanford` plugins
+   into the host's one plugin directory, which every `phi` scan only reads.
 
 `scripts/session-setup.sh` also runs on every Claude Code SessionStart hook, and is
 idempotent. It:

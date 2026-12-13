@@ -11,7 +11,7 @@ with the declaration stored the documented way and only `oneanonymizer` doubled 
 Every value is a synthetic canary.
 """
 
-# llmlint: ignore-file[e2e_not_mocked] oneanonymizer is not installed on this host until host-anonymizer-adoption adopts its first release, and the task doubles its CLI at its binary until then; every layer above it (oneharness, its domain and live area, onejudge, oneagentgraph, the real Claude Code CLI and its sandbox) is the installed release.  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[e2e_not_mocked] oneanonymizer is doubled at its binary so these wiring journeys load no detector model, and tests/phi_domain_real proves the same domain against the installed CLI and its plugins; every layer above it (oneharness, its domain and live area, onejudge, oneagentgraph, the real Claude Code CLI and its sandbox) is the installed release.  # noqa: E501 - a directive is one line
 
 from __future__ import annotations
 
@@ -208,6 +208,46 @@ def test_the_quick_scan_exits_2_with_no_oneanonymizer_on_path(host: PhiHost) -> 
     assert scanned.calls == []
 
 
+def test_the_quick_scan_exits_2_when_the_worktrees_untracked_files_cannot_be_listed(
+    host: PhiHost,
+) -> None:
+    """An untracked file is scanned as a path beside the diff, so a listing that fails
+    leaves the diff unscanned whole, which is a 2 rather than a pass."""
+    git = shutil.which("git")
+    assert git is not None
+    wrapper = host.bin / "git"
+    wrapper.write_text(
+        '#!/bin/sh\ncase " $* " in *" ls-files "*"--others"*) exit 128 ;; esac\n'
+        f'exec "{git}" "$@"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    try:
+        scanned = _quick(host, fixture="note: clean")
+    finally:
+        wrapper.unlink()
+    assert scanned.status == 2, (scanned.stdout, scanned.stderr)
+    assert "could not list the untracked files" in scanned.stderr, scanned.stderr
+    assert scanned.calls == []
+
+
+def test_the_quick_scan_scans_readable_untracked_files_and_skips_placeholders(
+    host: PhiHost,
+) -> None:
+    """The worker's untracked fixture is scanned as a path; an entry a sealed sandbox leaves
+    unreadable, or one that is no regular file, holds nothing the worker wrote and is left
+    out rather than failing the scan."""
+    placeholders = (
+        "sh -c 'printf protected > unreadable.txt && chmod 000 unreadable.txt"
+        ' && mkfifo pipe && exec "$PHI_QUICK_SCAN"\''
+    )
+    scanned = _scan(host, placeholders, fixture=f"note: {MARKER}")
+    assert scanned.status == 1, (scanned.stdout, scanned.stderr)
+    (call,) = scanned.calls
+    assert set(call["inputs"]["paths"]) == {"fixture.yaml"}, call["inputs"]["paths"]
+    assert MARKER in call["inputs"]["paths"]["fixture.yaml"]
+
+
 def test_the_judge_completes_a_clean_turn_and_sends_a_flagged_one_back_with_its_findings(
     host: PhiHost,
 ) -> None:
@@ -269,3 +309,77 @@ def test_the_judge_exits_2_with_no_oneanonymizer_on_path(host: PhiHost) -> None:
     scanned = _without_anonymizer(host, lambda: _judge(host, fixture="note: clean"))
     assert scanned.status == 2, (scanned.stdout, scanned.stderr)
     assert scanned.stdout.strip() == ""
+
+
+def test_the_judge_scans_with_a_cli_found_through_the_dispatchs_relative_venv_entry(
+    host: PhiHost,
+) -> None:
+    """A dispatch's PATH opens with the relative `.venv/bin` (scripts/dispatch-env.sh), and
+    onejudge may start the judge outside the worktree it names: the CLI found that way is
+    still the one the scan runs from inside the worktree."""
+    hidden = host.bin / "oneanonymizer.hidden"
+    script = (
+        PREPARE
+        + 'J="$L/judge" && mkdir -p "$J/.venv/bin"\n'
+        + 'ln -s "$HIDDEN" "$J/.venv/bin/oneanonymizer"\n'
+        + 'jq -nc --arg w "$PWD" \'{op: "supervisor", task: "t", messages: [], worktree: $w}\' |'
+        + f' (cd "$J" && PATH=".venv/bin:$PATH" "{host.checkout}/scripts/phi-scan.sh")\n'
+        + "exit $?\n"
+    )
+    before = len(host.anonymizer_calls())
+
+    def run() -> Scanned:
+        ran = host.domain_exec(script, env={"FIXTURE": f"note: {MARKER}", "HIDDEN": str(hidden)})
+        return Scanned(ran.returncode, ran.stdout, ran.stderr, host.anonymizer_calls()[before:])
+
+    scanned = _without_anonymizer(host, run)
+
+    assert scanned.status == 0, (scanned.stdout, scanned.stderr)
+    answer = json.loads(scanned.stdout)
+    assert answer["completion"] is False
+    assert MARKER in answer["message"]
+    assert len(scanned.calls) == 1
+
+
+def test_the_judge_scans_with_the_oneanonymizer_the_host_names_over_the_one_on_path(
+    host: PhiHost,
+) -> None:
+    """A launch puts this checkout's `.venv/bin` ahead of every dispatch's PATH, so
+    `ORCHESTRATOR_PHI_ONEANONYMIZER` is how a host names another CLI: the scan runs it, and
+    never the one PATH finds first."""
+    script = (
+        PREPARE
+        + 'J="$L/shadow" && mkdir -p "$J"\n'
+        + "printf '#!/bin/sh\\necho shadowing oneanonymizer ran >&2\\nexit 2\\n'"
+        + ' > "$J/oneanonymizer"\n'
+        + 'chmod +x "$J/oneanonymizer"\n'
+        + 'jq -nc --arg w "$PWD" \'{op: "supervisor", task: "t", messages: [], worktree: $w}\' |'
+        + f' PATH="$J:$PATH" "{host.checkout}/scripts/phi-scan.sh"\n'
+        + "exit $?\n"
+    )
+    before = len(host.anonymizer_calls())
+    ran = host.domain_exec(
+        script,
+        env={
+            "FIXTURE": f"note: {MARKER}",
+            "ORCHESTRATOR_PHI_ONEANONYMIZER": str(host.bin / "oneanonymizer"),
+        },
+    )
+
+    assert ran.returncode == 0, (ran.stdout, ran.stderr)
+    assert "shadowing oneanonymizer ran" not in ran.stderr
+    answer = json.loads(ran.stdout)
+    assert answer["completion"] is False
+    assert MARKER in answer["message"]
+    assert len(host.anonymizer_calls()[before:]) == 1
+
+
+def test_the_quick_scan_refuses_a_relative_named_oneanonymizer(host: PhiHost) -> None:
+    """A scan runs from its own worktree, so a relative name would find a different file."""
+    scanned = _quick(
+        host, fixture="note: clean", env={"ORCHESTRATOR_PHI_ONEANONYMIZER": "bin/oneanonymizer"}
+    )
+
+    assert scanned.status == 2, (scanned.stdout, scanned.stderr)
+    assert "ORCHESTRATOR_PHI_ONEANONYMIZER is 'bin/oneanonymizer'" in scanned.stderr
+    assert scanned.calls == []
