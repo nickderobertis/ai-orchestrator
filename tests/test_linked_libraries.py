@@ -882,7 +882,7 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 LINKED_HARNESS_CORES = (
     LinkedCore(dependent="oneagentgraph", dependent_version="0.19.1", core="0.40.0"),
     LinkedCore(dependent="onejudge", dependent_version="0.29.1", core="0.40.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.133.2", core="0.40.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.135.0", core="0.40.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1043,7 +1043,19 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: The read API's engine held apart from `config/onepipeline.version`, the one pair the
 #: gate below admits, measured against both numbers so it goes stale the moment either
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
-DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = None
+DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
+    linked="0.134.0",
+    pinned="0.135.0",
+    because=(
+        "onepipeline-api-cli 0.100.0 is the newest published read API, the release whose Task "
+        "tab links each plan-task skill to what its worker received, and links the engine "
+        "0.134.0, while the dispatching engine is 0.135.0, which adds only a plan's registered "
+        "outputs beside its tasks and leaves the `schemas/events.json` version unchanged, which "
+        "`tests/test_engine_contracts.py` reads at both tags, so the 0.100.0 "
+        "reader reads every record the dispatching engine writes; an onepipeline-api-cli "
+        "release linking 0.135.0, adopted between runs, retires it"
+    ),
+)
 
 
 def _ui_api_linked_engine() -> str:

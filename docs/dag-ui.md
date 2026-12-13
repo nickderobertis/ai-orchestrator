@@ -324,7 +324,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.99.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.100.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, each launching session above the runs it launched
 with their child runs nested under them, question cards answered by choice or in a
@@ -333,7 +333,9 @@ person's own words, the per-run **Stop** with the owner-naming refusal, and the
 oneharness history file its record points at, through the engine's transcript
 resolver, and a reference whose file this host no longer holds reads as **transcript
 unavailable** rather than as an empty turn. A node's timeline always finishes loading,
-and its transcript reads in the order the turns were recorded. The whole of that
+and its transcript reads in the order the turns were recorded. A node's **Task** tab
+lists each skill its plan task requires, each linked to the `SKILL.md` at the commit its
+worker received, from the links the engine's `skills-linked` record carries. The whole of that
 is [Supervising from the browser](#supervising-from-the-browser) above; what belongs
 here is what the view has to *render* and may find nothing behind.
 

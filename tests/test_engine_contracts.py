@@ -71,7 +71,7 @@ import onejudge_bundle
 import probe_run_root
 import pytest
 from registered_checkouts import discover_checkouts
-from test_linked_libraries import _linked_version
+from test_linked_libraries import DECLARED_UI_ENGINE_DIVERGENCE, _linked_version
 
 from orchestrator import npm_installs
 from orchestrator.root import REPO_ROOT
@@ -2805,6 +2805,43 @@ def _published_schema(name: str) -> dict[str, object]:
     schema = json.loads(read.stdout)
     assert isinstance(schema, dict)
     return schema
+
+
+def _events_schema_version(ref: str) -> str:
+    """The `version` onepipeline's `schemas/events.json` declares at the tag `ref`."""
+    read = subprocess.run(
+        ["git", "-C", str(_checkout(ONEPIPELINE)), "show", f"{ref}:schemas/events.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert read.returncode == 0, (
+        f"the onepipeline checkout cannot show schemas/events.json at {ref}: {read.stderr.strip()}"
+    )
+    version = json.loads(read.stdout).get("version")
+    assert isinstance(version, str), f"schemas/events.json at {ref} declares no string version"
+    return version
+
+
+def test_a_declared_ui_engine_divergence_reads_one_events_schema() -> None:
+    """The reader's engine and the dispatching engine publish one events schema.
+
+    `DECLARED_UI_ENGINE_DIVERGENCE` admits a read API linking another engine than the one
+    `config/onepipeline.version` pins only because that reader still parses every record the
+    dispatching engine writes, which holds while both releases publish the same
+    `schemas/events.json` version. That premise is read here at both tags rather than
+    restated, so a pair whose events schemas moved apart fails instead of standing.
+    """
+    if DECLARED_UI_ENGINE_DIVERGENCE is None:
+        return
+    linked = _events_schema_version(f"v{DECLARED_UI_ENGINE_DIVERGENCE.linked}")
+    pinned = _events_schema_version(f"v{DECLARED_UI_ENGINE_DIVERGENCE.pinned}")
+    assert linked == pinned, (
+        f"the read API's engine v{DECLARED_UI_ENGINE_DIVERGENCE.linked} publishes events "
+        f"schema {linked} while the pinned engine v{DECLARED_UI_ENGINE_DIVERGENCE.pinned} "
+        f"publishes {pinned}, so the declared divergence's premise no longer holds: adopt a "
+        "read API linking the pinned engine"
+    )
 
 
 @pytest.mark.parametrize("kind", ["edit-committed", "edit-rejected"])
