@@ -372,7 +372,7 @@ launches its one run detached, which is owed a watch of its own. A flow that end
 or dies is owed closure: report it, then `just unwatched --acknowledge-flow <ID> --reason
 "<why>"`. `just orchestrate` is one run, and is not a flow.
 
-With onepipeline 0.135.1 and onetaskgraph 0.20.0, a plan review survives a copy whose
+With this engine adoption and onetaskgraph 0.20.0, a plan review survives a copy whose
 tracker only reformats the Markdown body. A plan reviewed before this release needs one
 re-copy; a real content change still voids the review as `content-moved`.
 
