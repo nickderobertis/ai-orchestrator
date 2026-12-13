@@ -45,7 +45,7 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         linked="0.18.5",
         pinned="0.20.0",
         because=(
-            "onefollowup-cli 0.20.0 links onetaskgraph 0.18.5, while this host pins 0.20.0 "
+            "onefollowup-cli 0.23.0 links onetaskgraph 0.18.5, while this host pins 0.20.0 "
             "so reviews survive tracker presentation rewrites; an onefollowup-cli release "
             "linking onetaskgraph 0.20.0, adopted between runs, retires it"
         ),
