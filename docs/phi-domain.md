@@ -116,10 +116,11 @@ anything is decrypted.
 
 ## Host setup
 
-These are one-time steps, run from the canonical checkout's root. The first two use
+These are one-time steps, run from the canonical checkout's root. The first three use
 `sudo`:
 
 ```sh
+sudo apt install bubblewrap socat                       # the sealed Claude worker's sandbox
 sudo install -d -o "$USER" -m 700 /var/lib/oneharness   # domain root, key, skills link
 sudo install -d -o "$USER" /var/lib/oneanonymizer       # the one plugin directory
 install -d -m 700 /var/lib/oneharness/keys              # init refuses a missing key directory
@@ -128,6 +129,11 @@ ln -sfn "$PWD/skills" /var/lib/oneharness/skills
 oneharness domain exec phi --config oneharness.identities.toml -- \
     sh -c 'cp config/phi/privateterms.template.yaml "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"'
 ```
+
+**A sealed Claude Code worker refuses to start without `bubblewrap` and `socat`.** Its
+sandbox is required (`sandbox.failIfUnavailable`), so a host missing either fails every
+sealed Claude turn before its first model request, as `provider-failure`, and
+`tests/phi_domain/test_phi_node_sealed_e2e.py` fails with it.
 
 The paths are literal because no oneharness load may depend on an exported variable:
 

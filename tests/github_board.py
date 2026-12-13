@@ -3068,6 +3068,13 @@ class _GitHubFixture(BaseHTTPRequestHandler):
                 fields = self.board.board_fields_response()["data"]
                 answered = self._repository(request.repository)["data"]
                 assert isinstance(fields, dict) and isinstance(answered, dict)
+                # From onetaskgraph 0.19.2 a task filed under a project reads that project
+                # issue in the same request, as the item read reads one: GitHub answers it
+                # under `node`, null when the id is no issue this board holds.
+                if "parent" in request.variables:
+                    parent = self.board.node_response(request.variables["parent"])["data"]
+                    assert isinstance(parent, dict)
+                    answered = {**answered, **parent}
                 return {"data": {**fields, **answered}}
             case _Operation.FIELD_SNAPSHOT:
                 return self.board.snapshot_response()

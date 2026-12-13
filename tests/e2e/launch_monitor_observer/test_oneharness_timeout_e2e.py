@@ -712,10 +712,21 @@ def test_every_side_resolves_its_intended_effective_deadline(
     )
     follow_up_routing = _without_sources(effective["follow-up"])
     judge_routing = _without_sources(effective["judge"])
+    # `answer_settings` (oneharness 0.39.0) restates, per chain candidate, the mode, grant
+    # and harness arguments the fields above already carry, so it differs exactly where
+    # they may; what it adds is the chain itself, which must be the judge's verbatim.
+    assert [
+        (candidate["harness"], candidate["model"])
+        for candidate in follow_up_routing["answer_settings"]["candidates"]
+    ] == [
+        (candidate["harness"], candidate["model"])
+        for candidate in judge_routing["answer_settings"]["candidates"]
+    ], "oneharness.follow-up.toml must answer on oneharness.judge.toml's chain, in its order"
     differing = {
         field
         for field in follow_up_routing
-        if field != "config_files" and follow_up_routing[field] != judge_routing[field]
+        if field not in {"config_files", "answer_settings"}
+        and follow_up_routing[field] != judge_routing[field]
     }
     assert differing <= FOLLOW_UP_DIFFERENCES, (
         "oneharness.follow-up.toml must be oneharness.judge.toml's routing with only the "
@@ -757,12 +768,28 @@ def test_every_side_resolves_its_intended_effective_deadline(
         if field == "config_files":
             continue
         intended = worker_routing[field]
-        if field == "harness":
-            intended = _subscriptions(_unmasked(intended, [BOARD_TOKEN]))
-        if field == "sync":
-            # `oneharness.toml`'s `[[sync.hooks]]` render the user's own session hooks into
-            # the checkout's synced files; no dispatch routes through them.
-            intended = {**intended, "hooks": {"value": None}}
+        match field:
+            case "harness":
+                intended = _subscriptions(_unmasked(intended, [BOARD_TOKEN]))
+            case "sync":
+                # `oneharness.toml`'s `[[sync.hooks]]` render the user's own session hooks
+                # into the checkout's synced files; no dispatch routes through them.
+                intended = {**intended, "hooks": {"value": None}}
+            case "answer_settings":
+                # oneharness 0.39.0 restates each candidate's `sync` here, so the same
+                # hooks are the one difference it may carry.
+                intended = {
+                    "candidates": [
+                        {
+                            **candidate,
+                            "settings": {
+                                **candidate["settings"],
+                                "sync": {**candidate["settings"]["sync"], "hooks": []},
+                            },
+                        }
+                        for candidate in intended["candidates"]
+                    ]
+                }
         actual = board_live_routing[field]
         if field == "harness":
             actual = _subscriptions(actual)

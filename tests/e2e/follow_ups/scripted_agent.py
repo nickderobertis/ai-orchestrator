@@ -53,6 +53,9 @@ def _slug(title: str) -> str:
 #: When the agent verified its ticket, as its record states it.
 VERIFIED_AT = "2026-11-13T12:00:00Z"
 
+#: The verdict record schema `onefollowup groom check` reads, as the shard task states it.
+GROOM_VERDICT_SCHEMA = 2
+
 #: What the agent judged of the root cause, in the record's `impact` alone, as the shipped
 #: task teaches: never as lines in the body.
 IMPACT = {
@@ -391,7 +394,9 @@ def groom(checkout: Path, verdicts: Path) -> None:
         verdict = dict(by_title[title])
         if verdict["duplicate_of"] is not None:
             verdict["duplicate_of"] = ids[verdict["duplicate_of"]]
-        lines.append(json.dumps({"schema_version": 1, "ticket": ticket} | verdict))
+        lines.append(
+            json.dumps({"schema_version": GROOM_VERDICT_SCHEMA, "ticket": ticket} | verdict)
+        )
     task.with_name("verdicts.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     _groom_check(checkout, task.parent.parent.name, set(listed.values()))
 

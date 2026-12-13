@@ -761,6 +761,8 @@ more: it reads those sources as unavailable and every other plan-store command g
 A host that dispatches nodes sealed in the `phi` confidentiality domain needs these
 steps, some of them under `sudo`:
 
+- install `bubblewrap` and `socat`, which a sealed Claude Code worker's required sandbox
+  needs before it will start;
 - create `/var/lib/oneharness` and the `oneanonymizer` plugin directory
   `/var/lib/oneanonymizer`;
 - `oneharness domain init phi`;

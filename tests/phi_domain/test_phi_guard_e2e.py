@@ -13,8 +13,6 @@ calls alone, so a process that is no agent, as the browser is, still reads its p
 from __future__ import annotations
 
 import json
-import os
-import pwd
 import re
 import subprocess
 import tomllib
@@ -221,7 +219,12 @@ def test_the_guard_denies_only_tool_calls_and_a_process_that_is_no_agent_reads_t
 def test_the_static_deny_spares_the_live_area_a_sealed_run_works_in() -> None:
     """Claude Code's static rules cover the key directory, the domain's encrypted stores and
     the protected profiles, never the root whole: a sealed run's working tree is under
-    `<root>/live`, and a deny there would beat the guard's exemption for its own domain."""
+    `<root>/live`, and a deny there would beat the guard's exemption for its own domain.
+
+    Each protected profile is denied by its absolute spelling, which names exactly the directory
+    the guard turns calls away from whoever runs the session, on any host. The deny may also
+    carry the profiles under `~/`, so the running user's own keep theirs where `protect` names
+    another home (manager ruling a10): the profiles are held as a subset of it."""
     deny = json.loads((REPO_ROOT / HOOK_FILES["claude-code"]).read_text(encoding="utf-8"))[
         "permissions"
     ]["deny"]
@@ -232,8 +235,20 @@ def test_the_static_deny_spares_the_live_area_a_sealed_run_works_in() -> None:
     stores = ("history/**", "files/**", "audit.jsonl")
     expected = {"//" + f"{key_dir}/**".lstrip("/")}
     expected |= {"//" + f"{parent}/*/{store}".lstrip("/") for store in stores}
-    # A profile is ruled as Claude Code spells a path under the home directory.
-    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    expected |= {f"~/{Path(profile).relative_to(home)}/**" for profile in domain["protect"]}
-    assert set(deny) == {f"{tool}({path})" for path in expected for tool in ("Read", "Edit")}
+    ruled = {f"{tool}({path})" for path in expected for tool in ("Read", "Edit")}
+    profiles = {
+        f"{tool}(//{profile.lstrip('/')}/**)"
+        for profile in domain["protect"]
+        for tool in ("Read", "Edit")
+    }
+    assert domain["protect"], "the `phi` domain protects no browser profile"
+    assert ruled <= set(deny), sorted(ruled - set(deny))
+    assert profiles <= set(deny), sorted(profiles - set(deny))
+    # Nothing else is denied but a protected profile under the running user's home, as `~/`
+    # spells it: the same profile directory relative to whichever home holds it.
+    others = set(deny) - ruled - profiles
+    for rule in others:
+        spelled = re.fullmatch(r"(?:Read|Edit)\(~/([^*]+)/\*\*\)", rule)
+        assert spelled, rule
+        assert any(p.endswith("/" + spelled[1]) for p in domain["protect"]), rule
     assert not any(re.search(r"/live\b|domains/[^*]", rule) for rule in deny), deny

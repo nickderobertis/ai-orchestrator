@@ -185,4 +185,13 @@ denied_tools = [
     "Edit(~/.config/google-chrome/**)",
     "Read(~/.mozilla/firefox/**)",
     "Edit(~/.mozilla/firefox/**)",
+    # Each path `protect` lists, spelled absolute so the deny names exactly what the guard
+    # does on any host; the `~/` spellings above stay so the running user's own profiles
+    # keep their deny where `protect` names another home (manager ruling a10).
+    "Read(//home/nick.guest/.config/chromium/**)",
+    "Edit(//home/nick.guest/.config/chromium/**)",
+    "Read(//home/nick.guest/.config/google-chrome/**)",
+    "Edit(//home/nick.guest/.config/google-chrome/**)",
+    "Read(//home/nick.guest/.mozilla/firefox/**)",
+    "Edit(//home/nick.guest/.mozilla/firefox/**)",
 ]

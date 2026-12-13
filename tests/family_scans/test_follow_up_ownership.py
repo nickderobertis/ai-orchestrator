@@ -191,11 +191,18 @@ def _head_or_blank(quoted: str) -> str:
     return inner if re.fullmatch(r"\$\{?[A-Za-z_]\w*\}?|[\w./-]+", inner) else '""'
 
 
+#: A `case` label of two or more `|`-separated patterns, up to its closing `)`.
+CASE_ALTERNATIVES = re.compile(r"^\s*\(?[\w*.\-\"'$]+(?:\s*\|\s*[\w*.\-\"'$]+)+\s*\)")
+
+
 def commands(text: str) -> set[str]:
     """The head of every simple command in shell ``text``, comments and quotes aside."""
     heads: set[str] = set()
     plain = _plain(text).replace("\\\n", " ")
     for line in plain.splitlines():
+        # A `case` label naming alternatives, `a | b | c)`, separates them with `|` and runs
+        # nothing; a single label is already skipped below for ending in `)`.
+        line = CASE_ALTERNATIVES.sub("", line)
         for segment in re.split(r"\|\||&&|[|;]|\$\(|<\(|\bthen\b|\bdo\b|\belse\b", line):
             words = segment.strip().split()
             while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):

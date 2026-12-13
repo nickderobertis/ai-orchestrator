@@ -40,7 +40,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "llmlint-cli", specifier = "==0.4.14" },
+    { name = "llmlint-cli", specifier = "==0.4.19" },
     { name = "oneagentgraph-cli", specifier = "==0.19.1" },
     { name = "onebudgetspec-cli", specifier = "==0.3.0" },
     { name = "onefollowup-cli", specifier = "==0.23.0" },
@@ -339,16 +339,16 @@ wheels = [
 
 [[package]]
 name = "llmlint-cli"
-version = "0.4.14"
+version = "0.4.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oneharness-cli" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/7e/22e765b9437879d245eaf620e292d5bb396344559e7f29aee55a90e4fb74/llmlint_cli-0.4.14-py3-none-macosx_11_0_arm64.whl", hash = "sha256:4c66871fc78168bdaf52d53fff7a3b280eebf06e08f55535b6d5fa0d1a9e1731", size = 3474883, upload-time = "2026-12-09T06:12:11.629Z" },
-    { url = "https://files.pythonhosted.org/packages/7e/82/e3cca4f4083215273ade9fd5030c189c55aacce6eda920d23f665e5f7b97/llmlint_cli-0.4.14-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:fb221b49e13b95b2eb3f6aa6ed49817a5f78d5f849d94f6d207d50ad3c66f066", size = 3542656, upload-time = "2026-12-09T06:12:13.801Z" },
-    { url = "https://files.pythonhosted.org/packages/66/10/04d756f05d367dc6795409feb5844999b6d0b8df72ab96cc45c11e085b40/llmlint_cli-0.4.14-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:d83ed614cb6d3ee26851e0cf1c39cc4561196f4c1f002dacc887228d5bc93f91", size = 3804155, upload-time = "2026-12-09T06:12:16.573Z" },
-    { url = "https://files.pythonhosted.org/packages/9a/4c/7a5d2e26cc20e6322add020171f012cda9fcb93adc73b74299f29936c5ec/llmlint_cli-0.4.14-py3-none-win_amd64.whl", hash = "sha256:22fb15f86814395cba768233581ded1e681fd709aae4ad069a664443d938f7d7", size = 3842217, upload-time = "2026-12-09T06:12:18.306Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/8d/590e096783f025f40f16f5d99104ad97dcf48c5eb961bca6be5336a1408d/llmlint_cli-0.4.19-py3-none-macosx_11_0_arm64.whl", hash = "sha256:d66049c173dcdbf28a3cc11e91be54125a80957ce0a32bce96b993dfeac56c20", size = 3558675, upload-time = "2026-12-12T22:20:34.086Z" },
+    { url = "https://files.pythonhosted.org/packages/36/4a/56740cda7e76c8fab496c9c8cae67f6d58856aad63281ddb7e77c3a6ff33/llmlint_cli-0.4.19-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:9b0179e03f61f9e9a2aabf85c7aebdd75caa32f59593ab2090a93b51db738d34", size = 3632347, upload-time = "2026-12-12T22:20:35.906Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/86/939801c848535bab293c011f4b1821c6d890c23f41df73c5bb16a23c36f3/llmlint_cli-0.4.19-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:94d332e7efac1b36815e8c2a06ac7cf45c97aee0d50f3a3f3f19422504301760", size = 3887001, upload-time = "2026-12-12T22:20:37.65Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/79/c8eb0d04446230a486c4a31f766fe475b70b4bca0c3ca148c43bf2527a63/llmlint_cli-0.4.19-py3-none-win_amd64.whl", hash = "sha256:911b24eba62b33a41c2d7b29dd34282f2befda2dfcf42f20891c881d676ea138", size = 3923286, upload-time = "2026-12-12T22:20:39.104Z" },
 ]
 
 [[package]]

@@ -192,6 +192,10 @@ class Verdict(NamedTuple):
     duplicate_of: Title | None = None
     root_cause: str | None = None
     seam_repository: Repository | None = None
+    #: The ticket causing this one and their relation; none of these tickets has a cause.
+    caused_by: Mapping[str, str] | None = None
+    #: Evidence a `keep` adds to its ticket; none of these adds any.
+    new_evidence: str | None = None
 
 
 def _verdicts(fix: Commit, routed_fix: Commit) -> dict[Title, Verdict]:

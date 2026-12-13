@@ -69,26 +69,40 @@ class ShippedSessionParts(NamedTuple):
     members: frozenset[str]
 
 
-def shipped_session_parts() -> ShippedSessionParts:
-    """Every graph name and member name the documents in `graphs/` declare.
+class SessionPair(NamedTuple):
+    """A graph name and one member name that graph's own document declares."""
 
-    The two halves a session name is composed from that belong to this repository, which
-    is why they are read out of the documents that declare them rather than listed.
+    graph: str
+    member: str
+
+
+def shipped_session_pairs() -> frozenset[SessionPair]:
+    """Every (graph name, member name) pair a document in `graphs/` declares together.
+
+    A session name is composed from a graph and one of that graph's own members, so these
+    pairs, read out of the documents that declare them rather than listed, are the names
+    this repository can compose.
     """
-    graphs: set[str] = set()
-    members: set[str] = set()
+    pairs: set[SessionPair] = set()
     for document in sorted(GRAPHS.glob("*.yaml")):
         text = document.read_text(encoding="utf-8")
         named = GRAPH_NAME.search(text)
         assert named is not None, f"{document} states no name"
-        graphs.add(named.group(1))
         opened = MEMBERS_BLOCK.search(text)
         assert opened is not None, f"{document} declares no members"
         declared = MEMBER_KEY.findall(text[opened.end() :])
         assert declared, f"{document} declares an empty members mapping"
-        members.update(declared)
-    assert graphs and members, "no graph document named a graph and a member"
-    return ShippedSessionParts(frozenset(graphs), frozenset(members))
+        pairs.update(SessionPair(named.group(1), member) for member in declared)
+    assert pairs, "no graph document named a graph and a member"
+    return frozenset(pairs)
+
+
+def shipped_session_parts() -> ShippedSessionParts:
+    """Every graph name and member name the documents in `graphs/` declare."""
+    pairs = shipped_session_pairs()
+    return ShippedSessionParts(
+        frozenset(pair.graph for pair in pairs), frozenset(pair.member for pair in pairs)
+    )
 
 
 def _bound(length: int) -> OSError | None:
@@ -171,12 +185,13 @@ def test_the_installed_oneharness_still_puts_the_socket_where_the_budget_assumes
 def test_the_session_reservation_covers_the_longest_name_this_repository_can_compose() -> None:
     """What this host reserves is enough for the graphs and members it actually ships.
 
-    Derived from the documents rather than restated: a graph or a member named longer
-    than the reservation allows would refuse its own control socket, and the graph
-    documents are where that name is decided.
+    Derived from the documents rather than restated: a graph and one of its own members
+    named longer together than the reservation allows would refuse their control socket,
+    and the graph documents are where those names are decided.
     """
-    graphs, members = shipped_session_parts()
-    graph, member = max(graphs, key=len), max(members, key=len)
+    graph, member = max(
+        shipped_session_pairs(), key=lambda pair: len(pair.graph) + len(pair.member)
+    )
     longest = len(graph) + len(member) + composition_overhead() + len(SUFFIX)
     assert longest <= short_state.RESERVED_FOR_A_SESSION, (
         f"the longest session name this repository composes is {longest} bytes "

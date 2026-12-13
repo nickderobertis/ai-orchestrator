@@ -185,7 +185,13 @@
       "Read(~/.config/google-chrome/**)",
       "Edit(~/.config/google-chrome/**)",
       "Read(~/.mozilla/firefox/**)",
-      "Edit(~/.mozilla/firefox/**)"
+      "Edit(~/.mozilla/firefox/**)",
+      "Read(//home/nick.guest/.config/chromium/**)",
+      "Edit(//home/nick.guest/.config/chromium/**)",
+      "Read(//home/nick.guest/.config/google-chrome/**)",
+      "Edit(//home/nick.guest/.config/google-chrome/**)",
+      "Read(//home/nick.guest/.mozilla/firefox/**)",
+      "Edit(//home/nick.guest/.mozilla/firefox/**)"
     ]
   }
 }

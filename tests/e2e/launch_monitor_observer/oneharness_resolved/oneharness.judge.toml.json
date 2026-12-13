@@ -7,6 +7,71 @@
       "Bash($ORCHESTRATOR_DECLINE_RULING:*)"
     ]
   },
+  "answer_settings": {
+    "candidates": [
+      {
+        "harness": "claude-code",
+        "model": "claude-sonnet-5",
+        "settings": {
+          "allowed_tools": [
+            "Bash($ORCHESTRATOR_DECLINE_RULING:*)"
+          ],
+          "args": [
+            "--strict-mcp-config"
+          ],
+          "auto_compact_tokens": null,
+          "load_mcp": true,
+          "load_skills": true,
+          "mode": "read-only",
+          "output_format": null,
+          "reasoning": null,
+          "replace_system": false,
+          "schema_file": null,
+          "sync": {
+            "allowed_tools": [],
+            "denied_tools": [],
+            "harness_hooks": null,
+            "hooks": [],
+            "settings": null
+          },
+          "system": null,
+          "tool_set": null
+        }
+      },
+      {
+        "harness": "codex",
+        "model": "gpt-6.1-sol",
+        "settings": {
+          "allowed_tools": [
+            "Bash($ORCHESTRATOR_DECLINE_RULING:*)"
+          ],
+          "apps": false,
+          "args": [
+            "-c",
+            "features.apps=false"
+          ],
+          "auto_compact_tokens": null,
+          "load_mcp": true,
+          "load_skills": true,
+          "mode": "read-only",
+          "output_format": null,
+          "plugins": false,
+          "reasoning": null,
+          "replace_system": false,
+          "schema_file": null,
+          "sync": {
+            "allowed_tools": [],
+            "denied_tools": [],
+            "harness_hooks": null,
+            "hooks": [],
+            "settings": null
+          },
+          "system": null,
+          "tool_set": null
+        }
+      }
+    ]
+  },
   "auto_compact_tokens": {
     "value": null
   },
@@ -233,7 +298,11 @@
       "key": {
         "file": "/var/lib/oneharness/keys/phi.key"
       },
-      "protect": [],
+      "protect": [
+        "/home/nick.guest/.config/chromium",
+        "/home/nick.guest/.config/google-chrome",
+        "/home/nick.guest/.mozilla/firefox"
+      ],
       "root": "/var/lib/oneharness/domains/phi",
       "root_from": null,
       "skills": [
@@ -444,7 +513,8 @@
               "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
               "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
               "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
-              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)"
+              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+              "Bash($PHI_QUICK_SCAN:*)"
             ]
           },
           "args": {
@@ -516,7 +586,8 @@
               "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
               "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
               "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
-              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)"
+              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+              "Bash($PHI_QUICK_SCAN:*)"
             ]
           },
           "args": {
@@ -797,7 +868,8 @@
               "Bash($ORCHESTRATOR_PHI_BIN_JQ:*)",
               "Bash($ORCHESTRATOR_ASK_MANAGER:*)",
               "Bash($ORCHESTRATOR_DECLINE_RULING:*)",
-              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)"
+              "Bash($ORCHESTRATOR_FOLLOW_UP_DRAFT:*)",
+              "Bash($PHI_QUICK_SCAN:*)"
             ]
           },
           "analytics": {
