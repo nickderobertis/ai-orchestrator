@@ -48,6 +48,7 @@ SELECTING = (
     "scripts/phi-sealed-env.sh",
     "graphs/phi-node-scope.yaml",
     "config/oneanonymizer.version",
+    "config/onepipeline.version",
     "tests/phi_domain/synthetic_words.py",
 )
 #: An unrelated recipe and script, prose, and the shared globals other than `nx.json`.
@@ -87,6 +88,7 @@ def test_the_project_keys_on_its_own_input_and_never_on_default() -> None:
 def test_nx_json_reaches_the_project_only_through_the_shared_conftest_unit() -> None:
     own = repository_relative_globs(named_inputs(ROOT)[OWN_INPUT], project_root=ROOT)
     assert not covers(own, "nx.json"), own
+    assert covers(own, "config/onepipeline.version"), own
     carriers = sorted(
         project["name"]
         for root, project in project_declarations().items()

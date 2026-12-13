@@ -37,6 +37,8 @@ class Request:
     results: list[str]
     #: Every text in the request, system included: what the model was shown.
     shown: str
+    #: The conversation's first user message, retained across format-repair requests.
+    opening: str
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,14 @@ class Reply:
 
 
 Respond = Callable[[Request], Reply]
+
+
+@dataclass(frozen=True)
+class Credentials:
+    """Synthetic credentials received at the doubled provider boundary."""
+
+    api_key: str | None
+    authorization: str | None
 
 
 def text_of(content: object) -> str:
@@ -107,7 +117,13 @@ def _request(body: dict[str, Any]) -> Request:
     ]
     system = text_of(body.get("system"))
     shown = "\n".join([system, *(text_of(message.get("content")) for message in messages)])
-    return Request(str(body.get("model", "")), system, texts[-1] if texts else "", results, shown)
+    opening = next(
+        (text_of(message.get("content")) for message in messages if message.get("role") == "user"),
+        "",
+    )
+    return Request(
+        str(body.get("model", "")), system, texts[-1] if texts else "", results, shown, opening
+    )
 
 
 @dataclass
@@ -116,6 +132,7 @@ class Endpoint:
 
     respond: Respond
     requests: list[Request] = field(default_factory=list)
+    credentials: list[Credentials] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.lock = threading.Lock()
@@ -157,9 +174,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def do_GET(self) -> None:  # noqa: N802 - the stdlib handler's name
+        self._record_credentials()
         self._send_json({"object": "list", "data": [], "models": []})
 
+    def _record_credentials(self) -> None:
+        with self.endpoint.lock:
+            self.endpoint.credentials.append(
+                Credentials(self.headers.get("x-api-key"), self.headers.get("authorization"))
+            )
+
     def do_POST(self) -> None:  # noqa: N802 - the stdlib handler's name
+        self._record_credentials()
         length = self.headers.get("content-length") or "0"
         if not (length.isdigit() and len(length) <= 9):
             self._send_json({"error": {"message": "unreadable content-length"}}, 400)

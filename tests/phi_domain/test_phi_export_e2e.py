@@ -299,6 +299,29 @@ def _workflow(call: dict[str, Any]) -> str:
     return Path(argv[argv.index("--workflow") + 1]).name
 
 
+@pytest.mark.parametrize("leaks", [False, True])
+def test_repeated_session_strings_are_scanned_once_and_still_hold_values(
+    world: World, leaks: bool
+) -> None:
+    host = world.host
+    repeated = f"repeated tool output: {TOUCHED}\nkeep this shared line"
+    distinct = f"different tool output: {TOUCHED}\nkeep this shared line"
+    histories = [sealed_session(host, text) for text in (repeated, repeated, distinct)]
+    before = len(host.anonymizer_calls())
+    content = {"text": TOUCHED if leaks else "clean distinct-string export"}
+
+    ran = host.export("question", content, histories)
+
+    assert _verdict(ran)["deidentify"] == ("fail" if leaks else "pass"), ran.stderr
+    (touched,) = [c for c in host.anonymizer_calls()[before:] if _workflow(c) == "touched.yaml"]
+    scanned = "".join(touched["inputs"]["paths"].values())
+    assert scanned.count(repeated) == 1
+    assert scanned.count(distinct) == 1
+    assert scanned.index(repeated) < scanned.index(distinct)
+    # Identical lines inside different whole strings remain intact.
+    assert scanned.splitlines().count("keep this shared line") == 2
+
+
 def _skill_digests() -> dict[str, str]:
     root = REPO_ROOT / "skills"
     return {

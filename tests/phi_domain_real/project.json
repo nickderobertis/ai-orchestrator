@@ -26,6 +26,7 @@
     "phiDomainRealWorkspace": [
       "{projectRoot}/**/*",
       "{workspaceRoot}/config/oneanonymizer.version",
+      "{workspaceRoot}/config/onepipeline.version",
       "{workspaceRoot}/config/phi/**/*",
       "{workspaceRoot}/scripts/phi-sealed-env.sh",
       "{workspaceRoot}/scripts/phi-plugins.sh",

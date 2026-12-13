@@ -76,11 +76,12 @@ phi_export_open() {
         return 1
 }
 
-# Append every string of every session the request names to `$2`, reading each with
-# `oneharness history show --domain` under the role file `$1`.
+# Write each distinct whole string once, in first-occurrence order, to `$2`, reading
+# every session with `oneharness history show --domain` under the role file `$1`.
 phi_export_session_strings() {
     local config=$1 out=$2 id ids
-    : >"$out" || phi_export_error "could not write $out; $phi_export_write_fix" || return 1
+    : >"$phi_export_work/strings.jsonl" ||
+        phi_export_error "could not write the session strings; $phi_export_write_fix" || return 1
     mapfile -t ids <"$phi_export_work/history-ids.txt" ||
         phi_export_error "could not read the request's history ids back; $phi_export_write_fix" ||
         return 1
@@ -89,11 +90,18 @@ phi_export_session_strings() {
             --format json >"$phi_export_work/session.jsonl" ||
             phi_export_error "session $id could not be read from the domain's history; export only sessions recorded in this domain" ||
             return 1
-        jq -r '.. | strings' "$phi_export_work/session.jsonl" >>"$out" ||
+        jq -c '.. | strings' "$phi_export_work/session.jsonl" >>"$phi_export_work/strings.jsonl" ||
             phi_export_error "session $id's history is not JSON lines; read it with \`oneharness history show --domain $ONEHARNESS_DOMAIN $id\`" ||
             return 1
     done
-    rm -f -- "$phi_export_work/session.jsonl" ||
+    # Keep strings JSON-encoded until after de-duplication: line-based uniqueness would
+    # remove repeated lines within otherwise different multiline tool outputs.
+    jq -sr 'reduce .[] as $s ({seen: {}, strings: []};
+        if .seen[$s] then . else .seen[$s] = true | .strings += [$s] end)
+        | .strings[]' "$phi_export_work/strings.jsonl" >"$out" ||
+        phi_export_error "could not collect distinct session strings; $phi_export_write_fix" ||
+        return 1
+    rm -f -- "$phi_export_work/session.jsonl" "$phi_export_work/strings.jsonl" ||
         phi_export_error "could not remove $phi_export_work/session.jsonl; $phi_export_remove_fix" ||
         return 1
 }

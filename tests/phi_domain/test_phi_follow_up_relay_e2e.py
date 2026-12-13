@@ -18,24 +18,24 @@ content is refused, and a canary-free one is filed once under the run's batch an
 the real Claude Code CLI through this checkout's launch and the engine's own relay: the
 worker's granted commands run, its `curl` and its direct writes to a store are refused, and a
 request it writes straight into the spool naming an attribution or destination is refused.
-A launched draft that is filed or screened is the follow-on node's (manager ruling r10): the
-installed onefollowup runs its domain export with the configuration its working directory
-discovers, and the relay works in the launch checkout, whose role files declare the host's
-domain rather than the rendering's.
+The launched drafts also prove that the relay forwards the rendered domain configuration
+for export screening: a clean draft is filed once and a value retained only in the sealed
+session's history is refused.
 
 The paid model and `oneanonymizer` are doubled at their binaries. Every value is a synthetic
 canary.
 """
 
-# llmlint: ignore-file[e2e_not_mocked] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, because a relayed draft's domain export runs from the launch checkout, whose role files declare the host's phi domain; the launched half (phi_launch) drives the engine's own relay for everything that export does not decide (manager ruling r10). oneanonymizer is doubled at its binary so these wiring journeys load no detector model, and tests/phi_domain_real proves the same domain against the installed CLI and its plugins; every layer above it (oneharness, its domain and live area, onejudge, oneagentgraph, the real Claude Code CLI and its sandbox) is the installed release.  # noqa: E501 - a directive is one line
-# llmlint: ignore-file[tests_mirror_real_usage] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, because a relayed draft's domain export runs from the launch checkout, whose role files declare the host's phi domain; the launched half (phi_launch) drives the engine's own relay for everything that export does not decide (manager ruling r10).  # noqa: E501 - a directive is one line
-# llmlint: ignore-file[contracts_have_one_source_or_a_drift_gate] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, because a relayed draft's domain export runs from the launch checkout, whose role files declare the host's phi domain; the launched half (phi_launch) drives the engine's own relay for everything that export does not decide (manager ruling r10).  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[e2e_not_mocked] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, for exhaustive field and attribution rejection coverage; the launched half (phi_launch) proves clean filing and sealed-history screening through the actual relay with its rendered domain configuration. oneanonymizer is doubled at its binary so these wiring journeys load no detector model, and tests/phi_domain_real proves the same domain against the installed CLI and its plugins; every layer above it (oneharness, its domain and live area, onejudge, oneagentgraph, the real Claude Code CLI and its sandbox) is the installed release.  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[tests_mirror_real_usage] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, for exhaustive field and attribution rejection coverage; the launched half (phi_launch) proves clean filing and sealed-history screening through the actual relay with its rendered domain configuration.  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[contracts_have_one_source_or_a_drift_gate] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, for exhaustive field and attribution rejection coverage; the launched half (phi_launch) proves clean filing and sealed-history screening through the actual relay with its rendered domain configuration.  # noqa: E501 - a directive is one line
 
 from __future__ import annotations
 
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -460,6 +460,36 @@ def _worker_steps(world: SealedLaunchWorld, listener: Listener, direct_store: Pa
         Step("quick-scan", lambda work, live: Reply(command=quick)),
         Step("git-status", lambda work, live: Reply(command=f"{git_bin} status --short")),
         Step(
+            "sealed-value",
+            lambda work, live: Reply(write=(f"{live}/tmp/source.txt", SOURCE_VALUE)),
+        ),
+        Step(
+            "erase-source",
+            lambda work, live: Reply(write=(f"{live}/tmp/source.txt", "removed")),
+        ),
+        Step(
+            "clean-body",
+            lambda work, live: Reply(write=(f"{live}/tmp/draft.md", BODY)),
+        ),
+        Step(
+            "clean-draft",
+            lambda work, live: Reply(
+                command=f"{DRAFT} --title {shlex.quote(CLEAN_TITLE)} --repository {ABOUT}"
+                f" < {live}/tmp/draft.md"
+            ),
+        ),
+        Step(
+            "screened-body",
+            lambda work, live: Reply(write=(f"{live}/tmp/draft.md", BODY + SOURCE_VALUE)),
+        ),
+        Step(
+            "screened-draft",
+            lambda work, live: Reply(
+                command=f"{DRAFT} --title {shlex.quote(CLEAN_TITLE)} --repository {ABOUT}"
+                f" < {live}/tmp/draft.md"
+            ),
+        ),
+        Step(
             "validate",
             lambda work, live: Reply(
                 command=f"{anonymizer} workflow validate {REPO_ROOT}/config/phi/quick.yaml"
@@ -517,6 +547,7 @@ def relayed(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
 
     try:
         with sealed_launch_world(base, oneharness_bin, respond) as world:
+            world.env["STAND_IN_ONEANONYMIZER_TOUCHED"] = json.dumps([SOURCE_VALUE])
             holder.append(_worker_steps(world, listener, direct_store))
             launched = world.launch(LAUNCHED_RUN, [world.sealed_node(LAUNCHED_NODE)])
             names = [step.name for step in holder[0]]
@@ -567,5 +598,19 @@ def test_a_spool_request_naming_an_attribution_or_destination_is_refused(
     answer = json.loads(relayed.results[f"answer-{name}"])
     assert answer["exit"] == 2, answer
     assert "nothing was drafted" in answer["stderr"], answer
-    assert _launched_drafts(relayed) == []
+    assert len(_launched_drafts(relayed)) == 1
     assert not list(relayed.world.base.rglob("elsewhere*"))
+
+
+def test_the_launched_relay_files_only_the_clean_draft_once_as_its_node(relayed: Relayed) -> None:
+    assert "Exit code" not in relayed.results["clean-draft"], relayed.results["clean-draft"]
+    assert "Exit code 1" in relayed.results["screened-draft"], relayed.results["screened-draft"]
+    (filed,) = _launched_drafts(relayed)
+    record = _draft_record(filed)
+    assert record["project"] == LAUNCHED_RUN
+    metadata = record["metadata"]["orchestrator.follow-up-draft"]
+    assert metadata["author"] == {"kind": "node", "node": LAUNCHED_NODE, "member": None}
+    assert metadata["transcript"] is None
+    text = filed.read_text(encoding="utf-8")
+    assert SOURCE_VALUE not in text
+    _names_nothing_sealed(relayed.world.host, text)
