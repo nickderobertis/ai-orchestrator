@@ -46,13 +46,13 @@ requires-dist = [
     { name = "oneanonymizer-cli", specifier = "==0.1.1" },
     { name = "onebudgetspec-cli", specifier = "==0.3.0" },
     { name = "onefollowup-cli", specifier = "==0.23.0" },
-    { name = "oneharness-cli", specifier = "==0.39.1" },
+    { name = "oneharness-cli", specifier = "==0.40.0" },
     { name = "onejudge", specifier = "==0.29.1" },
     { name = "onemessagebus-cli", specifier = "==0.11.2" },
     { name = "onetaskgraph-sdk", specifier = "==0.20.0" },
     { name = "onevcs-cli", specifier = "==0.73.5" },
     { name = "pyyaml", specifier = "==6.0.3" },
-    { name = "skilltest-sdk", specifier = "==0.17.0" },
+    { name = "skilltest-sdk", specifier = "==0.17.1" },
 ]
 
 [package.metadata.requires-dev]
@@ -461,14 +461,14 @@ wheels = [
 
 [[package]]
 name = "oneharness-cli"
-version = "0.39.1"
+version = "0.40.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/41/af4fc165a40bd88a3f386300307647127c88e2be524f7206e865a54bb2bc/oneharness_cli-0.39.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:44d76b33d04ec15eb50163917b1d3ea91c9ee512d6a6c76b957ba909cbdb66f6", size = 5081313, upload-time = "2026-12-13T02:38:09.99Z" },
-    { url = "https://files.pythonhosted.org/packages/1f/f5/aaf809670263ba4e5be74913bdaacc9856473fdfa53c97f8c577b3f70084/oneharness_cli-0.39.1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:605d9cefe38325fec631a906fd4b5fb810910d000204e9238a9dbf74e75a4543", size = 5433602, upload-time = "2026-12-13T02:38:12.009Z" },
-    { url = "https://files.pythonhosted.org/packages/9a/6d/170365a05eec089fa2cbc2138bb599f4b9e235b6635b2e42eb030b70a424/oneharness_cli-0.39.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:90555331ef42ac37fefb8b3be2866eec70008010b4c2f49175225b577ff41322", size = 5851792, upload-time = "2026-12-13T02:38:14.564Z" },
-    { url = "https://files.pythonhosted.org/packages/5f/05/277b6fb8342d67c1255e9a49e748b11e7f1366b3e0f641b30d027b43182c/oneharness_cli-0.39.1-py3-none-win_amd64.whl", hash = "sha256:f1c48cf4fbf4521c5a6fb64e1144389e53bbbe43b05212073996bd7a13a1d47c", size = 5380120, upload-time = "2026-12-13T02:38:16.508Z" },
-    { url = "https://files.pythonhosted.org/packages/f3/7d/5653681653c4723d1e7e0f3ee1656c073ead2f117db27a2e08c71c68fe64/oneharness_cli-0.39.1-py3-none-win_arm64.whl", hash = "sha256:0074d2da652910e1cd9029150537b4271597f402de3de48eed4dd5ce742d9f84", size = 5063895, upload-time = "2026-12-13T02:38:18.515Z" },
+    { url = "https://files.pythonhosted.org/packages/23/38/cd2cfbf45d532013bcc801f158b4b9259b527940cb1e67e7f555c533c125/oneharness_cli-0.40.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:e166cbaa5faeba73537e22e2aed1cfff8bae2920e410ee0da14e53b88154aaac", size = 5092424, upload-time = "2026-12-13T17:25:09.241Z" },
+    { url = "https://files.pythonhosted.org/packages/21/0f/3b013a7fd887e6a3f0c9d1de57c592f124f03331fa2b96e73e4ad7205da1/oneharness_cli-0.40.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d12176f8cc9e09cf37b304def4f63df26f2cf32fe30e31627e78d29c2e8e0c01", size = 5436039, upload-time = "2026-12-13T17:25:11.339Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/ba/2d14efd4f9eaed670defef15b04fc8e8c6aeaef06d496c8a27aa9c93eabb/oneharness_cli-0.40.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:fedc91907ed7e80e4e9e7c331d6525172ffa2667f299959a467a8624cc4223da", size = 5861107, upload-time = "2026-12-13T17:25:13.667Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/99/303edc4bad13b23aeabf40fd8e79b169a499f455acf7e143cb0f0128cad3/oneharness_cli-0.40.0-py3-none-win_amd64.whl", hash = "sha256:7060d15bf20b78e0821215711ffaa744774fcf0bd4544e585c7d0f85304b77bc", size = 5383178, upload-time = "2026-12-13T17:25:15.587Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/3c/8cced881992eabedf682c48cec36ac5df5d7092df25f4a1607eadbf94b56/oneharness_cli-0.40.0-py3-none-win_arm64.whl", hash = "sha256:ed60c49f683f7a0bb3e15390f0b91369e957f4d290bf528913e36448f8b5dfcb", size = 5075116, upload-time = "2026-12-13T17:25:17.526Z" },
 ]
 
 [[package]]
@@ -848,16 +848,16 @@ wheels = [
 
 [[package]]
 name = "skilltest-sdk"
-version = "0.17.0"
+version = "0.17.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oneharness-cli" },
     { name = "pydantic" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/48/10/9a3f62ad5120d7ab4da68930c63e4739cde930a6aa7a80f00042d6ef3a3f/skilltest_sdk-0.17.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:60ccef17bcb4ae4a940a21b2e474f94702681db818bcfe8d74e9faecf3ab71dc", size = 2376104, upload-time = "2026-12-12T22:06:11.877Z" },
-    { url = "https://files.pythonhosted.org/packages/75/42/bf130f628057ce01594aeb2d3d4b0cf1d5da94d280289a32ee5e9194e533/skilltest_sdk-0.17.0-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:dde47776423ccbe4f444e4c6c3ea4f864353392157b9ee843493257f5ce6ef4f", size = 2551088, upload-time = "2026-12-12T22:04:10.457Z" },
-    { url = "https://files.pythonhosted.org/packages/e6/f4/cb0d85c1b4329917cd8c18d969c243047fdd743d2c94664b26be1d7b261a/skilltest_sdk-0.17.0-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:75b21e59d135e105145ed55335a2781ce6e9c799eb0edad02b294482ab9651ca", size = 2670088, upload-time = "2026-12-12T22:04:22.37Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/96/300f6d37894e82d8f0d08d9a3363200d25efb165f2d9d345a2fc74e51cfb/skilltest_sdk-0.17.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:855e1cb1adb68ee201b5835dcc17354b7878e7e8ee132656afaa293476b67d39", size = 2375838, upload-time = "2026-12-13T17:59:29.548Z" },
+    { url = "https://files.pythonhosted.org/packages/98/9d/09eefc70948187d5b64a7034766cab0dd19a56481b12d3fe87d6c0a71f6e/skilltest_sdk-0.17.1-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:feff874f6bb38683c30b33b805518e27495f58ddacc2ec7253dcfa6464498987", size = 2552017, upload-time = "2026-12-13T17:57:57.52Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/78/5174bf498b3fb494a405da4b4b116dbf3ee522570bb75f847cf46897dab1/skilltest_sdk-0.17.1-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:4c43b1990739e4986f909de2180a26a5cd4931fd8541fc47540e9517d5af5149", size = 2669794, upload-time = "2026-12-13T17:57:56.353Z" },
 ]
 
 [[package]]
