@@ -146,6 +146,26 @@ def test_a_checkout_source_whose_root_is_absent_leaves_the_measurement_standing(
     assert width > 0 and shown.startswith("plan-4: "), shown
 
 
+def test_a_host_write_boundary_that_cannot_decide_leaves_the_measurement_standing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A host's onetaskgraph user layer may switch the public write boundary on, and its
+    check answers unavailable whenever the host cannot read a private repository's
+    declarations; the scratch plan is synthetic, so the host's layer never decides it."""
+    host_layer = tmp_path / "host-config" / "onetaskgraph"
+    host_layer.mkdir(parents=True)
+    (host_layer / "config.yaml").write_text(
+        "write_policy:\n  check_command: [sh, -c, 'exit 2']\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(host_layer.parent))
+
+    width, shown = design_doc_dag.measure(
+        "natural-width", {4: SMALL}, _fixtures(tmp_path / "fixtures")
+    )
+
+    assert width > 0 and shown.startswith("plan-4: "), shown
+
+
 def _chromium_entries() -> set[str]:
     """What Chromium and Puppeteer name at the top of the temporary directory."""
     return {

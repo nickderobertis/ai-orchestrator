@@ -15,9 +15,11 @@
       "{workspaceRoot}/graphs/design-doc.yaml",
       "{workspaceRoot}/graphs/follow-up.yaml",
       "{workspaceRoot}/graphs/node-scope.yaml",
+      "{workspaceRoot}/graphs/phi-node-scope.yaml",
       "{workspaceRoot}/graphs/planner.yaml",
       "{workspaceRoot}/graphs/pr-author.yaml",
       "{workspaceRoot}/graphs/review-reply.yaml",
+      "{workspaceRoot}/graphs/spike-brief.yaml",
       "{workspaceRoot}/orchestrator/root.py",
       "{projectRoot}/project.json"
     ]

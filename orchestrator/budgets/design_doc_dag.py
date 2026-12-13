@@ -322,10 +322,16 @@ def measure(mode: str, shapes: Mapping[int, Shape], fixtures: Path) -> tuple[flo
         work = Path(held)
         store = work / "store"
         store.mkdir()
+        user_layer = work / "config"
+        user_layer.mkdir()
         # The scratch source is the only default, so a host's `ONETASKGRAPH_DEFAULT_SOURCES`
-        # naming sources this directory does not configure cannot refuse the read.
+        # naming sources this directory does not configure cannot refuse the read. The store
+        # reads an empty user layer of its own, so the host's — its sources, and a public
+        # write boundary that refuses or cannot decide a write — never answers for synthetic
+        # fixtures.
         env = {
             **os.environ,
+            "XDG_CONFIG_HOME": str(user_layer),
             "ONETASKGRAPH_DEFAULT_SOURCES": SOURCE,
             f"ONETASKGRAPH_SOURCES__{SOURCE.upper()}__PLUGIN": "local-md",
             f"ONETASKGRAPH_SOURCES__{SOURCE.upper()}__CONFIG__ROOT": str(store),

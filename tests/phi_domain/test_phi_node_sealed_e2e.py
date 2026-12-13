@@ -44,6 +44,8 @@ from orchestrator.root import REPO_ROOT
 pytestmark = pytest.mark.xdist_group("phi-node-sealed")
 
 ONEAGENTGRAPH = REPO_ROOT / ".venv" / "bin" / "oneagentgraph"
+#: What Claude Code's sandbox runs on, which this host provides rather than the suite.
+SANDBOX_TOOLS = ("bwrap", "socat")
 #: A value the stand-in `oneanonymizer` flags wherever it appears.
 MARKER = "SEALED-NODE-MARKER-CANARY"
 #: What the worker says in its turn: only a reader inside the domain may see it.
@@ -133,6 +135,13 @@ def _respond(world: Callable[[], World]) -> Callable[[Request], Reply]:
 def world(tmp_path_factory: pytest.TempPathFactory) -> Iterator[World]:
     claude = shutil.which("claude", path=f"{os.environ.get('PATH', '')}:{Path.home()}/.local/bin")
     assert claude is not None, "the real Claude Code CLI is installed: this journey runs it"
+    # Claude Code's sandbox refuses to start without both, which reads in the run as nothing
+    # more than the worker dying of `provider-failure`.
+    missing = [tool for tool in SANDBOX_TOOLS if shutil.which(tool) is None]
+    assert not missing, (
+        f"{', '.join(missing)} is not installed on this host; Claude Code's sealed sandbox "
+        f"needs {' and '.join(SANDBOX_TOOLS)} (apt install bubblewrap socat)"
+    )
     base = tmp_path_factory.mktemp("phi-node-sealed")
     short = Path(tempfile.mkdtemp(prefix="phi.", dir="/tmp"))
     holder: list[World] = []
