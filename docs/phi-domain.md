@@ -123,7 +123,8 @@ anything is decrypted.
 
 ## Host setup
 
-These are one-time steps, run from the canonical checkout's root. The first two use
+These are one-time steps, run from the canonical checkout's root outside the domain.
+`domain init` creates the domains directory itself. The first two use
 `sudo`; the oneanonymizer plugins need none:
 
 ```sh
@@ -132,8 +133,7 @@ sudo install -d -o "$USER" -m 700 /var/lib/oneharness   # domain root, key, skil
 install -d -m 700 /var/lib/oneharness/keys              # init refuses a missing key directory
 oneharness domain init phi --config oneharness.identities.toml   # key file mode 600, root 700
 ln -sfn "$PWD/skills" /var/lib/oneharness/skills
-oneharness domain exec phi --config oneharness.identities.toml -- \
-    sh -c 'cp config/phi/privateterms.template.yaml "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"'
+oneharness domain put phi privateterms.yaml --from config/phi/privateterms.template.yaml --config oneharness.identities.toml
 ```
 
 **A sealed Claude Code worker refuses to start without `bubblewrap` and `socat`.** Its
@@ -250,12 +250,14 @@ denied: the browser reads its own profile directly and still fills in the key.
 `patterns` are empty, and its `public_patterns` allow the reserved fake ranges:
 555-0100 to 555-0199 in any area code, and the RFC 2606 e-mail domains.
 
-The last host step above copies it into the domain's encrypted store. It is written back
-encrypted when the live area closes, and it exists as plaintext only at
+The last host step stores the template from outside the domain and reads nothing back.
+It never replaces a stored declaration and exits 0 with no output whether or not one
+was already stored. The stored declaration exists as plaintext only at
 `$ONEHARNESS_DOMAIN_FILES/privateterms.yaml` inside a live area. Every scan reads it as
 `privateterms.levels`, and the export judge reads it as context.
 
-A cleared person adds a blocking term or regex the same way, inside
+Changing the stored declaration, such as adding a blocking term or regex, still requires
+a cleared person editing inside
 `oneharness domain exec phi`. Use `-- sh -c '$EDITOR "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"'`
 for an interactive edit. The next export, including one the cache had passed, is checked
 again against the new declaration.

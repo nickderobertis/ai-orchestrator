@@ -23,6 +23,7 @@ from __future__ import annotations
 import http.server
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
@@ -343,8 +344,22 @@ def provision(  # noqa: PLR0913 - each keyword chooses one double or path a jour
     return host
 
 
+def declaration_command() -> list[str]:
+    """Read the command journeys must keep working from the host setup instructions."""
+    document = (REPO_ROOT / "docs/phi-domain.md").read_text(encoding="utf-8")
+    setup = document.split("## Host setup\n", 1)[1].split("```sh\n", 1)[1].split("```", 1)[0]
+    commands = [line for line in setup.splitlines() if line.startswith("oneharness domain put ")]
+    assert len(commands) == 1, "Host setup must hold exactly one declaration put command"
+    return shlex.split(commands[0])
+
+
 def store_declaration(host: PhiHost) -> subprocess.CompletedProcess[str]:
     """Item 3b's one-time host step, exactly as docs/phi-domain.md states it."""
+    return host.run(*declaration_command())
+
+
+def restore_declaration(host: PhiHost) -> subprocess.CompletedProcess[str]:
+    """Restore an edited synthetic declaration through a cleared live area, as a person must."""
     return host.domain_exec(
         'cp config/phi/privateterms.template.yaml "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"'
     )

@@ -25,7 +25,7 @@ from typing import Any
 
 import pytest
 import yaml
-from phi_host import PhiHost, key_check_stub, provision, store_declaration
+from phi_host import PhiHost, key_check_stub, provision, restore_declaration, store_declaration
 
 pytestmark = pytest.mark.xdist_group("phi-scan")
 
@@ -101,8 +101,8 @@ def _scan(
         env={"FIXTURE": fixture, "REQUEST": stdin, **(env or {})},
     )
     if env and ({"DECLARATION", "DROP_DECLARATION"} & set(env)):
-        # The live declaration was changed in place: store the documented one again.
-        stored = store_declaration(host)
+        # The write-only put leaves an existing version alone; edits require a cleared live area.
+        stored = restore_declaration(host)
         assert stored.returncode == 0, stored.stderr
     return Scanned(ran.returncode, ran.stdout, ran.stderr, host.anonymizer_calls()[before:])
 

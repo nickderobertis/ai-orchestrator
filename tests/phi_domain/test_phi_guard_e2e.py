@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from phi_host import PhiHost, closed_port, provision
+from phi_host import PhiHost, closed_port, declaration_command, provision
 
 from orchestrator.root import REPO_ROOT
 
@@ -252,3 +252,17 @@ def test_the_static_deny_spares_the_live_area_a_sealed_run_works_in() -> None:
         assert spelled, rule
         assert any(p.endswith("/" + spelled[1]) for p in domain["protect"]), rule
     assert not any(re.search(r"/live\b|domains/[^*]", rule) for rule in deny), deny
+
+
+@pytest.mark.parametrize("harness", sorted(HOOK_FILES))
+@pytest.mark.parametrize("call", ["put", "init", "launch"])
+def test_an_outside_session_can_set_up_and_launch_work(
+    guarded: Guarded, harness: str, call: str
+) -> None:
+    commands = {
+        "put": declaration_command(),
+        "init": ["oneharness", "domain", "init", "phi", "--config", "oneharness.identities.toml"],
+        "launch": ["just", "orchestrate", "authoring:synthetic-phi"],
+    }
+    verdicts = _verdicts(guarded, harness, "Bash", {"command": " ".join(commands[call])}, None)
+    assert verdicts and all(printed == "" for printed in verdicts), verdicts

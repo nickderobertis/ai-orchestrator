@@ -30,6 +30,7 @@
   "namedInputs": {
     "phiDomainWorkspace": [
       "{projectRoot}/**/*",
+      "{workspaceRoot}/docs/phi-domain.md",
       "{workspaceRoot}/pyproject.toml",
       "{workspaceRoot}/uv.lock",
       "{workspaceRoot}/config/oneharness.version",

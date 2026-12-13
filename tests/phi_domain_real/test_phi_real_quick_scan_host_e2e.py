@@ -32,7 +32,7 @@ import onevcs_state_snapshot
 import pytest
 from real_cli import ANONYMIZER, PLUGINS, REPO_ROOT
 
-from phi_host import PhiHost, key_check_stub, provision, store_declaration  # isort: skip
+from phi_host import PhiHost, key_check_stub, provision, restore_declaration, store_declaration  # isort: skip - real_cli adds fixture helpers to sys.path first
 from synthetic_words import FIRST, TYPES, identifier  # isort: skip - both after real_cli
 
 pytestmark = pytest.mark.xdist_group("phi-real-quick-scan")
@@ -264,7 +264,7 @@ def _scan(
             "RUNS": str(runs),
         },
     )
-    restored = store_declaration(host)
+    restored = restore_declaration(host)
     assert restored.returncode == 0, restored.stderr
     assert ran.returncode == 0, ran.stderr
     findings, *_ = ran.stdout.split("---quick-scan---")

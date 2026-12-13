@@ -40,6 +40,7 @@ from phi_host import (
     closed_port,
     key_check_stub,
     provision,
+    restore_declaration,
     sealed_session,
     store_declaration,
     write_stand_in_oneanonymizer,
@@ -182,7 +183,7 @@ def _provisioned_world(base: Path) -> Iterator[World]:
             host = provision(base, short, url)
             tmpdir = _environment(host, base)
             stored = store_declaration(host)
-            assert stored.returncode == 0, stored.stderr
+            assert (stored.returncode, stored.stdout, stored.stderr) == (0, "", "")
             repo, commit = _base_repository(base)
             yield World(
                 host=host,
@@ -502,7 +503,7 @@ def test_a_cached_pass_is_rerun_when_what_the_checks_read_changes(world: World) 
             assert len(_judge_prompts(host)) > before[1]
             assert json.dumps(rule) in _judge_prompts(host)[-1].split("PRIVATE-TERMS", 1)[1]
         finally:
-            assert store_declaration(host).returncode == 0
+            assert restore_declaration(host).returncode == 0
         assert _verdict(_export(world, "follow-up", content))["verdict"] == "pass"
 
 
@@ -534,6 +535,21 @@ def test_the_declaration_is_stored_only_encrypted(world: World) -> None:
     shown = world.host.domain_exec('cat "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"')
     assert shown.returncode == 0
     assert shown.stdout == world.declaration
+
+
+def test_the_documented_put_preserves_a_stored_declaration(world: World) -> None:
+    source = world.host.checkout / "config/phi/privateterms.template.yaml"
+    original = source.read_bytes()
+    try:
+        source.write_bytes(b"terms: [synthetic-blocking-term]\n")
+        stored = store_declaration(world.host)
+        assert (stored.returncode, stored.stdout, stored.stderr) == (0, "", "")
+        shown = world.host.domain_exec('cat "$ONEHARNESS_DOMAIN_FILES/privateterms.yaml"')
+        assert shown.returncode == 0, shown.stderr
+        assert shown.stdout.encode() == original
+        assert original == (REPO_ROOT / "config/phi/privateterms.template.yaml").read_bytes()
+    finally:
+        source.write_bytes(original)
 
 
 def test_no_check_leaves_a_working_file_outside_the_domain_root(world: World) -> None:
