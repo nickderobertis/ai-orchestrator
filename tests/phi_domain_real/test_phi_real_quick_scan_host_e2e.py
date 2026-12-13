@@ -2,9 +2,10 @@
 
 `scripts/phi-quick-scan.sh` (`$PHI_QUICK_SCAN`) is what a sealed worker runs before every
 turn ends, so its wall clock is budgeted (`phi-quick-scan-seconds`). This journey is the
-`test-host` target's alone: it installs nothing and sets no plugin directory, so the scan
-reaches the plugins `just bootstrap` installed through the path helper's default, and it
-fails naming `just bootstrap` where they are absent. Inside a live area of a rendered `phi`
+`test-host` target's alone: it installs nothing and sets no plugin directory of its own,
+so the scan reaches the plugins `just bootstrap` installed where the path helper's default
+names them — the canonical checkout onevcs resolves, read from this host's registry — and
+it fails naming `just bootstrap` where they are absent. Inside a live area of a rendered `phi`
 domain it scans the workload the budget states — 1,500 added lines across 25 files grown
 from `tests/phi_domain`'s synthetic generator, a 40-value replacement map, a domain list of
 50 terms and 20 patterns — seeded with a street address, a record number and, reformatted,
@@ -15,9 +16,11 @@ clock, and the `oneanonymizer scan` share of it, for `tests/budget_telemetry.py`
 from __future__ import annotations
 
 import json
+import os
 import random
 import shutil
 import statistics
+import subprocess
 import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -25,8 +28,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 import budget_telemetry
+import onevcs_state_snapshot
 import pytest
-from real_cli import ANONYMIZER, PLUGINS
+from real_cli import ANONYMIZER, PLUGINS, REPO_ROOT
 
 from phi_host import PhiHost, key_check_stub, provision, store_declaration  # isort: skip
 from synthetic_words import FIRST, TYPES, identifier  # isort: skip - both after real_cli
@@ -173,6 +177,34 @@ def _workload(base: Path) -> Workload:
     return Workload(directory, mapping, declaration, f"{last.upper()}, {first.upper()}")
 
 
+def _host_plugins() -> Path:
+    """The plugin directory the path helper's default names on this host, resolved from this
+    checkout against the host's registry, as `just bootstrap` resolves it."""
+    named = subprocess.run(
+        [
+            "bash",
+            "-c",
+            ". scripts/phi-sealed-env.sh && export_phi_plugins_dir && "
+            'printf %s "$ONEANONYMIZER_PLUGINS_DATA_DIR"',
+        ],
+        cwd=REPO_ROOT,
+        env=onevcs_state_snapshot.host_registry_environment(
+            {k: v for k, v in os.environ.items() if not k.startswith("ONEANONYMIZER_")}
+        ),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if named.returncode != 0:
+        pytest.fail(
+            "the path helper could not name this host's oneanonymizer plugin directory; "
+            "register this repository's canonical checkout and run `just bootstrap`:\n"
+            + named.stderr
+        )
+    return Path(named.stdout)
+
+
 @pytest.fixture(scope="module")
 def host(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TimedHost]:
     base = tmp_path_factory.mktemp("phi-real-quick-scan")
@@ -185,8 +217,9 @@ def host(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TimedHost]:
     timer.chmod(0o755)
     try:
         with key_check_stub() as url:
-            provisioned = provision(base, short, url, anonymizer=timer)
-            assert "ONEANONYMIZER_PLUGINS_DATA_DIR" not in provisioned.env
+            plugins = _host_plugins()
+            provisioned = provision(base, short, url, anonymizer=timer, plugins=plugins)
+            assert provisioned.env["ONEANONYMIZER_PLUGINS_DATA_DIR"] == str(plugins)
             # Through the path helper, as every scan reaches the directory: a bare check
             # inside the live area reads anonymizer-core's default under the routed XDG.
             checked = provisioned.domain_exec(

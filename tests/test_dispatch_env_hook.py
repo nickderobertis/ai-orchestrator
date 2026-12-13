@@ -190,6 +190,9 @@ def test_the_document_carries_what_the_resolvers_establish(tmp_path: Path) -> No
     phi = {name: env.pop(name) for name in PHI_NAMES}
     assert {name: env.pop(name) for name in PHI_KEYS} == dict.fromkeys(PHI_KEYS, "")
 
+    # The copied checkout has no origin for onevcs to resolve to the canonical checkout,
+    # so the plugin directory is exported empty rather than failing the launch.
+    assert phi.pop("ONEANONYMIZER_PLUGINS_DATA_DIR") == ""
     assert all(Path(value).is_absolute() for value in phi.values()), phi
     assert phi["ORCHESTRATOR_PHI_DEIDENTIFY_CHECK"] == str(
         checkout / "scripts" / "phi-export-check.sh"

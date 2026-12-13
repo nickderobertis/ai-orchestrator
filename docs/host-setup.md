@@ -765,12 +765,12 @@ steps, some of them under `sudo`:
 
 - install `bubblewrap` and `socat`, which a sealed Claude Code worker's required sandbox
   needs before it will start;
-- create `/var/lib/oneharness` and the `oneanonymizer` plugin directory
-  `/var/lib/oneanonymizer`;
+- create `/var/lib/oneharness`;
 - `oneharness domain init phi`;
 - link the skills;
 - store the private-terms declaration;
-- install `oneanonymizer` and its plugins;
+- install `oneanonymizer` and its plugins, which `just bootstrap` does without `sudo`
+  into the canonical checkout's gitignored `.oneanonymizer-plugins`;
 - put the two API keys in `.env`.
 
 [docs/phi-domain.md](phi-domain.md) states each step. Until then, every PHI export is

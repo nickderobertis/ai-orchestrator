@@ -123,13 +123,12 @@ anything is decrypted.
 
 ## Host setup
 
-These are one-time steps, run from the canonical checkout's root. The first three use
-`sudo`:
+These are one-time steps, run from the canonical checkout's root. The first two use
+`sudo`; the oneanonymizer plugins need none:
 
 ```sh
 sudo apt install bubblewrap socat                       # the sealed Claude worker's sandbox
 sudo install -d -o "$USER" -m 700 /var/lib/oneharness   # domain root, key, skills link
-sudo install -d -o "$USER" /var/lib/oneanonymizer       # the one plugin directory
 install -d -m 700 /var/lib/oneharness/keys              # init refuses a missing key directory
 oneharness domain init phi --config oneharness.identities.toml   # key file mode 600, root 700
 ln -sfn "$PWD/skills" /var/lib/oneharness/skills
@@ -156,18 +155,31 @@ step, `just phi-plugins` ([`scripts/phi-plugins.sh`](../scripts/phi-plugins.sh))
 plugin directory, which is `anonymizer-core`'s `plugins.data_dir`.
 `scripts/phi-sealed-env.sh` names that directory as `ONEANONYMIZER_PLUGINS_DATA_DIR`:
 
-- `/var/lib/oneanonymizer`, or `/Library/Application Support/oneanonymizer` on macOS;
+- `.oneanonymizer-plugins` in the canonical checkout, on every platform: the publication
+  checkout `onevcs resolve` names for the checkout's `origin`, whichever worktree, clone
+  or sealed run asks;
 - a value the host already exported, which wins.
 
-The install is idempotent, and the directory sits outside every checkout and live area.
-Every scan and export check reads the plugins there and writes nothing there. A sealed
+Where onevcs cannot resolve the canonical checkout and nothing is exported, the helper
+exits 2 naming the variable. Only `sudo` could create the directory's old home:
+it moved from `/var/lib/oneanonymizer` and `/Library/Application Support/oneanonymizer`.
+
+Provisioning creates the directory, owned by you, with no `sudo`, and installs into it
+once for every worktree, clone and sealed run; a bootstrap run in a worktree installs
+into the canonical checkout, never a copy of its own. A second bootstrap installs nothing
+where `oneanonymizer plugins check` reports both plugins healthy. The directory is
+gitignored, an input of no Nx project, and left alone by `just sweep` and onevcs's
+worktree pruning. Sealed runs reach it through the `path_from =
+"ONEANONYMIZER_PLUGINS_DATA_DIR"` grants in `oneharness.identities.toml`. Every scan and
+export check only reads the plugins there and writes nothing there. A sealed
 scan's `HOME` and XDG directories are routed into its live area, and it writes only under
 that live area's `TMPDIR`. Run `oneanonymizer plugins check` to see that both plugins are
 healthy.
 
 **PHI exports and in-node scans fail closed only on a host where these are absent.**
-`deidentify` holds every export, and `phi-scan` fails the worker's turn, in three cases:
-`oneanonymizer` is missing, a workflow step's plugin is missing, or the scan errors.
+`deidentify` holds every export, and `phi-scan` fails the worker's turn, in four cases:
+`oneanonymizer` is missing, the plugin directory is missing or cannot be resolved, a
+workflow step's plugin is missing, or the scan errors.
 Nodes still run sealed there, but nothing they produce leaves the domain until `just
 bootstrap` has installed them.
 

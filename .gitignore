@@ -81,3 +81,8 @@ dist/
 # fold and nothing else.
 /tests/fixtures/**/checkpoint.json
 /tests/fixtures/**/summary.json
+
+# The host's one oneanonymizer plugin directory (`scripts/phi-sealed-env.sh`), which
+# `just bootstrap` installs into the canonical checkout once for every worktree, clone and
+# sealed run to read. About 1.6 GB of plugin environments, and never repository content.
+/.oneanonymizer-plugins/

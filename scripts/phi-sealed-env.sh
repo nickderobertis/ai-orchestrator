@@ -21,9 +21,17 @@
 #     both. An exported value wins, as `export_host_credentials` lets the environment win;
 #     with neither, each is exported empty, which a sealed run's billing gate refuses.
 #   * `ONEANONYMIZER_PLUGINS_DATA_DIR`: anonymizer-core's one plugin directory, kept when
-#     already exported, else the host's: `/var/lib/oneanonymizer`, or
-#     `/Library/Application Support/oneanonymizer` on macOS. `just bootstrap` installs the
-#     plugins there (`scripts/phi-plugins.sh`); every scan only reads them.
+#     already exported, else `.oneanonymizer-plugins` in this host's canonical checkout,
+#     on every platform. `just bootstrap` installs the plugins there
+#     (`scripts/phi-plugins.sh`); every scan only reads them. The canonical checkout is
+#     the publication checkout onevcs records for this repository's identity: the helper
+#     reads this checkout's `origin` with git and hands it to `onevcs resolve`, whose
+#     `publication_checkout` names it, so every worktree, clone and worktree of a clone
+#     reaches the same directory and none of them a copy of its own. Nothing in this tree
+#     names that checkout's path. Where onevcs cannot resolve it, the helper returns 2
+#     naming why; the dispatch environment then exports the variable empty rather than
+#     fail an ordinary launch, and every sealed scan and PHI export re-resolves it and
+#     fails closed with the reason.
 #   * `ORCHESTRATOR_PHI_DEIDENTIFY_CHECK` and `ORCHESTRATOR_PHI_EXPORT_JUDGE`: this
 #     checkout's two export checks, which the domain's check commands name through these
 #     variables because the installed oneharness resolves a check's `command[0]` against
@@ -52,21 +60,41 @@ PHI_SEALED_COMMANDS=(
 # Every name `export_phi_sealed_environment` exports, for the dispatch hook to hand on.
 phi_sealed_environment_names=()
 
-# The host's one oneanonymizer plugin directory, kept when already exported: the path
-# helper every provisioning step and scan reads it through.
-# Returns 2, naming why, when the platform cannot be read or the exported value is not an
-# absolute path.
+# The plugin directory's name inside the canonical checkout. Gitignored, and a dot
+# directory at the checkout root that no Nx project, sweep or worktree pruning reaches.
+PHI_PLUGINS_DIRECTORY=.oneanonymizer-plugins
+
+# The host's one oneanonymizer plugin directory, kept when already exported, else
+# `$PHI_PLUGINS_DIRECTORY` in the canonical checkout onevcs resolves for this checkout's
+# origin: the path helper every provisioning step and scan reads it through.
+# Returns 2, naming why and the variable that overrides it, when the canonical checkout
+# cannot be resolved or the exported value is not an absolute path.
 export_phi_plugins_dir() {
-    local platform
+    local here origin onevcs resolved canonical
+    local override="export ONEANONYMIZER_PLUGINS_DATA_DIR naming the plugin directory to override it, then retry"
     if [ -z "${ONEANONYMIZER_PLUGINS_DATA_DIR:-}" ]; then
-        platform=$(uname -s) || {
-            echo "phi-sealed-env: uname could not name this platform, so the host's oneanonymizer plugin directory is unknown; export ONEANONYMIZER_PLUGINS_DATA_DIR naming it, then retry" >&2
+        # llmlint: ignore[changed_behavior_has_e2e] Reachable only when this helper's own directory stops being enterable between a caller sourcing it and calling this, which no journey can produce without racing the filesystem the test runs on.
+        here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) || {
+            echo "phi-sealed-env: this checkout's root could not be resolved, so the canonical checkout holding the oneanonymizer plugins is unknown; $override" >&2
             return 2
         }
-        case $platform in
-            Darwin) ONEANONYMIZER_PLUGINS_DATA_DIR="/Library/Application Support/oneanonymizer" ;;
-            *) ONEANONYMIZER_PLUGINS_DATA_DIR=/var/lib/oneanonymizer ;;
-        esac
+        origin=$(git -C "$here" remote get-url origin 2>/dev/null) || {
+            echo "phi-sealed-env: $here has no readable git origin, so onevcs cannot name the canonical checkout holding the oneanonymizer plugins; run from a checkout of this repository, or $override" >&2
+            return 2
+        }
+        onevcs=$(PATH="$PATH:$here/.venv/bin" type -P onevcs) || {
+            echo "phi-sealed-env: onevcs is not installed, so the canonical checkout holding the oneanonymizer plugins cannot be resolved; run scripts/session-setup.sh to sync it into $here/.venv, or $override" >&2
+            return 2
+        }
+        resolved=$("$onevcs" resolve "$origin" 2>&1) || {
+            echo "phi-sealed-env: onevcs could not resolve $origin to the canonical checkout holding the oneanonymizer plugins ($resolved); register it with 'just repos-apply', or $override" >&2
+            return 2
+        }
+        canonical=$(jq -er '.publication_checkout | select(type == "string" and startswith("/"))' <<<"$resolved" 2>/dev/null) || {
+            echo "phi-sealed-env: onevcs named no absolute publication checkout for $origin ($resolved), so the oneanonymizer plugin directory is unknown; register its canonical checkout with 'just repos-apply', or $override" >&2
+            return 2
+        }
+        ONEANONYMIZER_PLUGINS_DATA_DIR="$canonical/$PHI_PLUGINS_DIRECTORY"
     fi
     # Provisioning and every scan run from different directories, so only an absolute path
     # names one directory to all of them.
@@ -150,7 +178,15 @@ export_phi_sealed_environment() {
         phi_sealed_environment_names+=("$key")
     done
 
-    export_phi_plugins_dir || return 2
+    if [ -n "${ONEANONYMIZER_PLUGINS_DATA_DIR:-}" ]; then
+        export_phi_plugins_dir || return 2
+    elif ! export_phi_plugins_dir 2>/dev/null; then
+        # A host whose registry does not resolve this repository still launches ordinary
+        # nodes: the variable is exported empty, so a sealed grant naming it grants
+        # nothing, and every sealed scan and PHI export re-resolves it, failing closed
+        # with the reason.
+        export ONEANONYMIZER_PLUGINS_DATA_DIR=
+    fi
     export ORCHESTRATOR_PHI_DEIDENTIFY_CHECK="$here/scripts/phi-export-check.sh"
     export ORCHESTRATOR_PHI_EXPORT_JUDGE="$here/scripts/phi-export-judge.sh"
     export PHI_QUICK_SCAN="$here/scripts/phi-quick-scan.sh"
