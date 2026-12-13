@@ -35,7 +35,10 @@ from real_cli import (
 
 from phi_host import PhiHost, key_check_stub  # isort: skip - importable once real_cli runs
 
-pytestmark = pytest.mark.xdist_group("phi-real-plugin-directory")
+pytestmark = [
+    pytest.mark.usefixtures("module_tmpdir"),
+    pytest.mark.xdist_group("phi-real-plugin-directory"),
+]
 
 #: A street address with no city or ZIP, which Presidio labels ADDRESS and, masked for it,
 #: the Stanford model never sees.

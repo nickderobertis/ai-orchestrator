@@ -35,7 +35,10 @@ from real_cli import ANONYMIZER, PLUGINS, REPO_ROOT
 from phi_host import PhiHost, key_check_stub, provision, store_declaration  # isort: skip
 from synthetic_words import FIRST, TYPES, identifier  # isort: skip - both after real_cli
 
-pytestmark = pytest.mark.xdist_group("phi-real-quick-scan")
+pytestmark = [
+    pytest.mark.usefixtures("module_tmpdir"),
+    pytest.mark.xdist_group("phi-real-quick-scan"),
+]
 
 BUDGET = "phi-quick-scan-seconds"
 FILES = 25
