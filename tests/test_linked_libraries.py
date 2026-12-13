@@ -880,9 +880,9 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 #: third dependent appears — and it is the shape that survived the split collapsing,
 #: because it never counted the cores in the first place.
 LINKED_HARNESS_CORES = (
-    LinkedCore(dependent="oneagentgraph", dependent_version="0.19.1", core="0.40.0"),
-    LinkedCore(dependent="onejudge", dependent_version="0.29.1", core="0.40.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.135.0", core="0.40.0"),
+    LinkedCore(dependent="oneagentgraph", dependent_version="0.19.1", core="0.40.1"),
+    LinkedCore(dependent="onejudge", dependent_version="0.29.1", core="0.40.1"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.135.1", core="0.40.1"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1045,15 +1045,16 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
     linked="0.134.0",
-    pinned="0.135.0",
+    pinned="0.135.1",
     because=(
         "onepipeline-api-cli 0.100.0 is the newest published read API, the release whose Task "
         "tab links each plan-task skill to what its worker received, and links the engine "
-        "0.134.0, while the dispatching engine is 0.135.0, which adds only a plan's registered "
+        "0.134.0, while the dispatching engine is 0.135.1, which links the tracker-stable "
+        "plan-review digest and adds a plan's registered "
         "outputs beside its tasks and leaves the `schemas/events.json` version unchanged, which "
         "`tests/test_engine_contracts.py` reads at both tags, so the 0.100.0 "
         "reader reads every record the dispatching engine writes; an onepipeline-api-cli "
-        "release linking 0.135.0, adopted between runs, retires it"
+        "release linking 0.135.1, adopted between runs, retires it"
     ),
 )
 
@@ -1376,9 +1377,9 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     and this host also installs each of them as a standalone CLI whose wheel resolved its
     own `oneharness-core`. Those two numbers are free to differ, and have on every
     adoption recorded here but one — so a reader who measured the sibling's own wheel
-    would be measuring an artifact no dispatch loads. On this adoption both pairs
-    coincide: `onejudge-cli` and `oneagentgraph-cli` each resolved 0.40.0, the core the
-    engine links for them — a coincidence and not a contract.
+    would be measuring an artifact no dispatch loads. On this adoption `onejudge-cli` and
+    `oneagentgraph-cli` each resolved
+    0.40.0, while the engine links 0.40.1 for both — separate artifacts, not a contract.
 
     Written as the pairing rather than as an inequality. An inequality would go green on
     a build where both moved together, which is the reading it exists to deny, and would
@@ -1395,8 +1396,8 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     }
 
     assert measured == {
-        "oneagentgraph-cli": ("0.40.0", "0.40.0"),
-        "onejudge-cli": ("0.40.0", "0.40.0"),
+        "oneagentgraph-cli": ("0.40.0", "0.40.1"),
+        "onejudge-cli": ("0.40.0", "0.40.1"),
     }, (
         f"this host measures (sibling CLI wheel's own core, engine's core) as {measured}, "
         "not the pair this check was written against. Re-read what is installed now and "

@@ -42,11 +42,13 @@ REVIEW, APPROVAL = "plan-review", "design-approval"
 TASK_EDIT = "Answer the health route with its uptime."
 PROJECT_EDIT = "Add a health route reporting uptime and document it."
 DESIGN_EDIT = "W, polled by operators."
-#: The description's overview: a list, a tilde and brackets, each of which Linear stores in
-#: a spelling of its own, so the description is rewritten on that tracker as the tasks are.
-OVERVIEW = (
-    "Add a health route and document it.\n\n- answers within ~5 ms\n- lists its [draft] fields"
+#: Each record exercises the seven rewrites that refused the measured Linear launch,
+#: including brackets in a comment rather than only in visible prose.
+LINEAR_CONSTRUCTS = (
+    "Paragraph **bold text\nnext line**.\n- **wrapped list\n  continuation**\n"
+    "- *Read `health` here.*\n\n~~~sh\necho health\n~~~\n\n<!-- [draft] -->"
 )
+OVERVIEW = "Add a health route and document it.\n\n" + LINEAR_CONSTRUCTS
 
 
 #: The example user layer's Linear source an organization's plans land on.
@@ -95,6 +97,7 @@ def linear_hosted(
             tmp,
             oneharness_bin,
             session,
+            rendered_only_as_configured=True,
             **board.environment(LINEAR, settings),
             **environment,
             XDG_CONFIG_HOME=str(onetaskgraph_user_layer.installed(tmp / "config-home", layer)),
@@ -119,6 +122,11 @@ def authored(bench: Bench, native: str) -> QualifiedId:
         *fixed_words_commands(words, bench.environment["CLAUDE_CODE_SESSION_ID"]),
         *plan_commands(native, words),
     ]:
+        for node in (ROUTE, DOCS):
+            line = line.replace(
+                shlex.quote(f"what=Do {node}."),
+                shlex.quote(f"what=Do {node}.\n\n" + LINEAR_CONSTRUCTS),
+            )
         sh(bench, line)
     plan = QualifiedId(f"authoring:{native}")
     described(bench, plan, OVERVIEW)
@@ -138,6 +146,12 @@ def designed(bench: Bench, native: str) -> None:
     """The plan's design document, written in `authoring` as the design writer writes it."""
     for line in design_commands(native):
         sh(bench, line)
+    sh(
+        bench,
+        f"{RESOLVE} design-doc --json | {STORE} document render authoring:{native}-design "
+        f"--template-loader - --var {shlex.quote('what=W.\n\n' + LINEAR_CONSTRUCTS)} "
+        "--no-interactive > /dev/null",
+    )
 
 
 def item(bench: Bench, kind: str, qualified: QualifiedId) -> dict[str, Any]:

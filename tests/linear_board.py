@@ -104,7 +104,9 @@ def _bold_wrap(text: str) -> str:
     """
 
     def split(match: re.Match[str]) -> str:
-        return "\n".join("**" + line + "**" for line in match[1].split("\n"))
+        return "\n".join(
+            re.sub(r"^([ \t]*)(.*)$", r"\1**\2**", line) for line in match[1].split("\n")
+        )
 
     return re.sub(r"\*\*((?:(?!\n[ \t]*\n)[^*])+?)\*\*", split, text)
 
@@ -199,6 +201,32 @@ MEASURED_REWRITES: tuple[Rewrite, ...] = (
         _bold_wrap,
         "**Closed.** A run\nthat wraps **bold text\nnext line** here.",
         "**Closed.** A run\nthat wraps **bold text**\n**next line** here.",
+        block=True,
+    ),
+    # The manager's 2026-12-09 Linear-copy diff and onetaskgraph #4086 measured
+    # these three additional presentation rewrites.
+    Rewrite(
+        "tilde-fence",
+        lambda s: _FENCED.sub(
+            lambda m: m[0].replace(m[2], "`" * len(m[2])) if m[2].startswith("~") else m[0], s
+        ),
+        "~~~sh\necho health\n~~~",
+        "```sh\necho health\n```",
+        block=True,
+        whole=True,
+    ),
+    Rewrite(
+        "bold-list-wrap",
+        _bold_wrap,
+        "- **bold text\n  next line** here.",
+        "* **bold text**\n  **next line** here.",
+        block=True,
+    ),
+    Rewrite(
+        "italic-code",
+        lambda s: re.sub(r"(?<!\*)\*([^*`\n]+)(`[^`\n]+`)([^*`\n]+)\*(?!\*)", r"*\1*\2*\3*", s),
+        "*Read `health` here.*",
+        "*Read *`health`* here.*",
         block=True,
     ),
     Rewrite(
