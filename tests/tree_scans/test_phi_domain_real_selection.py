@@ -39,6 +39,7 @@ TARGETS = ("test", "test-host")
 
 #: What the real detectors read: a change to any of these runs the journeys.
 SELECTING = (
+    "docs/phi-domain.md",
     "config/phi/export.yaml",
     "config/phi/quick.yaml",
     "scripts/phi-export-check.sh",
@@ -54,7 +55,6 @@ NOT_SELECTING = (
     "justfile",
     "scripts/render-diagram.sh",
     "scripts/review-plan-item.sh",
-    "docs/phi-domain.md",
     "docs/budgets.md",
     "pyproject.toml",
     "uv.lock",

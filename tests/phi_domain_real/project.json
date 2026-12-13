@@ -36,6 +36,7 @@
       "{workspaceRoot}/scripts/phi-export-judge.sh",
       "{workspaceRoot}/graphs/phi-node-scope.yaml",
       "{workspaceRoot}/tests/phi_domain/phi_host.py",
+      "{workspaceRoot}/docs/phi-domain.md",
       "{workspaceRoot}/tests/phi_domain/phi_launch.py",
       "{workspaceRoot}/tests/phi_domain/scripted_model.py",
       "{workspaceRoot}/tests/phi_domain/synthetic_words.py"
