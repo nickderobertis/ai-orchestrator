@@ -33,7 +33,7 @@ from phi_launch import (  # isort: skip - importable once real_cli runs
 from scripted_model import Reply, Request  # isort: skip - importable once real_cli runs
 from phi_host import FAKE_ANTHROPIC_KEY  # isort: skip - importable once real_cli runs
 
-pytestmark = pytest.mark.xdist_group("phi-real-launch")
+pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("phi-real-launch")]
 
 RUN = "phi-real-launch"
 NODE = "clean-fixture"

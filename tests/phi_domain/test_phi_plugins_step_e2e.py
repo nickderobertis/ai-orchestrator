@@ -360,6 +360,8 @@ def test_the_helper_falls_back_to_the_checkouts_own_onevcs_and_fails_without_one
     neither, the helper exits 2 naming session setup and the variable."""
     env = _environment(tmp_path, host.onevcs_home)
     (tmp_path / "bin" / "onevcs").unlink()
+    # just may live beside onevcs on a provisioned host; the helper only needs git and jq.
+    env["PATH"] = "/usr/bin:/bin"
     missing = _helper(host.worktree, env)
     assert missing.returncode == 2, missing.stderr
     assert "onevcs is not installed" in missing.stderr, missing.stderr

@@ -112,6 +112,11 @@ def bootstrapped(
         (base / directory).mkdir()
     nx = nx_stand_in(base / "nx")
     installed_nx = bun_installing_the_nx_stand_in(base / "bin", nx)
+    # Plugin installation has its own real journey in phi-domain-real; this offline
+    # toolchain journey supplies a healthy CLI rather than downloading detector models.
+    anonymizer = base / "bin" / "oneanonymizer"
+    anonymizer.write_text('#!/bin/sh\n[ "$*" = "plugins check" ] || exit 2\n', encoding="utf-8")
+    anonymizer.chmod(0o755)
     inherited = {
         name: value for name, value in os.environ.items() if name not in PROVIDED_ENVIRONMENT
     }
@@ -119,6 +124,7 @@ def bootstrapped(
         **inherited,
         "PATH": os.pathsep.join([str(base / "bin"), inherited["PATH"]]),
         "UV_NO_SYNC": "1",
+        "ONEANONYMIZER_PLUGINS_DATA_DIR": str(base / "plugins"),
         **NO_NETWORK,
         REGISTERED_CHECKOUTS_OVERRIDE: str(listing),
         "PLAYWRIGHT_BROWSERS_PATH": _browsers_path(),
@@ -173,6 +179,10 @@ def test_bootstrap_provisions_a_locked_toolchain_in_a_fresh_checkout(
     root = bootstrapped.root
 
     assert bootstrapped.ran.returncode == 0, bootstrapped.ran.stdout + bootstrapped.ran.stderr
+
+    assert f"already healthy in {bootstrapped.env['ONEANONYMIZER_PLUGINS_DATA_DIR']}" in (
+        bootstrapped.ran.stderr
+    )
 
     # uv's own answer that the environment is the one the lockfile describes.
     locked = bootstrapped.run("uv", "sync", "--locked", "--check")

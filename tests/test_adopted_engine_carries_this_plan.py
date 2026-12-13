@@ -954,6 +954,12 @@ LIVE_NOTES_AND_PUBLIC_BRANCH_LANDINGS = (
 #: Every landing the adopted release is held to carry.
 LANDINGS = (
     Landing(
+        "link-onetaskgraph",
+        2066,
+        "99c78edd5bfc9928971b18b6c778c617cf54af82",
+        "link onetaskgraph 0.20.0 so plan reviews survive tracker presentation rewrites",
+    ),
+    Landing(
         "engine-check-visibility",
         1382,
         "c2713197",

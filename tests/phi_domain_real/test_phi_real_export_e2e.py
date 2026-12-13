@@ -31,7 +31,7 @@ from real_cli import ANONYMIZER, provision_plugins, real_host
 
 from phi_host import PhiHost, key_check_stub, sealed_session  # isort: skip - after real_cli
 
-pytestmark = pytest.mark.xdist_group("phi-real-export")
+pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("phi-real-export")]
 
 #: The values a sealed session's anonymizer replaced, and the fakes it put in their place.
 REAL_NAME = "Orlaith Quenby"

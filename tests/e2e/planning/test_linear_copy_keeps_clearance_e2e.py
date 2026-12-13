@@ -29,6 +29,7 @@ from typing import NamedTuple
 import copied_clearance as road
 import pytest
 from copied_clearance import APPROVAL, REVIEW
+from linear_board import MEASURED_REWRITES, linear_stored
 
 pytestmark = [
     pytest.mark.usefixtures("module_tmpdir"),
@@ -38,6 +39,11 @@ pytestmark = [
 LINEAR = road.LINEAR
 
 
+class RecordContents(NamedTuple):
+    authored: str
+    copied: str
+
+
 class Kept(NamedTuple):
     road: road.Kept
     #: Every record the wire stored other than as it was sent, by its native id.
@@ -45,6 +51,7 @@ class Kept(NamedTuple):
     #: The body of every comment Linear holds on the design document's copy, once the road
     #: has launched.
     design_comments: list[str]
+    contents: dict[str, RecordContents]
 
 
 @pytest.fixture(scope="module")
@@ -56,7 +63,17 @@ def kept(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Itera
             str(request["written"]) for request in hosted.board.requests() if request["rewritten"]
         )
         native = travelled.copy.design.split(":", 1)[1]
-        yield Kept(travelled, rewritten, hosted.board.document_comments(native))
+        contents = {
+            role: RecordContents(
+                str(road.item(hosted.bench, kind, travelled.source.named()[role])["content"]),
+                str(road.item(hosted.bench, kind, copied)["content"]),
+            )
+            for role, copied in travelled.copy.named().items()
+            for kind in [
+                "project" if role == "project" else "document" if role == "design" else "task"
+            ]
+        }
+        yield Kept(travelled, rewritten, hosted.board.document_comments(native), contents)
 
 
 @pytest.fixture(scope="module")
@@ -72,6 +89,14 @@ def test_linear_stores_every_record_of_the_plan_in_its_own_markdown(kept: Kept) 
     natives = {role: one.split(":", 1)[1] for role, one in kept.road.copy.named().items()}
     echoed = sorted(role for role, native in natives.items() if native not in kept.rewritten)
     assert not echoed, f"Linear stored {echoed} exactly as sent, so no rewrite was survived"
+
+
+def test_every_record_exercises_all_seven_measured_rewrites(kept: Kept) -> None:
+    stored = linear_stored(road.LINEAR_CONSTRUCTS, MEASURED_REWRITES)
+    assert stored != road.LINEAR_CONSTRUCTS
+    for role, (authored, copied) in kept.contents.items():
+        assert road.LINEAR_CONSTRUCTS in authored, (role, authored)
+        assert stored in copied, (role, copied)
 
 
 def test_the_review_travels_to_the_copy_and_the_engine_reads_it_valid(kept: Kept) -> None:
@@ -126,6 +151,11 @@ def test_an_edited_task_and_description_alone_need_review_again(edited: road.Edi
     assert refused.refusals(edited.copy) == {REVIEW: ["project", "route"], APPROVAL: []}, (
         refused.result.stderr
     )
+    for role in ("project", "route"):
+        assert (
+            f"{edited.copy.named()[role]}: plan-review is void (content-moved)"
+            in refused.result.stderr
+        ), refused.result.stderr
     assert len(edited.rereviewed) == 2, edited.rereviewed
     assert sum(road.TASK_EDIT in prompt for prompt in edited.rereviewed) == 1
     assert sum(road.PROJECT_EDIT in prompt for prompt in edited.rereviewed) == 1
@@ -140,6 +170,9 @@ def test_an_edited_design_alone_needs_approval_again_before_the_launch(
     assert refused.refusals(edited.copy) == {REVIEW: [], APPROVAL: ["design"]}, (
         refused.result.stderr
     )
+    assert (
+        f"{edited.copy.design}: design-approval is void (content-moved)" in refused.result.stderr
+    ), refused.result.stderr
     launch = edited.launch.result
     assert launch.returncode == 0, launch.stdout + launch.stderr
     assert edited.nodes == {road.ROUTE: "done", road.DOCS: "done"}, edited.nodes
