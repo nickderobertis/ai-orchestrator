@@ -43,8 +43,8 @@ requires-dist = [
     { name = "llmlint-cli", specifier = "==0.4.14" },
     { name = "oneagentgraph-cli", specifier = "==0.19.1" },
     { name = "onebudgetspec-cli", specifier = "==0.3.0" },
-    { name = "onefollowup-cli", specifier = "==0.22.0" },
-    { name = "oneharness-cli", specifier = "==0.39.0" },
+    { name = "onefollowup-cli", specifier = "==0.23.0" },
+    { name = "oneharness-cli", specifier = "==0.39.1" },
     { name = "onejudge", specifier = "==0.29.1" },
     { name = "onemessagebus-cli", specifier = "==0.11.2" },
     { name = "onetaskgraph-sdk", specifier = "==0.19.2" },
@@ -437,25 +437,25 @@ wheels = [
 
 [[package]]
 name = "onefollowup-cli"
-version = "0.22.0"
+version = "0.23.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0c/e0/78ef43049df42c3c2776712f18a6eee730bef3f795c120a56ff3c000adcd/onefollowup_cli-0.22.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:fddc78bd8ac75a005274f36216694e5c0fb96bfe2a55123d5b24b0503734cada", size = 13204139, upload-time = "2026-12-11T20:26:24.939Z" },
-    { url = "https://files.pythonhosted.org/packages/3d/43/7e0bc230b47b7c07c1b2f8a56e7b3a9c61dca4f29451e1cbaf3efa3a9e0f/onefollowup_cli-0.22.0-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:9891a273d8424b248a417e3bbbca326241a5db2bbd8ebe44e3d64a2ff5546dd6", size = 15748944, upload-time = "2026-12-11T19:52:25.718Z" },
-    { url = "https://files.pythonhosted.org/packages/9b/35/848f7c42afbdaa229a8afdaf8b75360035de5d70e6e07297239cee2d4180/onefollowup_cli-0.22.0-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:1dde3cb3b4fdcf45e35acfda995f7a13b0f0607fa10294c4acb9abbd52393207", size = 16694743, upload-time = "2026-12-11T19:54:52.821Z" },
-    { url = "https://files.pythonhosted.org/packages/7d/7c/37e0dc79f2c05d3b3f619281085f5e80e80f073cd011487748f9cfa4fdc9/onefollowup_cli-0.22.0-py3-none-win_amd64.whl", hash = "sha256:c3675f53eff6116213ddaec91b2e9f5164b5d0e29547105404c776898ab49ec6", size = 15161800, upload-time = "2026-12-11T19:59:05.024Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/7d/438aabab662e426f8accfa4fc3ed982eed6e322bfede1dca9bf19a192357/onefollowup_cli-0.23.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:dbd9f3bbe9a9da8df5132f7abccf6390830df7b11fc02375e09edf0f1e2406cf", size = 13303597, upload-time = "2026-12-13T00:16:29.673Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/ad/b0754cc18ca1ad4530c5931f8f858bbc3b1f3b98173a9f98e4f19bd2ec1b/onefollowup_cli-0.23.0-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:1595b7ea0b52e1694ff2102dacddf7d763eb8179142867228dbaf4ae2e682cfb", size = 15838673, upload-time = "2026-12-12T23:55:34.139Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/02/ccc5e9b96557a847b9cfc76dbd89df1f55385d617e2c4a9940bc34a82177/onefollowup_cli-0.23.0-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:d95df7c9f3a53dc3cacf5869e8bad7189a8b18baf74874892053fa17f4802353", size = 16781846, upload-time = "2026-12-12T23:56:06.072Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/58/6de92f1c98cc2c990222edeeb7d8b9cf6e32796e8f234176745b1734d1a5/onefollowup_cli-0.23.0-py3-none-win_amd64.whl", hash = "sha256:a254ef8370948f4395d82c8de5019e5a0ad0bdd5278239102a5b8a5d45dde3e7", size = 15272886, upload-time = "2026-12-13T00:01:15.095Z" },
 ]
 
 [[package]]
 name = "oneharness-cli"
-version = "0.39.0"
+version = "0.39.1"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/f7/f40299dae2111107c359a7fce9ac6d2876c2d5e4824b4908dd54ae123fad/oneharness_cli-0.39.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:bddcbd7df73dff50a6c707351f7cb7983b9acbda16567dd1b475d0c044bee923", size = 5085583, upload-time = "2026-12-12T20:05:00.184Z" },
-    { url = "https://files.pythonhosted.org/packages/15/03/dac9f92bab21d19f496f2520bdf17b7bf7fd80d6d8098c6685d6ce059953/oneharness_cli-0.39.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:6e5e51ee0f62b1b1b93629628c37cbdac234d34c56f9f76d58ee05af8e965af0", size = 5430408, upload-time = "2026-12-12T20:05:02.596Z" },
-    { url = "https://files.pythonhosted.org/packages/a2/cd/56878ef83868c02ee3ab7f5c39e70778119a6248cef313e91ca07aa516e6/oneharness_cli-0.39.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:560a0fdad8c7f6d560acb7ead27759d61422506d105170a53e597a2201538ccb", size = 5838523, upload-time = "2026-12-12T20:05:04.433Z" },
-    { url = "https://files.pythonhosted.org/packages/e1/0e/da4c45557bbdec081df0d7483a7d9fe8788d2c72251b1d527e4a8df58cc7/oneharness_cli-0.39.0-py3-none-win_amd64.whl", hash = "sha256:fb0a758964f4ec73e6e1bc72a416a9c772a9e631548075bb025544046a8b20c6", size = 5375628, upload-time = "2026-12-12T20:05:06.05Z" },
-    { url = "https://files.pythonhosted.org/packages/f4/37/8b76877c70a19f14ae6a2f474cec4697af3bfc96666481fe606f02ebf029/oneharness_cli-0.39.0-py3-none-win_arm64.whl", hash = "sha256:78ebf226d551fc90b7ffe7d44868855027a1f563046171aea1b1aef0de0d6375", size = 5046442, upload-time = "2026-12-12T20:05:07.664Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/41/af4fc165a40bd88a3f386300307647127c88e2be524f7206e865a54bb2bc/oneharness_cli-0.39.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:44d76b33d04ec15eb50163917b1d3ea91c9ee512d6a6c76b957ba909cbdb66f6", size = 5081313, upload-time = "2026-12-13T02:38:09.99Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/f5/aaf809670263ba4e5be74913bdaacc9856473fdfa53c97f8c577b3f70084/oneharness_cli-0.39.1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:605d9cefe38325fec631a906fd4b5fb810910d000204e9238a9dbf74e75a4543", size = 5433602, upload-time = "2026-12-13T02:38:12.009Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/6d/170365a05eec089fa2cbc2138bb599f4b9e235b6635b2e42eb030b70a424/oneharness_cli-0.39.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:90555331ef42ac37fefb8b3be2866eec70008010b4c2f49175225b577ff41322", size = 5851792, upload-time = "2026-12-13T02:38:14.564Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/05/277b6fb8342d67c1255e9a49e748b11e7f1366b3e0f641b30d027b43182c/oneharness_cli-0.39.1-py3-none-win_amd64.whl", hash = "sha256:f1c48cf4fbf4521c5a6fb64e1144389e53bbbe43b05212073996bd7a13a1d47c", size = 5380120, upload-time = "2026-12-13T02:38:16.508Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/7d/5653681653c4723d1e7e0f3ee1656c073ead2f117db27a2e08c71c68fe64/oneharness_cli-0.39.1-py3-none-win_arm64.whl", hash = "sha256:0074d2da652910e1cd9029150537b4271597f402de3de48eed4dd5ce742d9f84", size = 5063895, upload-time = "2026-12-13T02:38:18.515Z" },
 ]
 
 [[package]]

@@ -5,8 +5,9 @@ permission check, sandbox and tool loop, pointed here through `ANTHROPIC_BASE_UR
 request is handed to the journey's `respond` callback as a `Request` — the system text, the
 turn's prompt, the tool results handed back so far in this turn and every text of the
 conversation — and the callback answers with a shell command for the CLI's `Bash` tool to
-run, or with the turn's final text. A request with no tools offered (a title, a summary) is
-answered with text and never reaches the callback. Every request is recorded.
+run, a file for its `Write` tool, another tool call, or the turn's final text. A request
+with no tools offered (a title, a summary) is answered with text and never reaches the
+callback. Every request is recorded.
 
 The same request shape `tests/judge_grant/test_judge_grant_real_cli_e2e.py` serves; the real
 CLI reading it is its drift alarm, since a CLI that stops understanding it runs no tool and
@@ -39,12 +40,24 @@ class Request:
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    """One call of a tool the CLI offers, by its name and input."""
+
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class Reply:
-    """A command for the CLI's `Bash` tool, a file for its `Write` tool, or the turn's text."""
+    """A command for the CLI's `Bash` tool, a file for its `Write` tool, any other tool call,
+    or the turn's text."""
 
     command: str | None = None
     #: An absolute path and the content the CLI's `Write` tool writes there.
     write: tuple[str, str] | None = None
+    #: Any other tool the CLI offers and its input, such as the `StructuredOutput` a turn
+    #: carrying an output schema has to answer through.
+    tool: ToolCall | None = None
     text: str = "done"
 
 
@@ -178,12 +191,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     # llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] The test's own double of the Anthropic Messages protocol, the shape tests/judge_grant serves; the real `claude` CLI reading it is its drift alarm.  # noqa: E501 - a directive is one line
     def _answer(self, body: dict[str, Any], reply: Reply) -> None:
         tid = "toolu_" + uuid.uuid4().hex[:20]
-        tool: tuple[str, dict[str, str]] | None
+        tool: tuple[str, dict[str, Any]] | None
         match reply:
             case Reply(command=str(command)):
                 tool = ("Bash", {"command": command, "description": "scripted step"})
             case Reply(write=(str(path), str(content))):
                 tool = ("Write", {"file_path": path, "content": content})
+            case Reply(tool=ToolCall(name=name, arguments=arguments)):
+                tool = (name, arguments)
             case _:
                 tool = None
         if tool is None:

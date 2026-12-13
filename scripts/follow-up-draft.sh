@@ -60,7 +60,6 @@ if [ -n "${ONEPIPELINE_RELAY_SPOOL:-}" ]; then
     exec "$onefollowup" draft "$@"
 fi
 
-# llmlint: ignore-block[changed_behavior_has_e2e] The refusals in this block are driven by tests/phi_domain/test_phi_follow_up_relay_e2e.py. The content it forwards, and the batch and node it drafts under, reach a filed draft only. Manager ruling r6 moves every assertion on a relayed draft that is filed to host-phi-loop: the installed onefollowup hands the domain export an input the installed oneharness refuses, so no relayed draft is filed today and none can carry this value to a test.
 if [ "${ONEPIPELINE_RELAYED:-}" = 1 ]; then
     content=()
     while [ $# -gt 0 ]; do
@@ -76,13 +75,12 @@ if [ "${ONEPIPELINE_RELAYED:-}" = 1 ]; then
         case "$flag" in
             --title | --repository | --path) ;;
             --stamp)
-                case "${value%%=*}" in
-                    branch | head | cwd) ;;
-                    *)
-                        echo "follow-up-draft: refused: a relayed draft takes a branch, head or cwd stamp, not '${value%%=*}'; nothing was drafted" >&2
-                        exit 2
-                        ;;
-                esac
+                # The stamps a relayed draft may carry, space-delimited, so a key holding a
+                # space matches none of them.
+                [[ ${value%%=*} != *[[:space:]]* && " branch head cwd " == *" ${value%%=*} "* ]] || {
+                    echo "follow-up-draft: refused: a relayed draft takes a branch, head or cwd stamp, not '${value%%=*}'; nothing was drafted" >&2
+                    exit 2
+                }
                 ;;
             *)
                 echo "follow-up-draft: refused: a relayed draft takes only --title, --repository, --path and --stamp, not '$flag'; nothing was drafted" >&2
@@ -99,7 +97,6 @@ if [ "${ONEPIPELINE_RELAYED:-}" = 1 ]; then
 else
     relayed=false
 fi
-# llmlint: ignore-end[changed_behavior_has_e2e]
 
 author=node
 member=""
@@ -146,7 +143,6 @@ case "$author" in
         node_word=""
         [ -z "$node" ] || node_word=" $(printf %q "$node")"
         # A sealed node's transcript is the domain's, and no stamp outside it points there.
-        # llmlint: ignore[changed_behavior_has_e2e] The omitted stamp shows only on a filed relayed draft. Manager ruling r6 moves every assertion on a relayed draft that is filed to host-phi-loop: the installed onefollowup hands the domain export an input the installed oneharness refuses, so no relayed draft is filed today and none can carry this value to a test.
         [ "$relayed" = true ] || stamps=(--stamp "transcript=onepipeline transcript $run_word$node_word")
         ;;
     monitor)

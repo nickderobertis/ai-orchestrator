@@ -219,6 +219,7 @@ declare -A DISPATCH_ENVIRONMENT_KEPT_PREFIXES=(
     [FAKE_]="this repository's own stand-ins — the model at the oneharness seam, the provider below it, the forge and the engine — which a launch journey has to be able to hand a dispatch or it drives nothing real"
     [MOCK_]="the oneharness mock-harness protocol the same stand-ins answer under"
     [STUB_]="the plan-store stand-in this repository's own journeys put in front of a board"
+    [STAND_IN_]="this repository's stand-ins for the CLIs a node sealed in the phi domain runs — the model behind Claude Code and the oneanonymizer the per-turn scan and the export checks call — which the launched phi journeys hand a sealed dispatch or its scan judges nothing real"
     [OLDER_PLAN_STORE_]="the older-plan-store stand-in the follow-up recipe journeys put first on a dispatched agent's own search path — its directory, the release it claims and where it logs what it served — read inside the turn, because that is where the agent resolves the store command its task names"
     [HELD_]="the plan-store stand-in that holds a call open, which the writeback-budget journeys measure a copy with"
 )

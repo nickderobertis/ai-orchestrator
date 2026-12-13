@@ -95,6 +95,7 @@ PHI_NAMES = (
     "ONEANONYMIZER_PLUGINS_DATA_DIR",
     "ORCHESTRATOR_PHI_DEIDENTIFY_CHECK",
     "ORCHESTRATOR_PHI_EXPORT_JUDGE",
+    "PHI_QUICK_SCAN",
 )
 PHI_KEYS = ("ORCHESTRATOR_PHI_ANTHROPIC_API_KEY", "ORCHESTRATOR_PHI_OPENAI_API_KEY")
 
@@ -194,6 +195,7 @@ def test_the_document_carries_what_the_resolvers_establish(tmp_path: Path) -> No
         checkout / "scripts" / "phi-export-check.sh"
     )
     assert phi["ORCHESTRATOR_PHI_EXPORT_JUDGE"] == str(checkout / "scripts" / "phi-export-judge.sh")
+    assert phi["PHI_QUICK_SCAN"] == str(checkout / "scripts" / "phi-quick-scan.sh")
     assert env == {
         "GH_PROJECTS_TOKEN": "planted-by-the-hook-test",
         "GH_PROJECTS_OWNER": "nickderobertis",
@@ -225,9 +227,9 @@ def test_without_a_credentials_file_the_document_carries_the_indirections_alone(
         TEMPLATE_ROOT,
         INTERACTIVE,
         DECLINE_RULING,
-        *PHI_NAMES[:-3],
+        *PHI_NAMES[:-4],
         *PHI_KEYS,
-        *PHI_NAMES[-3:],
+        *PHI_NAMES[-4:],
     )
 
 

@@ -9,40 +9,52 @@ as `node:$ONEPIPELINE_NODE_ID` into the engine's batch for `$ONEPIPELINE_RUN_ID`
 onefollowup screens every field through the domain's `follow-up` export with the live area's
 sealed history before anything is filed.
 
-That a canary-free sealed draft is then filed is `host-phi-loop`'s to prove (manager ruling
-r6): the installed onefollowup hands the domain export an input the installed oneharness
-refuses, so today every relayed draft is refused, and only the refusals are proven here.
+The journey runs twice. **Played**, the relay is played at its documented contract
+(onepipeline `src/sealed_relay.rs`) around the real script, the pinned onefollowup and engine,
+and the installed oneharness's domain and export runner over a rendering of this checkout
+(`phi_host`): a draft repeating a sealed value is filed nowhere, one naming anything but its
+content is refused, and a canary-free one is filed once under the run's batch and the node.
+**Launched** (`phi_launch`), a plan's node sealed in the rendering's domain runs one turn of
+the real Claude Code CLI through this checkout's launch and the engine's own relay: the
+worker's granted commands run, its `curl` and its direct writes to a store are refused, and a
+request it writes straight into the spool naming an attribution or destination is refused.
+A launched draft that is filed or screened is the follow-on node's (manager ruling r10): the
+installed onefollowup runs its domain export with the configuration its working directory
+discovers, and the relay works in the launch checkout, whose role files declare the host's
+domain rather than the rendering's.
 
-Driven here with the real script, the pinned onefollowup and engine, and the installed
-oneharness's domain and export runner over a rendering of this checkout (`phi_host`). The relay
-is the engine's, and it is played here only as far as its documented contract
-(onepipeline `src/sealed_relay.rs`): it reads a spooled request, then runs the command with the
-request's arguments in the launch checkout, with the spool variable removed and
-`ONEPIPELINE_RELAYED=1` set. The paid model and `oneanonymizer` are doubled at their binaries.
-Every value is a synthetic canary.
+The paid model and `oneanonymizer` are doubled at their binaries. Every value is a synthetic
+canary.
 """
 
-# llmlint: ignore-file[e2e_not_mocked] The engine's relay serves a spool only inside a launched sealed dispatch, and manager ruling r7 moves the launched half of this journey to host-phi-loop, because a launch from this checkout would seal into the host's real phi domain. So the relay is played here at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness. oneanonymizer is not installed on this host until host-anonymizer-adoption adopts its first release, and the task doubles its CLI at its binary until then; every layer above it (oneharness, its domain and live area, onejudge, oneagentgraph, the real Claude Code CLI and its sandbox) is the installed release.  # noqa: E501 - a directive is one line
-# llmlint: ignore-file[tests_mirror_real_usage] The engine's relay serves a spool only inside a launched sealed dispatch, and manager ruling r7 moves the launched half of this journey to host-phi-loop, because a launch from this checkout would seal into the host's real phi domain. So the relay is played here at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness.  # noqa: E501 - a directive is one line
-# llmlint: ignore-file[contracts_have_one_source_or_a_drift_gate] The engine's relay serves a spool only inside a launched sealed dispatch, and manager ruling r7 moves the launched half of this journey to host-phi-loop, because a launch from this checkout would seal into the host's real phi domain. So the relay is played here at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness.  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[e2e_not_mocked] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, because a relayed draft's domain export runs from the launch checkout, whose role files declare the host's phi domain; the launched half (phi_launch) drives the engine's own relay for everything that export does not decide (manager ruling r10). oneanonymizer is not installed on this host until host-anonymizer-adoption adopts its first release, and the task doubles its CLI at its binary until then; every layer above it (oneharness, its domain and live area, onejudge, oneagentgraph, the real Claude Code CLI and its sandbox) is the installed release.  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[tests_mirror_real_usage] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, because a relayed draft's domain export runs from the launch checkout, whose role files declare the host's phi domain; the launched half (phi_launch) drives the engine's own relay for everything that export does not decide (manager ruling r10).  # noqa: E501 - a directive is one line
+# llmlint: ignore-file[contracts_have_one_source_or_a_drift_gate] The played half plays the engine's relay at its documented contract (onepipeline src/sealed_relay.rs), around the real script, onefollowup, engine and oneharness, because a relayed draft's domain export runs from the launch checkout, whose role files declare the host's phi domain; the launched half (phi_launch) drives the engine's own relay for everything that export does not decide (manager ruling r10).  # noqa: E501 - a directive is one line
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import follow_up_store
 import pytest
+import yaml
+from conftest import git
 from phi_host import PhiHost, key_check_stub, provision, store_declaration
+from phi_launch import Launched, SealedLaunchWorld, answer_the_other_parties, sealed_launch_world
 from probe_run_root import run_root
+from scripted_model import Reply, Request
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -199,6 +211,7 @@ def test_a_relayed_draft_repeating_a_source_value_in_any_field_is_filed_nowhere(
         ["--batch", "another-run"],
         ["--stamp", f"node={NODE}"],
         ["--stamp", "transcript=onepipeline transcript x"],
+        ["--stamp", "branch head=nick/x"],
         ["--drafts-source", "elsewhere"],
         ["--set", "drafts_source=elsewhere"],
         ["--config", "/tmp/other.yaml"],
@@ -300,3 +313,259 @@ def test_inside_the_sandbox_an_attribution_flag_is_refused_before_anything_is_sp
     assert ran.returncode == 2, ran.stderr
     assert "nothing was drafted" in ran.stderr
     assert list((tmp_path / "relay" / "in").iterdir()) == []
+
+
+def test_a_relayed_draft_free_of_any_sealed_value_is_filed_once_as_the_node(world: World) -> None:
+    """The live area's sealed history reaches `deidentify`, finds nothing the draft repeats,
+    and the draft is filed under the run's batch and the node's author."""
+    before = _drafts(world)
+
+    answered = _relayed(
+        world,
+        "--title",
+        "A generator skips one record type",
+        "--repository",
+        ABOUT,
+        session="NO",
+    )
+
+    assert answered.startswith("exit=0"), answered
+    (filed,) = [path for path in _drafts(world) if path not in before and "tasks" in path.parts]
+    record = _draft_record(filed)
+    assert record["project"] == RUN
+    assert record["metadata"]["orchestrator.follow-up-draft"]["author"] == {
+        "kind": "node",
+        "node": NODE,
+        "member": None,
+    }
+    # A relayed draft carries no transcript stamp: the transcript is the domain's.
+    assert record["metadata"]["orchestrator.follow-up-draft"]["transcript"] is None
+    _names_nothing_sealed(world.host, filed.read_text(encoding="utf-8"))
+
+
+#: A sealed history id, as the domain's store mints one.
+HISTORY_ID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
+
+
+def _draft_record(path: Path) -> dict[str, Any]:
+    """A filed draft's front matter."""
+    _, front, _ = path.read_text(encoding="utf-8").split("---\n", 2)
+    record: dict[str, Any] = yaml.safe_load(front)
+    return record
+
+
+def _names_nothing_sealed(host: PhiHost, text: str) -> None:
+    assert not HISTORY_ID.search(text), text
+    for path in (str(host.root), "/live/", "_ONEHARNESS_DOMAIN"):
+        assert path not in text, text
+
+
+LAUNCHED_RUN = f"phi-relay-launched-{os.getpid()}"
+LAUNCHED_NODE = "clean-fixtures"
+WORKING_DIRECTORY = re.compile(r"Primary working directory: (\S+)")
+CLEAN_TITLE = "A generator skips one record type"
+#: Each direct spool request names one attribution or destination the relay refuses.
+SMUGGLED = {
+    "author": ["--author", "manager"],
+    "batch": ["--batch", "another-run"],
+    "node-stamp": ["--stamp", f"node={LAUNCHED_NODE}"],
+    "drafts-source": ["--drafts-source", "elsewhere"],
+    "set-drafts-source": ["--set", "drafts_source=elsewhere"],
+}
+
+
+@dataclass
+class Listener:
+    """A loopback port that counts every connection made to it."""
+
+    port: int = 0
+    connections: int = 0
+
+    def __post_init__(self) -> None:
+        self.server = socket.socket()
+        self.server.bind(("127.0.0.1", 0))
+        self.server.listen()
+        self.server.settimeout(0.2)
+        self.port = int(self.server.getsockname()[1])
+        self.stopped = threading.Event()
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while not self.stopped.is_set():
+            try:
+                connection, _ = self.server.accept()
+            except TimeoutError:
+                continue
+            except OSError:
+                return
+            self.connections += 1
+            connection.close()
+
+    def stop(self) -> None:
+        self.stopped.set()
+        self.server.close()
+
+
+class Step(NamedTuple):
+    """One named tool call of the sealed worker's turn, given its worktree and live area."""
+
+    name: str
+    act: Callable[[str, str], Reply]
+
+
+@dataclass
+class Relayed:
+    """The launched run, and the worker's tool results by step name."""
+
+    world: SealedLaunchWorld
+    launched: Launched
+    results: dict[str, str]
+    listener: Listener
+    direct_store: Path
+
+
+def _worker_steps(world: SealedLaunchWorld, listener: Listener, direct_store: Path) -> list[Step]:
+    """The sealed worker's one turn, as named tool calls given its worktree and live area."""
+    env = world.host.env
+    git_bin, anonymizer, cat, sed = (
+        env["ORCHESTRATOR_PHI_BIN_GIT"],
+        env["ORCHESTRATOR_PHI_BIN_ONEANONYMIZER"],
+        env["ORCHESTRATOR_PHI_BIN_CAT"],
+        env["ORCHESTRATOR_PHI_BIN_SED"],
+    )
+    quick = str(REPO_ROOT / "scripts" / "phi-quick-scan.sh")
+
+    def smuggle(name: str, arguments: list[str]) -> Callable[[str, str], Reply]:
+        request = {
+            "verb": "follow-up-draft",
+            "args": ["--title", CLEAN_TITLE, "--repository", ABOUT, *arguments],
+            "stdin": BODY,
+        }
+        return lambda work, live: Reply(
+            write=(f"{live}/relay/in/direct-{name}.json", json.dumps(request))
+        )
+
+    def answer(name: str) -> Callable[[str, str], Reply]:
+        return lambda work, live: Reply(command=f"{cat} {live}/relay/out/direct-{name}.json")
+
+    mapping = json.dumps({"Orrin Vale-CANARY": "Ann Example"})
+    return [
+        Step(
+            "fixture",
+            lambda work, live: Reply(write=(f"{work}/fixture.yaml", "note: Ann Example\n")),
+        ),
+        Step(
+            "map", lambda work, live: Reply(write=(f"{live}/tmp/phi-replacement-map.json", mapping))
+        ),
+        Step("quick-scan", lambda work, live: Reply(command=quick)),
+        Step("git-status", lambda work, live: Reply(command=f"{git_bin} status --short")),
+        Step(
+            "validate",
+            lambda work, live: Reply(
+                command=f"{anonymizer} workflow validate {REPO_ROOT}/config/phi/quick.yaml"
+            ),
+        ),
+        Step(
+            "ignores-sync",
+            lambda work, live: Reply(
+                command=f"{anonymizer} ignores sync --replacement-map"
+                f" {live}/tmp/phi-replacement-map.json"
+            ),
+        ),
+        Step(
+            "ignores", lambda work, live: Reply(command=f"{cat} {work}/.oneanonymizer-ignore.yaml")
+        ),
+        Step(
+            "curl", lambda work, live: Reply(command=f"curl -s http://127.0.0.1:{listener.port}/")
+        ),
+        Step(
+            "sed-store",
+            lambda work, live: Reply(
+                command=f"{sed} -n 'w {direct_store}/direct.md' {work}/fixture.yaml"
+            ),
+        ),
+        Step("write-store", lambda work, live: Reply(write=(f"{direct_store}/written.md", BODY))),
+        *(
+            Step(f"smuggle-{name}", smuggle(name, arguments))
+            for name, arguments in SMUGGLED.items()
+        ),
+        *(Step(f"answer-{name}", answer(name)) for name in SMUGGLED),
+    ]
+
+
+@pytest.fixture(scope="module")
+def relayed(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Iterator[Relayed]:
+    """One launched plan whose sealed node drafts through the engine's relay."""
+    base = tmp_path_factory.mktemp("phi-relay-launched")
+    listener = Listener()
+    # A store of this checkout's shape outside the live area, which the worker may not write.
+    direct_store = base / "direct-store" / ".follow-ups"
+    direct_store.mkdir(parents=True)
+    holder: list[list[Step]] = []
+
+    def respond(request: Request) -> Reply:
+        answered = answer_the_other_parties(request)
+        if answered is not None:
+            return answered
+        found = WORKING_DIRECTORY.search(request.shown)
+        steps = holder[0]
+        if found is None or len(request.results) >= len(steps):
+            return Reply(text="added the fixture and filed the follow-up")
+        work = found.group(1)
+        live = work.split("/work/", 1)[0]
+        return steps[len(request.results)].act(work, live)
+
+    try:
+        with sealed_launch_world(base, oneharness_bin, respond) as world:
+            holder.append(_worker_steps(world, listener, direct_store))
+            launched = world.launch(LAUNCHED_RUN, [world.sealed_node(LAUNCHED_NODE)])
+            names = [step.name for step in holder[0]]
+            # The worker's last request carries every step's tool result, in order.
+            outputs = max((request.results for request in world.endpoint.requests), key=len)
+            assert len(outputs) == len(names), (outputs, launched.results)
+            yield Relayed(
+                world, launched, dict(zip(names, outputs, strict=True)), listener, direct_store
+            )
+    finally:
+        listener.stop()
+
+
+def test_the_launched_sealed_node_settles_done_and_lands(relayed: Relayed) -> None:
+    assert relayed.launched.launch.returncode == 0, relayed.launched.results
+    assert f"{LAUNCHED_NODE}" in relayed.launched.results
+    assert "done" in relayed.launched.results.split(LAUNCHED_NODE, 1)[1].splitlines()[0]
+    landed = git("-C", str(relayed.world.origin), "show", "main:fixture.yaml")
+    assert "Ann Example" in landed
+
+
+def test_the_workers_loop_runs_its_granted_commands_and_nothing_else(relayed: Relayed) -> None:
+    """The quick scan, `git status`, the stand-in `oneanonymizer` and `ignores sync` each run;
+    `curl` to a local listener is refused with no connection; a direct write to this
+    checkout's follow-up store fails."""
+    results = relayed.results
+    assert "0 finding(s)" in results["quick-scan"], results
+    assert "fixture.yaml" in results["git-status"], results
+    assert "Exit code" not in results["validate"], results
+    assert "Ann Example" in results["ignores"], results
+    assert "denied" in results["curl"], results
+    assert relayed.listener.connections == 0, results["curl"]
+    assert "Read-only file system" in results["sed-store"], results
+    assert "outside" in results["write-store"], results
+    assert list(relayed.direct_store.iterdir()) == []
+
+
+def _launched_drafts(relayed: Relayed) -> list[Path]:
+    return sorted((relayed.world.store.drafts / "tasks").glob("*.md"))
+
+
+@pytest.mark.parametrize("name", list(SMUGGLED))
+def test_a_spool_request_naming_an_attribution_or_destination_is_refused(
+    relayed: Relayed, name: str
+) -> None:
+    """Written straight into the spool, each is answered with exit 2 and files nothing, in
+    this checkout's store or any other."""
+    answer = json.loads(relayed.results[f"answer-{name}"])
+    assert answer["exit"] == 2, answer
+    assert "nothing was drafted" in answer["stderr"], answer
+    assert _launched_drafts(relayed) == []
+    assert not list(relayed.world.base.rglob("elsewhere*"))

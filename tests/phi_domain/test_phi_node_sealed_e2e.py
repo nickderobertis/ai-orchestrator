@@ -10,10 +10,12 @@ graph spells it. Only the model is doubled, by a scripted endpoint the real CLI 
 
 Within one worker turn: a clean diff completes the turn, a flagged one is sent back by the
 scan, and a scan that cannot run fails the turn as a judge error naming `phi-scan`. A
-conversation that goes on past one turn is `host-phi-loop`'s journey (manager ruling r5),
-because a sealed worker cannot yet resume its session. Afterwards, the worker's full
-transcript, canaries included, is read back only from inside the domain, leaving an audit
-entry naming that reader, and a read from outside is refused before anything is decrypted.
+conversation that goes on past one turn is a follow-on journey (manager rulings r5 and
+r9): a sealed worker cannot yet resume its session, because every released onejudge,
+oneagentgraph and onepipeline links an oneharness-core older than the 0.42.1 that fixes it.
+Afterwards, the worker's full transcript, canaries included, is read back only from inside
+the domain, leaving an audit entry naming that reader, and a read from outside is refused
+before anything is decrypted.
 Every value is a synthetic canary.
 """
 
