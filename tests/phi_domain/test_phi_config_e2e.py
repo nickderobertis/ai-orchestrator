@@ -22,6 +22,7 @@ import pytest
 import yaml
 from harness_configs import harness_routing
 from harness_indirections import established_indirections
+from phi_host import render_checkout
 from plan_store_credentials import PLAN_STORE_CREDENTIALS
 from waits import timeout as e2e_timeout
 
@@ -256,8 +257,15 @@ def test_the_phi_node_graph_validates_with_the_reviewer_and_the_scan_as_its_judg
 def test_the_installed_oneagentgraph_seals_the_phi_graphs_worker_in_phi(
     tmp_path: Path, oneagentgraph_bin: str
 ) -> None:
-    """Run outside the domain, the graph is refused naming its worker's domain, `phi`, which
-    is how the installed CLI answers the member's domain; the plain graph names none."""
+    """Outside an uninitialized domain, refuse the graph naming its worker's domain.
+
+    A provisioned host can open a sealed live area for an outside caller. Render the
+    declaration with fresh root/key paths so this refusal never depends on host setup
+    or attempts to open the host's real phi store.
+    """
+    checkout = render_checkout(
+        tmp_path / "checkout", tmp_path / "domain", tmp_path / "phi.key", tmp_path / "skills"
+    )
     worktree = tmp_path / "work"
     worktree.mkdir()
     env = {key: value for key, value in os.environ.items() if not key.startswith("ONEHARNESS_")}
@@ -265,14 +273,18 @@ def test_the_installed_oneagentgraph_seals_the_phi_graphs_worker_in_phi(
         [
             oneagentgraph_bin,
             "run",
-            str(REPO_ROOT / PHI_GRAPH),
+            str(checkout / PHI_GRAPH),
             "--task",
             "x",
             "--dir",
             str(worktree),
         ],
-        cwd=REPO_ROOT,
-        env=env | {"XDG_STATE_HOME": str(tmp_path / "state")},
+        cwd=checkout,
+        env=env
+        | {
+            "XDG_STATE_HOME": str(tmp_path / "state"),
+            "ONEAGENTGRAPH_STATE_DIR": str(tmp_path / "graph-state"),
+        },
         capture_output=True,
         text=True,
         timeout=e2e_timeout(60),
@@ -281,6 +293,7 @@ def test_the_installed_oneagentgraph_seals_the_phi_graphs_worker_in_phi(
 
     assert ran.returncode != 0
     assert re.search(r'member "worker" .*domain "phi"', ran.stderr), ran.stderr
+    assert '"member-started"' not in ran.stdout
 
 
 def test_the_domain_declares_exactly_its_two_blocking_checks_on_every_kind(
