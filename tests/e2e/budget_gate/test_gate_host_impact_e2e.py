@@ -538,7 +538,11 @@ def test_files_a_leaked_process_removes_when_stopped_are_still_counted(host: Hos
     entry = pushed.record.leftover_top[0]
     assert f"mine (directory, modified {entry.mtime}" in pushed.stdout, pushed.stdout
     kept = host.record.with_name(f"{host.record.stem}-{pushed.record.push}.json")
-    assert str(kept) in pushed.stdout, pushed.stdout
+    # The text report shortens long paths; its JSON detail keeps the full name.
+    assert "kept record:" in pushed.stdout, pushed.stdout
+    assert f"kept record: {kept}" in pushed.detail("gate-leftovers"), pushed.detail(
+        "gate-leftovers"
+    )
     assert kept.read_text(encoding="utf-8") == host.record.read_text(encoding="utf-8")
     host.assert_clean()
 
