@@ -197,7 +197,9 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
     binaries.mkdir()
     shutil.copy2(ROOT / "justfile", checkout / "justfile")
     trace = checkout / "trace"
-    for double in (binaries / "uv", binaries / "oneanonymizer", scripts / "session-setup.sh"):
+    # Bootstrap's `phi` plugin step is traced rather than run, so no recipe journey here
+    # reaches the host's oneanonymizer; `tests/phi_domain` drives the real step.
+    for double in (binaries / "uv", scripts / "session-setup.sh", scripts / "phi-plugins.sh"):
         double.write_text(TRACED_COMMAND)
         double.chmod(0o755)
     # Nx is the shared recording stand-in, writing its calls into the same trace; the
@@ -214,8 +216,6 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
         "preserved-log.sh",
         "coverage-total.sh",
         "workspace-install.sh",
-        "phi-plugins.sh",
-        "phi-sealed-env.sh",
         # The lock that provisioning takes, which `workspace-install.sh` and its plan-store
         # sibling both source rather than each preparing `.logs` their own way.
         "install-lock.sh",
@@ -387,7 +387,7 @@ def test_bootstrap_recipe_reinstalls_the_locked_workspace_from_a_clean_clone(
         "bun install --frozen-lockfile",
         "playwright install chromium",
         "nx run-many -t bootstrap",
-        "oneanonymizer plugins check",
+        "phi-plugins.sh ",
     ]
 
 

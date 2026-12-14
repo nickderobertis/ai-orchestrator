@@ -164,6 +164,12 @@ Where onevcs cannot resolve the canonical checkout and nothing is exported, the 
 exits 2 naming the variable. Only `sudo` could create the directory's old home:
 it moved from `/var/lib/oneanonymizer` and `/Library/Application Support/oneanonymizer`.
 
+`phi` is optional: if the canonical directory cannot be resolved or created, or its
+initial plugin installation fails, bootstrap reports the host not ready for `phi`,
+naming the missing plugins and directory (or why it cannot be resolved), and continues.
+An invalid explicit directory or a failed repair of an existing installation still
+fails provisioning. Scans and exports continue to refuse missing prerequisites.
+
 Provisioning creates the directory, owned by you, with no `sudo`, and installs into it
 once for every worktree, clone and sealed run; a bootstrap run in a worktree installs
 into the canonical checkout, never a copy of its own. A second bootstrap installs nothing

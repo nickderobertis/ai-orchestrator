@@ -50,7 +50,7 @@ default:
 # `bootstrap` targets and heals nothing.
 #
 # Last, after everything else is provisioned, `phi-plugins` installs oneanonymizer's
-# detector plugins for the `phi` domain.
+# detector plugins for the `phi` domain, or reports a host not set up for it as not ready.
 # llmlint: ignore[changed_behavior_has_e2e] This provisioning journey is run on every clean-clone bootstrap; recursively bootstrapping from its own e2e would replace the active test environment.
 bootstrap:
     ./scripts/session-setup.sh

@@ -1,16 +1,17 @@
 """A PHI worker's quick scan over a full-size diff, with this host's own plugins.
 
-`scripts/phi-quick-scan.sh` (`$PHI_QUICK_SCAN`) is what a sealed worker runs before every
-turn ends, so its wall clock is budgeted (`phi-quick-scan-seconds`). This journey is the
-`test-host` target's alone: it installs nothing and sets no plugin directory of its own,
-so the scan reaches the plugins `just bootstrap` installed where the path helper's default
-names them — the canonical checkout onevcs resolves, read from this host's registry — and
-it fails naming `just bootstrap` where they are absent. Inside a live area of a rendered `phi`
-domain it scans the workload the budget states — 1,500 added lines across 25 files grown
-from `tests/phi_domain`'s synthetic generator, a 40-value replacement map, a domain list of
-50 terms and 20 patterns — seeded with a street address, a record number and, reformatted,
-a real value of the map; then the same diff made clean. It records the clean run's wall
-clock, and the `oneanonymizer scan` share of it, for `tests/budget_telemetry.py`.
+`scripts/phi-quick-scan.sh` (`$PHI_QUICK_SCAN`) is what a sealed worker runs before
+every turn ends, so its wall clock is budgeted (`phi-quick-scan-seconds`). This journey
+is the `test-host` target's alone: it installs nothing and sets no plugin directory of
+its own, so the scan reaches the plugins `just bootstrap` installed where the path
+helper's default names them — the canonical checkout onevcs resolves, read from this
+host's registry — and it skips naming the missing plugins and directory where they are
+absent. Inside a live area of a rendered `phi` domain it scans the workload the budget
+states — 1,500 added lines across 25 files grown from `tests/phi_domain`'s synthetic
+generator, a 40-value replacement map, a domain list of 50 terms and 20 patterns —
+seeded with a street address, a record number and, reformatted, a real value of the map;
+then the same diff made clean. It records the clean run's wall clock, and the
+`oneanonymizer scan` share of it, for `tests/budget_telemetry.py`.
 """
 
 from __future__ import annotations
@@ -200,8 +201,10 @@ def _host_plugins() -> Path:
         check=False,
     )
     if named.returncode != 0:
-        pytest.fail(
-            "the path helper could not name this host's oneanonymizer plugin directory; "
+        pytest.skip(
+            "this host is not ready for the phi domain: its oneanonymizer plugins "
+            f"{' and '.join(PLUGINS)} are unavailable because "
+            "the path helper could not name this host's plugin directory; "
             "register this repository's canonical checkout and run `just bootstrap`:\n"
             + named.stderr
         )
@@ -225,16 +228,20 @@ def host(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TimedHost]:
             assert provisioned.env["ONEANONYMIZER_PLUGINS_DATA_DIR"] == str(plugins)
             # Through the path helper, as every scan reaches the directory: a bare check
             # inside the live area reads anonymizer-core's default under the routed XDG.
+            # The directory is printed first, so a host not ready is told which it lacks.
             checked = provisioned.domain_exec(
                 'bash -c \'. "$CHECKOUT/scripts/phi-sealed-env.sh" && '
-                "export_phi_plugins_dir && oneanonymizer plugins check'",
+                'export_phi_plugins_dir && printf "%s\\n" "$ONEANONYMIZER_PLUGINS_DATA_DIR" && '
+                "oneanonymizer plugins check'",
                 env={"CHECKOUT": str(provisioned.checkout)},
             )
             if checked.returncode != 0:
-                pytest.fail(
-                    "this host's oneanonymizer plugins are not installed where the path "
-                    "helper names them; run `just bootstrap` to install "
-                    f"{' and '.join(PLUGINS)}, then run this journey again:\n"
+                directory = (checked.stdout.splitlines() or ["the helper's"])[0]
+                pytest.skip(
+                    "this host is not ready for the phi domain: its oneanonymizer plugins "
+                    f"{' and '.join(PLUGINS)} are not installed in {directory}, the plugin "
+                    "directory the path helper names; set the host up as docs/phi-domain.md "
+                    "says and run `just bootstrap`, then run this journey again:\n"
                     + checked.stdout
                     + checked.stderr
                 )

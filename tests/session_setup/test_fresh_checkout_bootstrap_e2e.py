@@ -45,7 +45,13 @@ from waits import until
 REGISTERED_CHECKOUTS_OVERRIDE = "ORCHESTRATOR_REPOS_BOOTSTRAP_CHECKOUTS"
 #: Every way a caller points uv at an environment, dropped so the recipe provisions the
 #: copy's own and the checks below read it.
-PROVIDED_ENVIRONMENT = ("UV_NO_SYNC", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV")
+PROVIDED_ENVIRONMENT = (
+    "UV_NO_SYNC",
+    "UV_PROJECT_ENVIRONMENT",
+    "VIRTUAL_ENV",
+    # A fresh checkout has no phi host setup; never provision the caller's plugins.
+    "ONEANONYMIZER_PLUGINS_DATA_DIR",
+)
 #: The line session setup prints when it starts the host sweep as a detached job.
 HOST_SWEEP_JOB = re.compile(r"^host-sweep: .*\bstarted (?:again as )?job (\d+)\b", re.MULTILINE)
 #: How long that job may take over this journey's sandboxed state.

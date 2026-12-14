@@ -139,13 +139,15 @@ def _environment(tmp_path: Path, onevcs_home: Path | None, **extra: str) -> dict
         (bin_dir / "onevcs").symlink_to(ONEVCS)
     just = shutil.which("just")
     assert just is not None, "just is installed: the step is a recipe"
+    if not (bin_dir / "just").exists():
+        (bin_dir / "just").symlink_to(just)
     env = {
         name: value
         for name, value in os.environ.items()
         if not name.startswith(("ONEANONYMIZER_", "DOUBLE_"))
     }
     env.update(
-        PATH=f"{bin_dir}:{Path(just).parent}:/usr/bin:/bin",
+        PATH=f"{bin_dir}:/usr/bin:/bin",
         DOUBLE_RECORD=str(tmp_path / "calls.jsonl"),
         ONEVCS_HOME=str(onevcs_home if onevcs_home is not None else tmp_path / "no-registry"),
     )
@@ -267,13 +269,17 @@ def test_a_second_run_installs_nothing_where_both_plugins_are_healthy(
     assert "nothing installed" in ran.stderr, ran.stderr
 
 
-def test_the_step_fails_before_installing_where_the_canonical_checkout_is_unresolved(
+def test_the_step_reports_not_ready_where_the_canonical_checkout_is_unresolved(
     tmp_path: Path, host: Host
 ) -> None:
     ran, calls = _step(tmp_path, host.worktree, None)
-    assert ran.returncode != 0
+    assert ran.returncode == 0, ran.stderr
     assert calls == []
     assert "ONEANONYMIZER_PLUGINS_DATA_DIR" in ran.stderr, ran.stderr
+
+    assert "not ready for the phi domain" in ran.stderr, ran.stderr
+    assert "presidio stanford" in ran.stderr, ran.stderr
+    assert "plugin directory could not be resolved" in ran.stderr, ran.stderr
 
 
 def test_a_relative_exported_directory_fails_the_step_before_installing(
@@ -303,6 +309,7 @@ def test_the_step_installs_into_the_directory_an_exported_value_names(
 
 
 def test_a_failing_install_fails_the_step_naming_the_plugins(tmp_path: Path, host: Host) -> None:
+    host.plugins.mkdir()
     ran, calls = _step(tmp_path, host.worktree, host.onevcs_home, DOUBLE_FAIL="1")
     assert ran.returncode != 0
     assert [call["argv"] for call in calls] == [
@@ -447,3 +454,102 @@ def test_the_step_fails_naming_session_setup_when_no_cli_is_installed(tmp_path: 
     assert calls == []
     assert "oneanonymizer is not installed" in ran.stderr, ran.stderr
     assert "scripts/session-setup.sh" in ran.stderr, ran.stderr
+
+
+@pytest.mark.parametrize("exported", [False, True], ids=["unexported", "exported-as-the-host's"])
+def test_a_host_without_its_plugin_directory_is_reported_not_ready_and_the_step_completes(
+    tmp_path: Path, host: Host, exported: bool
+) -> None:
+    """The `phi` domain is optional: where the host's own directory does not exist and the
+    installer is refused creating it, the step — and so `just bootstrap` — still completes,
+    saying the host is not ready for `phi` and naming the missing directory. A dispatch
+    exports the host's own directory, which is the same host directory."""
+    directory = str(host.plugins)
+    assert not host.plugins.exists()
+    extra = {"ONEANONYMIZER_PLUGINS_DATA_DIR": directory} if exported else {}
+    ran, calls = _step(tmp_path, host.worktree, host.onevcs_home, DOUBLE_FAIL="1", **extra)
+    assert ran.returncode == 0, ran.stderr
+    assert [call["argv"] for call in calls] == [
+        ["plugins", "check"],
+        ["plugins", "install", "presidio", "stanford"],
+    ]
+    assert all(call["plugins_dir"] == directory for call in calls)
+    assert "this host is not ready for the phi domain" in ran.stderr, ran.stderr
+    assert f"plugin directory {directory} was absent" in ran.stderr, ran.stderr
+    assert "just phi-plugins" in ran.stderr, ran.stderr
+
+
+def test_an_exported_directory_installs_without_a_canonical_registry(
+    tmp_path: Path, host: Host
+) -> None:
+    """An explicit directory must work independently of the canonical registry."""
+    chosen = str(tmp_path / "plugins")
+    ran, calls = _step(tmp_path, host.worktree, None, ONEANONYMIZER_PLUGINS_DATA_DIR=chosen)
+    assert ran.returncode == 0, ran.stderr
+    assert [call["argv"] for call in calls] == [
+        ["plugins", "check"],
+        ["plugins", "install", "presidio", "stanford"],
+    ]
+    assert all(call["plugins_dir"] == chosen for call in calls)
+
+
+def test_a_failed_install_into_an_absent_custom_directory_still_fails(
+    tmp_path: Path, host: Host
+) -> None:
+    chosen = tmp_path / "custom-plugins"
+    assert not chosen.exists()
+    ran, calls = _step(
+        tmp_path,
+        host.worktree,
+        host.onevcs_home,
+        ONEANONYMIZER_PLUGINS_DATA_DIR=str(chosen),
+        DOUBLE_FAIL="1",
+    )
+    assert ran.returncode != 0
+    assert [call["argv"] for call in calls] == [
+        ["plugins", "check"],
+        ["plugins", "install", "presidio", "stanford"],
+        ["plugins", "check"],
+    ]
+    assert all(call["plugins_dir"] == str(chosen) for call in calls)
+    assert "not ready" not in ran.stderr, ran.stderr
+    assert f"{chosen} failed (exit 2)" in ran.stderr, ran.stderr
+    assert "plugins presidio stanford" in ran.stderr, ran.stderr
+
+
+def test_an_uncreatable_canonical_directory_reports_the_host_not_ready(
+    tmp_path: Path, host: Host
+) -> None:
+    blocker = tmp_path / "not-a-directory"
+    blocker.write_text("a file", encoding="utf-8")
+    host.plugins.symlink_to(blocker / "plugins")
+    ran, calls = _step(tmp_path, host.worktree, host.onevcs_home)
+    assert ran.returncode == 0, ran.stderr
+    assert calls == []
+    assert "not ready for the phi domain" in ran.stderr, ran.stderr
+    assert str(host.plugins) in ran.stderr, ran.stderr
+    assert "presidio stanford" in ran.stderr, ran.stderr
+    assert "could not be created" in ran.stderr, ran.stderr
+
+
+def test_a_failing_install_into_the_hosts_existing_directory_still_fails_the_step(
+    tmp_path: Path, host: Host
+) -> None:
+    """An exported canonical directory is still the host's, and repairs must fail loudly."""
+    host.plugins.mkdir()
+    ran, calls = _step(
+        tmp_path,
+        host.worktree,
+        host.onevcs_home,
+        ONEANONYMIZER_PLUGINS_DATA_DIR=str(host.plugins),
+        DOUBLE_FAIL="1",
+    )
+    assert ran.returncode != 0
+    assert [call["argv"] for call in calls] == [
+        ["plugins", "check"],
+        ["plugins", "install", "presidio", "stanford"],
+        ["plugins", "check"],
+    ]
+    assert all(call["plugins_dir"] == str(host.plugins) for call in calls)
+    assert "not ready" not in ran.stderr, ran.stderr
+    assert f"{host.plugins} failed (exit 2)" in ran.stderr, ran.stderr
