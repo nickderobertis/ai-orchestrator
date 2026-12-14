@@ -9,13 +9,13 @@ classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     "onetaskgraph-sdk==0.20.0",
     "onebudgetspec-cli==0.3.0",
-    "oneagentgraph-cli==0.19.1",
-    "oneharness-cli==0.40.0",
+    "oneagentgraph-cli==0.21.0",
+    "oneharness-cli==0.40.1",
     "onejudge==0.29.1",
     "onemessagebus-cli==0.11.2",
     "onevcs-cli==0.73.5",
     "onefollowup-cli==0.24.0",
-    "llmlint-cli==0.4.19",
+    "llmlint-cli==0.4.20",
     # The skilltest CLI each skill's `skilltest` target runs, bundled in the SDK's platform
     # wheel: `scripts/skilltest-sealed.sh` finds it there.
     "skilltest-sdk==0.17.1",

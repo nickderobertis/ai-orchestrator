@@ -197,9 +197,9 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
     binaries.mkdir()
     shutil.copy2(ROOT / "justfile", checkout / "justfile")
     trace = checkout / "trace"
-    # Bootstrap's `phi` plugin step is traced rather than run, so no recipe journey here
-    # reaches the host's oneanonymizer; `tests/phi_domain` drives the real step.
-    for double in (binaries / "uv", scripts / "session-setup.sh", scripts / "phi-plugins.sh"):
+    # `oneanonymizer` is the published CLI `just bootstrap`'s plugin step delegates to, so it
+    # is doubled at its binary, first on `PATH`, and the real `phi-plugins.sh` runs over it.
+    for double in (binaries / "uv", binaries / "oneanonymizer", scripts / "session-setup.sh"):
         double.write_text(TRACED_COMMAND)
         double.chmod(0o755)
     # Nx is the shared recording stand-in, writing its calls into the same trace; the
@@ -232,6 +232,9 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
         "codex-alt-home.sh",
         "claude-alt-config-dir.sh",
         "credentials-env.sh",
+        # `just bootstrap`'s last step, and the helper naming the plugin directory it fills.
+        "phi-plugins.sh",
+        "phi-sealed-env.sh",
     ):
         shutil.copy2(ROOT / "scripts" / name, scripts / name)
     return checkout, trace
@@ -240,8 +243,10 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
 def _recipe_env(checkout: Path, trace: Path, **overrides: str) -> dict[str, str]:
     env = os.environ.copy()
     env["PATH"] = f"{checkout / 'bin'}:{env['PATH']}"
-    env["ONEANONYMIZER_PLUGINS_DATA_DIR"] = str(checkout / "plugins")
     env["TRACE_FILE"] = str(trace)
+    # The plugin step installs into the host's one plugin directory unless this names
+    # another; a copy writes nothing to the host.
+    env["ONEANONYMIZER_PLUGINS_DATA_DIR"] = str(checkout / "oneanonymizer-plugins")
     # An enclosing gate's claims and scratch belong to another checkout: inherited, the
     # real wrapper would divert this checkout's logs or register a socket directory there.
     for inherited in ("ORCHESTRATOR_PRESERVED_LOGS", "ORCHESTRATOR_GATE_SCRATCH"):
@@ -387,7 +392,7 @@ def test_bootstrap_recipe_reinstalls_the_locked_workspace_from_a_clean_clone(
         "bun install --frozen-lockfile",
         "playwright install chromium",
         "nx run-many -t bootstrap",
-        "phi-plugins.sh ",
+        "oneanonymizer plugins check",
     ]
 
 

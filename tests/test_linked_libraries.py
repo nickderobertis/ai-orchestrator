@@ -1380,8 +1380,8 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     own `oneharness-core`. Those two numbers are free to differ, and have on every
     adoption recorded here but one — so a reader who measured the sibling's own wheel
     would be measuring an artifact no dispatch loads. On this adoption `onejudge-cli` and
-    `oneagentgraph-cli` each resolved
-    0.40.0, while the engine links 0.42.1 for both — separate artifacts, not a contract.
+    `oneagentgraph-cli` resolved 0.40.0 and 0.43.1 respectively, while the engine links
+    0.42.1 for both — separate artifacts, not a contract.
 
     Written as the pairing rather than as an inequality. An inequality would go green on
     a build where both moved together, which is the reading it exists to deny, and would
@@ -1398,7 +1398,7 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     }
 
     assert measured == {
-        "oneagentgraph-cli": ("0.40.0", "0.42.1"),
+        "oneagentgraph-cli": ("0.43.1", "0.42.1"),
         "onejudge-cli": ("0.40.0", "0.42.1"),
     }, (
         f"this host measures (sibling CLI wheel's own core, engine's core) as {measured}, "

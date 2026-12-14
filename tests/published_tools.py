@@ -94,8 +94,15 @@ PUBLISHED_TOOLS = (
 SEPARATELY_GATED_VERSION_FILES = frozenset(
     {"onejudge.version", "oneharness.version", "skilltest.version", "oneanonymizer.version"}
 )
+#: oneharness as the uniform table would declare it. It stays out of `PUBLISHED_TOOLS`, whose
+#: installed-binary check `tests/conftest.py`'s `oneharness_bin` makes for it, but its pin,
+#: its `pyproject.toml` requirement and its `uv.lock` entry are held together by the same
+#: checks as every PyPI tool's, through `PINNED_PYPI_TOOLS`.
+ONEHARNESS = PublishedTool("oneharness.version", "oneharness-cli", "oneharness")
 #: The two halves of that table: what `uv.lock` installs, and what `bun.lock` does.
 PYPI_TOOLS = tuple(tool for tool in PUBLISHED_TOOLS if tool.registry == "pypi")
+#: Every PyPI tool whose pin, requirement and lockfile entry must name one release.
+PINNED_PYPI_TOOLS = (*PYPI_TOOLS, ONEHARNESS)
 NPM_TOOLS = tuple(tool for tool in PUBLISHED_TOOLS if tool.registry == "npm")
 #: The engine every recipe runs, at the path this checkout's `bun.lock` installs it.
 ENGINE_BIN = REPO_ROOT / "node_modules" / ".bin" / "onepipeline"

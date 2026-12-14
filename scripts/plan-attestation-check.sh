@@ -7,7 +7,7 @@
 #
 #   * each of the plan's tasks the store's filtered check names, for `plan-review`, under the
 #     planner member's current bar (`oneagentgraph run graphs/planner.yaml --judge-only
-#     --member worker --bar-fingerprint`, the bar `just review-plan` attests under) — `--not-status done --not-status cancelled --state void --state absent` — so a
+#     --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint`, the bar `just review-plan` attests under) — `--not-status done --not-status cancelled --state void --state absent` — so a
 #     task is skipped by its own status exactly as the review skips it, the withdrawn tasks
 #     the launch omits among them, and a member project's task is outside this plan's
 #     `--tasks`;
@@ -37,9 +37,9 @@ if ! input=$(cat) || ! plan=$(jq -er '.project | strings | select(test("^[^:\\s]
     echo "plan-attestation-check: the engine handed this check no loaded plan naming its project on stdin; run it as a check the engine registers ('onepipeline plan check --check' or a launch config's 'checks'), then retry" >&2
     exit 2
 fi
-bar=$("$root/.venv/bin/oneagentgraph" run graphs/planner.yaml --judge-only --member worker --bar-fingerprint) &&
+bar=$("$root/.venv/bin/oneagentgraph" run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint) &&
     [ -n "$bar" ] || {
-    echo "plan-attestation-check: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint' answers, then retry" >&2
+    echo "plan-attestation-check: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint' answers, then retry" >&2
     exit 2
 }
 template=$("$script_dir/onepipeline.sh" template resolve design-doc --json |

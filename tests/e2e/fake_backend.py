@@ -96,8 +96,11 @@ REAL_BINARY_ENV = "REAL_ONEHARNESS_BIN"
 #: conversation before deciding whether to compact it — `session context --session …
 #: --cwd … --format json` for the monitor's `idle_compact` in graphs/dag-scope.yaml — and
 #: refusing it here published every hold as an `unread` compaction rather than as the real
-#: CLI's answer about the stand-in's own conversation.
-PASSED_THROUGH_VERBS = frozenset({"interrupt", "session"})
+#: CLI's answer about the stand-in's own conversation. `config` is the read a plan-review bar
+#: makes: from oneagentgraph 0.20.0 `--bar-fingerprint` asks `config --format json --config …`
+#: for each harness judge's `answer_settings`, through the same binary variable, so refusing
+#: it here would leave no plan review with a bar to record.
+PASSED_THROUGH_VERBS = frozenset({"config", "interrupt", "session"})
 
 #: The one identity every delegated turn is pinned to, and mocked at.
 #:

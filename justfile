@@ -433,8 +433,8 @@ review-plan-records plan destination="plans":
     # The planner graph's `plan-checklist` judge is llmlint, which oneagentgraph spawns from its
     # PATH: this checkout's `.venv/bin` first, so the fingerprint is its pinned llmlint's.
     export PATH="{{repo_root}}/.venv/bin:$PATH"
-    bar=$(scripts/plan-store.sh .venv/bin/oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint) && [ -n "$bar" ] ||
-        { echo "review-plan: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint' answers, then retry" >&2; exit 2; }
+    bar=$(scripts/plan-store.sh .venv/bin/oneagentgraph run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint) && [ -n "$bar" ] ||
+        { echo "review-plan: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint' answers, then retry" >&2; exit 2; }
     ORCHESTRATOR_REVIEW_DESTINATION={{ quote(destination) }} exec scripts/plan-store.sh scripts/onepipeline.sh plan review {{ quote(plan) }} \
         --kind plan-review --by review-plan --bar "$bar" --launch-config config/onepipeline.launch.yaml
 

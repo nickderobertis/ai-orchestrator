@@ -134,7 +134,7 @@ def _environment(tmp_path: Path) -> dict[str, str]:
 
 
 @pytest.fixture
-def launched(tmp_path: Path) -> Iterator[Launched]:
+def launched(tmp_path: Path, oneharness_bin: str) -> Iterator[Launched]:
     """One real run whose frontier is a human gate, so its channel outlives the launch.
 
     `--dag-graph off` deliberately: with this host's observer graph attached, the monitor
@@ -144,6 +144,9 @@ def launched(tmp_path: Path) -> Iterator[Launched]:
     if shutil.which("just") is None:
         pytest.skip("just is not installed")
     environment = _environment(tmp_path)
+    # The launch's plan-review bar read asks the real CLI's `config` through the stand-in,
+    # which delegates it to the binary this names.
+    environment["REAL_ONEHARNESS_BIN"] = oneharness_bin
     plan = tmp_path / "fallback.plan.json"
     # llmlint: ignore-block[modern_domain_modeling] A plan is a JSON document handed to
     # `project_from_plan` as text, and every journey in this project writes one the same

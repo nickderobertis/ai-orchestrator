@@ -95,7 +95,16 @@ def _bar(bench_: Bench) -> str:
     answered = run(
         bench_,
         ".venv/bin/oneagentgraph",
-        *("run", "graphs/planner.yaml", "--judge-only", "--member", "worker", "--bar-fingerprint"),
+        *(
+            "run",
+            "graphs/planner.yaml",
+            "--judge-only",
+            "--member",
+            "worker",
+            "--persona",
+            "graphs/../personas/planner.yaml",
+            "--bar-fingerprint",
+        ),
     )
     _ok(answered)
     return answered.stdout.strip()

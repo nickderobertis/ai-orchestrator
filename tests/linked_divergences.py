@@ -49,10 +49,11 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
     ),
     "oneagentgraph": Divergence(
         linked="0.20.1",
-        pinned="0.19.1",
+        pinned="0.21.0",
         because=(
             "main's engine 0.135.2 adoption (9f5389e6) introduced this mismatch; "
-            "adopting the host's oneagentgraph pin is separate work"
+            "the host CLI 0.21.0 carries the judgment-only plan-review bar; an engine "
+            "linking 0.21.0, adopted between runs, retires this divergence"
         ),
     ),
     # onefollowup links its own plan store rather than the engine's: keyed by the linking

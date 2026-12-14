@@ -38,6 +38,11 @@ without the words presenting it as the run's applied record; `judging_codex.py` 
 * **A defect is still refused.** A task whose criterion does not prove its goal is refused,
   its project with it, while its sibling is attested, and a description carrying the defect
   is refused.
+* **Only judge content moves the bar.** Over that reviewed plan, the launch gate still holds
+  every review valid after a credential variable is appended to a judge variant's `unset_env`
+  in `oneharness.judge.toml`, a routing-only edit; after a one-word edit to the planner
+  persona's review text, which every bar read names with `--persona`, it refuses each task
+  and the project as void.
 """
 
 from __future__ import annotations
@@ -211,7 +216,16 @@ def _bar(bench_: Bench) -> str:
     answered = run(
         bench_,
         ".venv/bin/oneagentgraph",
-        *("run", "graphs/planner.yaml", "--judge-only", "--member", "worker", "--bar-fingerprint"),
+        *(
+            "run",
+            "graphs/planner.yaml",
+            "--judge-only",
+            "--member",
+            "worker",
+            "--persona",
+            "graphs/../personas/planner.yaml",
+            "--bar-fingerprint",
+        ),
     )
     assert answered.returncode == 0, answered.stdout + answered.stderr
     return answered.stdout.strip()
@@ -250,6 +264,19 @@ def _move_bar(bench_: Bench, label: str, to: str) -> None:
     text = graph.read_text(encoding="utf-8")
     assert f"label: {label}\n" in text, f"graphs/planner.yaml labels no judge {label}"
     graph.write_text(text.replace(f"label: {label}\n", f"label: {to}\n"), encoding="utf-8")
+
+
+def _gate_after_edit(bench_: Bench, plan: str, relative: str, old: str, new: str) -> list[str]:
+    """The launch gate's refusals for ``plan`` with the first ``old`` in the bench's
+    ``relative`` replaced by ``new``; the file is put back before this answers."""
+    path = bench_.checkout / relative
+    original = path.read_text(encoding="utf-8")
+    assert old in original, f"{relative} carries no {old!r}"
+    path.write_text(original.replace(old, new, 1), encoding="utf-8")
+    try:
+        return _gate(bench_, plan)
+    finally:
+        path.write_text(original, encoding="utf-8")
 
 
 def _copied(bench_: Bench, plan: str) -> str:
@@ -402,6 +429,11 @@ class Sequence(NamedTuple):
     predating: Review
     predating_tasks: dict[str, str]
     predating_gate: list[str]
+    predating_plan: str
+    #: The launch gate over that plan after a routing-only edit to the judges' harness config,
+    #: and after a one-word edit to the planner persona's review text.
+    routed_gate: list[str]
+    persona_gate: list[str]
 
 
 class SettledPlan(NamedTuple):
@@ -596,6 +628,20 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     assert attested.returncode == 0, attested.stdout + attested.stderr
     predating = _reviewed(bench_, predating_plan)
     predating_gate = _gate(bench_, predating_plan)
+    routed_gate = _gate_after_edit(
+        bench_,
+        predating_plan,
+        "oneharness.judge.toml",
+        '    "HELLOPATIENT_LINEAR_API_KEY",\n]',
+        '    "HELLOPATIENT_LINEAR_API_KEY",\n    "ORCHESTRATOR_WITHHELD_TOKEN",\n]',
+    )
+    persona_gate = _gate_after_edit(
+        bench_,
+        predating_plan,
+        "personas/planner.yaml",
+        "You are a principal engineer reviewing a plan",
+        "You are a principal engineer auditing a plan",
+    )
 
     boarded_settled = _settled_plan(bench_, f"settled-board-{tag}", boarded=True)
     own_settled = _settled_plan(bench_, f"settled-own-{tag}", boarded=False)
@@ -643,6 +689,9 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         predating,
         predating_tasks,
         predating_gate,
+        predating_plan,
+        routed_gate,
+        persona_gate,
     )
 
 
@@ -851,3 +900,27 @@ def test_a_task_attested_before_the_engines_review_is_not_judged_again_and_stays
     assert _refused_tasks(sequence.predating_gate, sequence.predating_tasks) == [], (
         sequence.predating_gate
     )
+
+
+def test_a_routing_only_edit_to_the_judges_leaves_every_review_standing(
+    sequence: Sequence,
+) -> None:
+    """Which credentials a judge withholds is how it is routed, not what it judges."""
+    assert _refused_tasks(sequence.routed_gate, sequence.predating_tasks) == [], (
+        sequence.routed_gate
+    )
+    assert not _refused_project(sequence.routed_gate, sequence.predating_plan), sequence.routed_gate
+
+
+def test_an_edit_to_the_planner_personas_review_text_voids_every_review(
+    sequence: Sequence,
+) -> None:
+    """The persona every review judges under is judge content: a one-word edit to it moves
+    the bar each review was recorded under, so the gate holds none of them valid."""
+    assert _refused_tasks(sequence.persona_gate, sequence.predating_tasks) == sorted(
+        sequence.predating_tasks
+    ), sequence.persona_gate
+    assert _refused_project(sequence.persona_gate, sequence.predating_plan), sequence.persona_gate
+    reviews = [reason for reason in sequence.persona_gate if ": plan-review" in reason]
+    assert reviews, sequence.persona_gate
+    assert all("void (bar-moved)" in reason for reason in reviews), reviews

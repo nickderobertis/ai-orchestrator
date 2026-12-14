@@ -496,7 +496,16 @@ def _bar(bench_: Bench) -> str:
     bar = run(
         bench_,
         ".venv/bin/oneagentgraph",
-        *("run", "graphs/planner.yaml", "--judge-only", "--member", "worker", "--bar-fingerprint"),
+        *(
+            "run",
+            "graphs/planner.yaml",
+            "--judge-only",
+            "--member",
+            "worker",
+            "--persona",
+            "graphs/../personas/planner.yaml",
+            "--bar-fingerprint",
+        ),
     )
     assert bar.returncode == 0, bar.stdout + bar.stderr
     return bar.stdout.strip()

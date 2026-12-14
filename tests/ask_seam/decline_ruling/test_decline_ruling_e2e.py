@@ -100,7 +100,7 @@ def _environment(tmp_path: Path) -> dict[str, str]:
 
 
 @pytest.fixture
-def held(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Held]:
+def held(tmp_path: Path, request: pytest.FixtureRequest, oneharness_bin: str) -> Iterator[Held]:
     """A launched run whose frontier is a human gate, so its channel outlives the launch.
 
     `--dag-graph off`, so the monitor raises nothing of its own on the channel these
@@ -111,6 +111,9 @@ def held(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Held]:
     named = re.sub(r"[^A-Za-z0-9]+", "-", request.node.name)[-48:].strip("-")
     run = f"decline-ruling-{named}"
     environment = _environment(tmp_path)
+    # The launch's plan-review bar read asks the real CLI's `config` through the stand-in,
+    # which delegates it to the binary this names.
+    environment["REAL_ONEHARNESS_BIN"] = oneharness_bin
     plan = tmp_path / "held.plan.json"
     plan.write_text(
         json.dumps(

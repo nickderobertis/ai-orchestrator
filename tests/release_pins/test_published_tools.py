@@ -22,8 +22,8 @@ import tomllib
 import pytest
 from published_tools import (
     NPM_TOOLS,
+    PINNED_PYPI_TOOLS,
     PUBLISHED_TOOLS,
-    PYPI_TOOLS,
     SEPARATELY_GATED_VERSION_FILES,
     PublishedTool,
 )
@@ -31,7 +31,7 @@ from published_tools import (
 from orchestrator.root import REPO_ROOT
 
 PUBLISHED_TOOL_IDS = [tool.distribution for tool in PUBLISHED_TOOLS]
-PYPI_TOOL_IDS = [tool.distribution for tool in PYPI_TOOLS]
+PINNED_PYPI_TOOL_IDS = [tool.distribution for tool in PINNED_PYPI_TOOLS]
 NPM_TOOL_IDS = [tool.distribution for tool in NPM_TOOLS]
 #: What a PyPI-resolved lockfile entry names as its source. Anything else — a git
 #: ref, a local path, a directory — is what this repository's pins exclude.
@@ -48,7 +48,7 @@ def _bun_lock_packages() -> dict[str, list[object]]:
     return packages
 
 
-@pytest.mark.parametrize("tool", PYPI_TOOLS, ids=PYPI_TOOL_IDS)
+@pytest.mark.parametrize("tool", PINNED_PYPI_TOOLS, ids=PINNED_PYPI_TOOL_IDS)
 def test_pyproject_pins_the_distribution_to_the_adopted_version(tool: PublishedTool) -> None:
     """`config/<tool>.version` is the pin, so the dependency spec may not drift from it."""
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -61,7 +61,7 @@ def test_pyproject_pins_the_distribution_to_the_adopted_version(tool: PublishedT
     )
 
 
-@pytest.mark.parametrize("tool", PYPI_TOOLS, ids=PYPI_TOOL_IDS)
+@pytest.mark.parametrize("tool", PINNED_PYPI_TOOLS, ids=PINNED_PYPI_TOOL_IDS)
 def test_the_lockfile_resolves_the_pin_from_pypi(tool: PublishedTool) -> None:
     """A pin is a published release only if the lockfile resolved it from PyPI."""
     lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))

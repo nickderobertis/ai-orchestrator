@@ -288,7 +288,16 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     bar = run(
         bench_,
         ".venv/bin/oneagentgraph",
-        *("run", "graphs/planner.yaml", "--judge-only", "--member", "worker", "--bar-fingerprint"),
+        *(
+            "run",
+            "graphs/planner.yaml",
+            "--judge-only",
+            "--member",
+            "worker",
+            "--persona",
+            "graphs/../personas/planner.yaml",
+            "--bar-fingerprint",
+        ),
     ).stdout.strip()
 
     driven_at_approval = status(bench_, finishing_run)["driven"]

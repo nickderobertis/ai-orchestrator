@@ -49,6 +49,8 @@
       "{workspaceRoot}/scripts/install-lock.sh",
       "{workspaceRoot}/scripts/nx-selection.sh",
       "{workspaceRoot}/scripts/nx.sh",
+      "{workspaceRoot}/scripts/phi-plugins.sh",
+      "{workspaceRoot}/scripts/phi-sealed-env.sh",
       "{workspaceRoot}/scripts/preserved-log.sh",
       "{workspaceRoot}/scripts/require-provisioned.sh",
       "{workspaceRoot}/scripts/workspace-install.sh",

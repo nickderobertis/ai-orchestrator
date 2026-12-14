@@ -161,7 +161,7 @@ a schema version, not a field to discover.
 omitted rather than zeroed when it was never measured.
 Everything said here about those fields was measured on records this host wrote
 under the 0.22.0 CLI and onejudge 0.19, and read off the tags as unchanged through
-the 0.22.0/0.20.0 upgrade, the 0.26.1/0.21.0 upgrade, the 0.26.1/0.22.0 upgrade, the 0.26.1/0.22.1 upgrade, the 0.26.1/0.22.2 upgrade, the 0.26.1/0.22.5 upgrade, the 0.26.1/0.23.1 upgrade, the 0.30.0/0.23.1 upgrade, the 0.30.0/0.23.2 upgrade, the 0.31.0/0.23.5 upgrade, the 0.33.0/0.24.1 upgrade, the 0.33.0/0.25.0 upgrade, the 0.33.0/0.27.0 upgrade , the 0.37.0/0.27.0 upgrade, the 0.37.0/0.29.0 upgrade, the 0.37.1/0.29.0 upgrade, the 0.37.1/0.29.1 upgrade, the 0.39.0/0.29.1 upgrade the 0.39.1/0.29.1 upgrade and the 0.40.0/0.29.1 upgrade (`config/oneharness.version` and
+the 0.22.0/0.20.0 upgrade, the 0.26.1/0.21.0 upgrade, the 0.26.1/0.22.0 upgrade, the 0.26.1/0.22.1 upgrade, the 0.26.1/0.22.2 upgrade, the 0.26.1/0.22.5 upgrade, the 0.26.1/0.23.1 upgrade, the 0.30.0/0.23.1 upgrade, the 0.30.0/0.23.2 upgrade, the 0.31.0/0.23.5 upgrade, the 0.33.0/0.24.1 upgrade, the 0.33.0/0.25.0 upgrade, the 0.33.0/0.27.0 upgrade , the 0.37.0/0.27.0 upgrade, the 0.37.0/0.29.0 upgrade, the 0.37.1/0.29.0 upgrade, the 0.37.1/0.29.1 upgrade, the 0.39.0/0.29.1 upgrade the 0.39.1/0.29.1 upgrade the 0.40.0/0.29.1 upgrade and the 0.40.1/0.29.1 upgrade (`config/oneharness.version` and
 `config/onejudge.version`); the pair before it is the boundary the older per-party
 accounting sat behind. What a run recorded *before* that pair reports is **not established
 here** — re-measure rather than assuming the shape carries backwards, and re-check
@@ -374,6 +374,11 @@ SBOM, and between `oneharness-core-v0.42.0` and `oneharness-core-v0.42.1` neithe
 It moved again to 0.40.0, which stores a domain declaration through `domain put`:
 `oneharness-cli` 0.40.0 is compiled against `oneharness-core` 0.43.0, read off its wheel's own
 SBOM, and between `oneharness-core-v0.42.1` and `oneharness-core-v0.43.0` neither
+`domain/usage.rs` nor `domain/history.rs` changes, so that report's own `SCHEMA_VERSION` stays
+`0.1` and the history format's stays `1.15`.
+It moved again to 0.40.1:
+`oneharness-cli` 0.40.1 is compiled against `oneharness-core` 0.43.1, read off its wheel's own
+SBOM, and between `oneharness-core-v0.43.0` and `oneharness-core-v0.43.1` neither
 `domain/usage.rs` nor `domain/history.rs` changes, so that report's own `SCHEMA_VERSION` stays
 `0.1` and the history format's stays `1.15`.
 `tests/test_engine_history_vocabulary.py` re-reads that latest move off the wheel and the two

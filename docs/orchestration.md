@@ -381,7 +381,7 @@ review-plan <source>:<project> [destination]` refreshes the plan, then runs `jus
 review-plan-records`, the planning run's `review` step exactly: `onepipeline plan review
 <plan> --kind plan-review --by review-plan --bar <bar> --launch-config
 config/onepipeline.launch.yaml`, whose bar is the planner member's fingerprint,
-`oneagentgraph run graphs/planner.yaml --judge-only --member worker --bar-fingerprint`. The
+`oneagentgraph run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint`. The
 engine offers its plan-edit hook, `scripts/review-plan-item.sh`, every open task whose
 `plan-review` attestation does not check `valid` under that bar, one at a time under `op:
 review`, then — when no task was refused and its own attestation is not valid — the
@@ -430,8 +430,10 @@ list each task's: `depends_on` is the ids of the tasks it depends on, `[]` for n
 store's own dependency edges, which `graph.json` holds whole, so a judge's ordering verdict
 rests on the plan's real edges; a plan the engine cannot load reviews nothing, at exit 2.
 Whether an attestation is `valid`, `void` with its reason, or `absent` is the store's
-answer: editing a task voids its attestation, and moving the bar — the planner graph's judge
-configuration — voids every one, so an edited plan is re-reviewed by running the recipe
+answer: editing a task voids its attestation, and moving the bar voids every one — what the
+bar covers, and what it leaves out, is oneagentgraph's to state, in its
+[bar fingerprint contract](https://github.com/nickderobertis/oneagentgraph/blob/v0.21.0/docs/contract.md),
+so an edited plan is re-reviewed by running the recipe
 again, which judges only what changed. Exit **0** is everything reviewed, **1** a judged
 refusal with nothing recorded for it, **2** something that could not be read or judged. A deliberate departure from a checklist rule is
 one `llmlint: ignore-file` line naming the rule and giving the reason, in the departing task

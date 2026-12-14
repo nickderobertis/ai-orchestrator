@@ -106,6 +106,8 @@ def _bar(bench: Bench) -> str:
         bench,
         ".venv/bin/oneagentgraph",
         *("run", "graphs/planner.yaml", "--judge-only", "--member", "worker"),
+        "--persona",
+        "graphs/../personas/planner.yaml",
         "--bar-fingerprint",
     )
     assert bar.returncode == 0, bar.stdout + bar.stderr

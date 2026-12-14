@@ -202,13 +202,15 @@ not evidence of what a dispatch reads. The installed binary is the source and
 `tests/test_linked_libraries.py` is what reads it: the npm platform package
 `onepipeline-cli` installs from npmjs.com through `bun.lock` ships a CycloneDX SBOM under
 its `sboms/` declaring one version per linked crate,
-and that gate reconciles this sentence against it on every gate run. The host pin remains 0.19.1 and the linked reader is
-0.20.1; the declared divergence records that difference. They have not always. In an earlier cycle they read 0.3.3 and 0.3.4, and what
+and that gate reconciles this sentence against it on every gate run. The host pin is 0.21.0,
+carrying the judgment-only plan-review bar, and the linked reader is 0.20.1;
+`tests/linked_divergences.py` declares the difference. They have not always agreed.
+In an earlier cycle they read 0.3.3 and 0.3.4, and what
 separated them is how long a cancelled process tree is left before Windows ends its
 job, that a member whose tree cannot be found is not a member proven idle, and — in
 0.3.3 — the conversation label and the oneharness-session pointer a member's turns
-are published with. They agree today because this host now reconciles every pin
-against what the engine release resolved rather than moving them one at a time. Both
+are published with. This host reconciles every pin against what the engine release
+resolved, declaring each divergence it keeps rather than moving them one at a time. Both
 read the shape below, which is the agreement that matters.
 
 **That last one is the case where such a gap is the whole story, and it is worth
@@ -240,7 +242,7 @@ does. That pair has been confused once already.
 That agreement is why the shape here moved in one change rather than two. The
 previous spelling put the role in a top-level `agent:` block, and 0.2.18 refused
 today's shape exactly as hard as the reverse: there is no alias, no flag, and no
-deprecation period in either direction. The pinned oneagentgraph 0.19.1 refuses the
+deprecation period in either direction. The pinned oneagentgraph 0.21.0 refuses the
 previous shape outright, naming the field to write instead:
 
 ```

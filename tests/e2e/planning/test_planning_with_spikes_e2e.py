@@ -201,6 +201,8 @@ def _bar(bench: Bench) -> str:
         "--judge-only",
         "--member",
         "worker",
+        "--persona",
+        "graphs/../personas/planner.yaml",
         "--bar-fingerprint",
         seconds=120,
     )

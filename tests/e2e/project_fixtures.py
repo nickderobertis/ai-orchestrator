@@ -682,7 +682,14 @@ def review_bar() -> str:
     """The bar a plan review attests under: the planner member's judge fingerprint."""
     return subprocess.run(
         [str(REPO_ROOT / ".venv" / "bin" / "oneagentgraph"), "run", "graphs/planner.yaml"]
-        + ["--judge-only", "--member", "worker", "--bar-fingerprint"],
+        + [
+            "--judge-only",
+            "--member",
+            "worker",
+            "--persona",
+            "graphs/../personas/planner.yaml",
+            "--bar-fingerprint",
+        ],
         cwd=REPO_ROOT,
         text=True,
         capture_output=True,

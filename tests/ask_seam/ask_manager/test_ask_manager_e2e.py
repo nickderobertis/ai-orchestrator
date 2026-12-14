@@ -173,7 +173,7 @@ def _environment(tmp_path: Path) -> dict[str, str]:
 
 
 @pytest.fixture
-def asked(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Asked]:
+def asked(tmp_path: Path, request: pytest.FixtureRequest, oneharness_bin: str) -> Iterator[Asked]:
     """A launched run whose frontier is a human gate, so its channel outlives the launch.
 
     `--dag-graph off` deliberately: with this host's observer graph attached, the monitor
@@ -191,6 +191,9 @@ def asked(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Asked]:
     named = re.sub(r"[^A-Za-z0-9]+", "-", request.node.name)[-48:].strip("-")
     run = RunId(f"ask-manager-{named}")
     environment = _environment(tmp_path)
+    # The launch's plan-review bar read asks the real CLI's `config` through the stand-in,
+    # which delegates it to the binary this names.
+    environment["REAL_ONEHARNESS_BIN"] = oneharness_bin
     plan = tmp_path / "asked.plan.json"
     plan.write_text(
         json.dumps(

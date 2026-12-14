@@ -90,7 +90,16 @@ TARGET = "lint-llm-diff"
 NATIVE = "llmlint-resolution"
 PLAN = f"authoring:{NATIVE}"
 #: The planner graph's bar, read as every consumer reads it.
-BAR_READ = ("run", "graphs/planner.yaml", "--judge-only", "--member", "worker", "--bar-fingerprint")
+BAR_READ = (
+    "run",
+    "graphs/planner.yaml",
+    "--judge-only",
+    "--member",
+    "worker",
+    "--persona",
+    "graphs/../personas/planner.yaml",
+    "--bar-fingerprint",
+)
 #: What the plan store's project-creating call writes its arguments to, when asked to.
 RECORD_CREATE_ENV = "LLMLINT_RESOLUTION_RECORD_CREATE"
 #: A config the real `llmlint validate` refuses, which ends the pre-push gate there.
@@ -509,6 +518,44 @@ def test_the_review_bar_is_read_through_the_checkouts_own_llmlint(copy: Copy) ->
 
     assert reviewed.returncode == 0, reviewed.stdout + reviewed.stderr
     assert copy.host.judge_calls() == before, "a record was judged again under another bar"
+
+    routing = copy.root / "oneharness.judge.toml"
+    persona = copy.root / "personas/planner.yaml"
+    original_routing = routing.read_text(encoding="utf-8")
+    original_persona = persona.read_text(encoding="utf-8")
+    try:
+        routing.write_text(
+            original_routing.replace("unset_env = [", 'unset_env = ["BAR_TEST_CREDENTIAL",', 1),
+            encoding="utf-8",
+        )
+        unchanged = copy.run(
+            "scripts/plan-attestation-check.sh", stdin=json.dumps({"project": PLAN})
+        )
+        assert unchanged.returncode == 0, unchanged.stdout + unchanged.stderr
+        assert not [
+            item
+            for item in json.loads(unchanged.stdout)["refusals"]
+            if "plan-review" in item["reason"]
+        ]
+        prefix, review = original_persona.split("  persona: |", 1)
+        word = review.split()[0]
+        persona.write_text(
+            prefix + "  persona: |" + review.replace(word, word + "changed", 1), encoding="utf-8"
+        )
+        changed_bar = copy.run(".venv/bin/oneagentgraph", *BAR_READ, env=copy.venv_first())
+        assert changed_bar.returncode == 0, changed_bar.stderr
+        assert changed_bar.stdout.strip() != bar
+        invalidated = copy.run(
+            "scripts/plan-attestation-check.sh", stdin=json.dumps({"project": PLAN})
+        )
+        assert invalidated.returncode == 0, invalidated.stdout + invalidated.stderr
+        assert any(
+            "plan-review" in refusal["reason"]
+            for refusal in json.loads(invalidated.stdout)["refusals"]
+        ), invalidated.stdout
+    finally:
+        routing.write_text(original_routing, encoding="utf-8")
+        persona.write_text(original_persona, encoding="utf-8")
     copy.host.untouched()
 
 
