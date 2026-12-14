@@ -202,8 +202,9 @@ not evidence of what a dispatch reads. The installed binary is the source and
 `tests/test_linked_libraries.py` is what reads it: the npm platform package
 `onepipeline-cli` installs from npmjs.com through `bun.lock` ships a CycloneDX SBOM under
 its `sboms/` declaring one version per linked crate,
-and that gate reconciles this sentence against it on every gate run. The host pin is 0.21.0,
-and the linked reader is 0.21.0, both carrying the judgment-only plan-review bar.
+and that gate reconciles this sentence against it on every gate run. The host CLI uses the release named in
+`config/oneagentgraph.version`, and the linked reader is 0.21.0, both carrying the
+judgment-only plan-review bar.
 They have not always agreed. In an earlier cycle they read 0.3.3 and 0.3.4, and what
 separated them is how long a cancelled process tree is left before Windows ends its
 job, that a member whose tree cannot be found is not a member proven idle, and — in
@@ -241,7 +242,7 @@ does. That pair has been confused once already.
 That agreement is why the shape here moved in one change rather than two. The
 previous spelling put the role in a top-level `agent:` block, and 0.2.18 refused
 today's shape exactly as hard as the reverse: there is no alias, no flag, and no
-deprecation period in either direction. The pinned oneagentgraph 0.21.0 refuses the
+deprecation period in either direction. The pinned oneagentgraph 0.21.1 refuses the
 previous shape outright, naming the field to write instead:
 
 ```

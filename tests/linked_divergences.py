@@ -39,6 +39,15 @@ ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
 #: `RECONCILED_FAMILIES` keys it, and the plan store onefollowup links under
 #: `ONEFOLLOWUP_PLAN_STORE`.
 DECLARED_DIVERGENCES: dict[str, Divergence] = {
+    "oneagentgraph": Divergence(
+        linked="0.21.0",
+        pinned="0.21.1",
+        because=(
+            "this host's scripts/review-plan-item.sh uses oneagentgraph run --judge-only "
+            "and needs 0.21.1 to present the judged plan as material under evaluation; "
+            "no adopted engine links that release yet"
+        ),
+    ),
     "onejudge": Divergence(
         linked="0.29.3",
         pinned="0.29.1",

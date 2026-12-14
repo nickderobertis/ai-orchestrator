@@ -27,7 +27,7 @@
 # remembered: tests/e2e/launch_monitor_observer/test_observer_graph_liveness_e2e.py reads
 # the paced fields, the note and `idle_compact` back off a real launch, and the range is
 # re-read off the pinned binary at each adoption, which refuses 0 and 15 by naming it.
-# oneagentgraph 0.21.0 reads 1 through 14.
+# oneagentgraph 0.21.1 reads 1 through 14.
 version: 12
 name: dag-scope
 members:
