@@ -58,18 +58,4 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
             "linking onetaskgraph 0.20.0, adopted between runs, retires it"
         ),
     ),
-    "onevcs": Divergence(
-        linked="0.73.7",
-        pinned="0.73.5",
-        because=(
-            "the adopted engine 0.136.0 links onevcs 0.73.7 for the commit-pinned file links "
-            "each dispatch's `skills-linked` record carries and for reading a landing that "
-            "retired its branch as landed, while this host's CLI stays at 0.73.5, the release "
-            "whose check watch reads each check execution once; the adoption that moved the "
-            "engine was told not to move this pin because the onevcs registry is host-wide, and "
-            "both releases state registry schema 7, so neither migrates the registry the other "
-            "reads (`tests/test_engine_contracts.py`); an adoption moving `config/onevcs.version` "
-            "to the linked release, between runs and against every live run's engine, retires it"
-        ),
-    ),
 }

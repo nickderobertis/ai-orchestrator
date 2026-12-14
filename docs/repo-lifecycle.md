@@ -18,7 +18,7 @@ that source on every `just check` rather than restated: **`onepipeline` v0.136.0
 and the copy `just publish-branch`, `just repo-recover` and `just integrate` land
 through, since all three run the engine's own landing verbs, each supervised as its
 manager's work. The other manager verbs — `just recoverable`, `just work-status` — run
-the `onevcs` CLI `config/onevcs.version` pins, 0.73.5, one patch behind the linked copy.
+the `onevcs` CLI `config/onevcs.version` pins, 0.73.7, matching the linked copy.
 `tests/test_linked_libraries.py` holds that CLI to the engine's linked library, and the
 UI to the same engine. Read a version with the tool beside it: each pin
 governs a different artifact. Re-read the source before trusting a claim here against
