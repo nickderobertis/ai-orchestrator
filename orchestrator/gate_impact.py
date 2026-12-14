@@ -11,6 +11,13 @@ that record back and never measures anything itself. This module is the one sour
 the record's shape, the command line and the scratch registry: its writer and its
 reader are both here, over the one :class:`Record` declaration.
 
+Records with non-empty leftovers are also kept beside the push file as
+``gate-host-impact-push-<push-id>.json``; a later clean push never removes them.
+Each top-level leftover carries its kind (file or directory), UTC ISO 8601
+modification time (``mtime``), and full ``lstat`` mode (type and permission bits),
+alongside its path, recursive entry count and allocated bytes. The leftovers report
+names the kept record and each entry's kind and modification time.
+
 **The measurement, and its exceptions.** Every other description of these figures
 points here rather than restating them.
 
@@ -67,6 +74,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from types import FrameType
 from typing import Any, NewType, TextIO, assert_never
@@ -88,7 +96,7 @@ __all__ = [
 ]
 
 #: The record's own version, written into it and required of it.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 #: How often the root is sampled while the gate runs, in seconds.
 SAMPLE_SECONDS = 5
 #: The longest the recorder waits for leaked processes to exit before TERM, in seconds.
@@ -174,6 +182,13 @@ class PeakEntry:
     bytes: int
 
 
+class LeftoverKind(enum.StrEnum):
+    """The file type reported for a leftover top-level entry."""
+
+    FILE = "file"
+    DIRECTORY = "directory"
+
+
 @dataclass(frozen=True)
 class LeftoverEntry:
     """One leftover top-level entry, with every entry beneath it."""
@@ -181,6 +196,23 @@ class LeftoverEntry:
     path: str
     entries: int
     bytes: int
+    kind: LeftoverKind
+    #: UTC ISO 8601 modification time of the top-level entry, before cleanup.
+    mtime: str
+    #: Full lstat mode, including file type and permission bits.
+    mode: int
+
+    @classmethod
+    def capture(cls, path: Path, name: str, entries: int, size: int) -> LeftoverEntry:
+        info = path.lstat()
+        return cls(
+            name,
+            entries,
+            size,
+            LeftoverKind.DIRECTORY if stat.S_ISDIR(info.st_mode) else LeftoverKind.FILE,
+            datetime.fromtimestamp(info.st_mtime, UTC).isoformat(),
+            info.st_mode,
+        )
 
 
 @dataclass(frozen=True)
@@ -242,6 +274,7 @@ _JSON_TYPES: dict[str, tuple[type, ...]] = {
     "float": (int, float),
     "str": (str,),
     "StoppedBy": (str,),
+    "LeftoverKind": (str,),
     "PushId": (str,),
 }
 
@@ -273,6 +306,13 @@ def _fields(cls: type, document: object, what: str) -> dict[str, Any]:
             except ValueError as error:
                 raise ValueError(
                     f"{what}'s {name} is {value!r}, which is no way to stop"
+                ) from error
+        if annotation == "LeftoverKind":
+            try:
+                values[name] = LeftoverKind(str(value))
+            except ValueError as error:
+                raise ValueError(
+                    f"{what}'s {name} is {value!r}, which is no leftover kind"
                 ) from error
     return values
 
@@ -776,11 +816,11 @@ def count_leftovers(tmp: Path, registered: list[Path]) -> Leftovers:
             uv_locks += 1
             continue
         allocated = _allocated(child)
-        top.append(LeftoverEntry(child.name, allocated.entries, allocated.bytes))
+        top.append(LeftoverEntry.capture(child, child.name, allocated.entries, allocated.bytes))
     for path in registered:
         allocated = _allocated(path)
         if allocated.entries:
-            top.append(LeftoverEntry(str(path), allocated.entries, allocated.bytes))
+            top.append(LeftoverEntry.capture(path, str(path), allocated.entries, allocated.bytes))
     top.sort(key=lambda entry: (-entry.bytes, -entry.entries, entry.path))
     return Leftovers(
         sum(entry.entries for entry in top),
@@ -1096,6 +1136,8 @@ def _record(
                 file=err,
             )
         else:
+            if record.leftover_entries:
+                destinations.append(destination.with_name(f"{destination.stem}-{push}.json"))
             destinations.append(destination)
     if summary is not None:
         destinations.append(summary)
@@ -1137,14 +1179,15 @@ def _measure(figure: Figure, record: Record) -> Measurement:
     """The value and detail ``figure`` reports from ``record``."""
     match figure:
         case Figure.LEFTOVERS:
-            largest = "; ".join(
-                f"{entry.path} ({entry.entries} entries, {entry.bytes} B)"
+            largest = "\n".join(
+                f"{entry.path} ({entry.kind}, modified {entry.mtime}, "
+                f"{entry.entries} entries, {entry.bytes} B)"
                 for entry in record.leftover_top
             )
             return Measurement(
                 record.leftover_entries,
                 f"{record.leftover_bytes} B left; {record.excluded_uv_locks} zero-byte uv "
-                f"lock(s) not counted; largest: {largest or 'none'}",
+                f"lock(s) not counted; largest:\n{largest or 'none'}",
             )
         case Figure.PEAK_TEMP_DISK:
             largest = "; ".join(f"{entry.path} ({entry.bytes} B)" for entry in record.peak_top)
@@ -1216,6 +1259,9 @@ def report(figure: Figure) -> None:
             f"not this one ({push}), so this push's gate impact is unknown; {AGAIN}"
         )
     measured = _measure(figure, record)
+    if figure == Figure.LEFTOVERS and record.leftover_entries:
+        kept = path.with_name(f"{path.stem}-{push}.json")
+        measured = Measurement(measured.value, f"kept record: {kept}\n{measured.detail}")
     try:
         Path(result).write_text(json.dumps(dataclasses.asdict(measured)) + "\n", encoding="utf-8")
     except OSError as error:

@@ -535,7 +535,11 @@ def test_files_a_leaked_process_removes_when_stopped_are_still_counted(host: Hos
     assert pushed.value("gate-leaked-processes") == 1, pushed.stdout
     assert pushed.leaked[pid].stopped_by == StoppedBy.TERM, pushed.record
     assert pushed.value("gate-leftovers") == 2, pushed.stdout
-    assert "mine (2 entries" in pushed.detail("gate-leftovers"), pushed.stdout
+    entry = pushed.record.leftover_top[0]
+    assert f"mine (directory, modified {entry.mtime}" in pushed.stdout, pushed.stdout
+    kept = host.record.with_name(f"{host.record.stem}-{pushed.record.push}.json")
+    assert str(kept) in pushed.stdout, pushed.stdout
+    assert kept.read_text(encoding="utf-8") == host.record.read_text(encoding="utf-8")
     host.assert_clean()
 
 
@@ -629,7 +633,7 @@ def test_registered_scratch_outside_tmpdir_is_counted_and_removed(host: Host) ->
     assert pushed.returncode == 1, pushed.stdout + pushed.stderr
     assert pushed.value("gate-leftovers") == 2, pushed.stdout
     assert pushed.record.leftover_top[0].path == str(outside), pushed.record
-    assert f"{outside} (2 entries" in pushed.detail("gate-leftovers"), pushed.stdout
+    assert f"{outside} (directory, modified " in pushed.detail("gate-leftovers"), pushed.stdout
     host.assert_clean(outside)
 
 

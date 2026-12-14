@@ -65,7 +65,7 @@ def _nothing_outlives_the_test(tmp_path: Path) -> Iterator[None]:
 def _record(**changes: object) -> Record:
     # Any, because each key's value is checked by the dataclass's own field type.
     values: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "push": "push-1",
         "exit_status": 0,
         "sample_seconds": 5,
@@ -76,7 +76,9 @@ def _record(**changes: object) -> Record:
         "leftover_entries": 2,
         "leftover_bytes": 8192,
         "excluded_uv_locks": 1,
-        "leftover_top": [LeftoverEntry("left", 2, 8192)],
+        "leftover_top": [
+            LeftoverEntry("left", 2, 8192, "file", "2026-01-02T03:04:05+00:00", 0o100640)
+        ],
         "settle_seconds": 10,
         "leaked": [Leaked(41, 1, "sleep 9", StoppedBy.TERM)],
     }
@@ -134,6 +136,16 @@ def _summary(path: Path) -> Record:
 def test_a_record_round_trips_through_its_one_declaration() -> None:
     record = _record()
     assert Record.from_json(record.to_json()) == record
+    assert json.loads(record.to_json())["leftover_top"] == [
+        {
+            "path": "left",
+            "entries": 2,
+            "bytes": 8192,
+            "kind": "file",
+            "mtime": "2026-01-02T03:04:05+00:00",
+            "mode": 0o100640,
+        }
+    ]
     assert list(json.loads(record.to_json())) == [
         "schema_version",
         "push",
@@ -168,7 +180,7 @@ def test_a_record_that_is_not_one_is_refused(text: str, why: str) -> None:
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        ({"schema_version": 2}, "it is schema_version 2, not 1"),
+        ({"schema_version": 1}, "it is schema_version 1, not 2"),
         ({"samples": True}, "the record's samples is True, which is not int"),
         ({"push": 3}, "the record's push is 3, which is not PushId"),
         ({"leaked": {}}, "the record's leaked is {}, which is not list"),
@@ -516,7 +528,8 @@ def reporting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         (
             "leftovers",
             2,
-            "8192 B left; 1 zero-byte uv lock(s) not counted; largest: left (2 entries, 8192 B)",
+            "8192 B left; 1 zero-byte uv lock(s) not counted; largest:\n"
+            "left (file, modified 2026-01-02T03:04:05+00:00, 2 entries, 8192 B)",
         ),
         (
             "peak-temp-disk",
@@ -536,6 +549,10 @@ def test_each_figure_is_reported_from_the_record(
     reporting: Path, figure: str, value: float, detail: str
 ) -> None:
     assert gate_impact.main(["report", figure]) == 0
+    if figure == "leftovers":
+        path = gate_impact.push_file()
+        assert path is not None
+        detail = f"kept record: {path.with_name('gate-host-impact-push-push-1.json')}\n{detail}"
     assert json.loads(reporting.read_text(encoding="utf-8")) == {"value": value, "detail": detail}
 
 
@@ -1233,3 +1250,86 @@ def test_a_gate_ignoring_its_stop_is_escalated_once_its_caller_dies(tmp_path: Pa
     assert record.exit_status == 128 + signal.SIGKILL, record
     assert not registered.exists()
     assert _roots(tmp_path) == []
+
+
+def test_leftover_evidence_survives_a_following_clean_gate(tmp_path: Path) -> None:
+    state = tmp_path / "state" / "ai-orchestrator"
+    kept = state / "gate-host-impact-push-dirty.json"
+    gate = (
+        'touch "$TMPDIR/empty-file"; mkdir "$TMPDIR/empty-directory"; '
+        'chmod 640 "$TMPDIR/empty-file"; chmod 750 "$TMPDIR/empty-directory"; '
+        'touch -m -d "2026-01-02 03:04:05 UTC" '
+        '"$TMPDIR/empty-file" "$TMPDIR/empty-directory"'
+    )
+    ran = _recorder(tmp_path, "run", "--push", "dirty", "--", "bash", "-c", gate)
+    assert ran.returncode == 0, ran.stderr
+    document = json.loads(kept.read_text(encoding="utf-8"))
+    entries = {entry["path"]: entry for entry in document["leftover_top"]}
+    for name, kind, mode in [
+        ("empty-file", "file", 0o100640),
+        ("empty-directory", "directory", 0o40750),
+    ]:
+        assert entries[name]["kind"] == kind
+        assert entries[name]["mtime"] == "2026-01-02T03:04:05+00:00"
+        assert entries[name]["mode"] == mode
+        assert entries[name]["entries"] == 1
+    result = tmp_path / "result.json"
+    reported = _recorder(
+        tmp_path,
+        "report",
+        "leftovers",
+        ORCHESTRATOR_GATE_PUSH="dirty",
+        ONEBUDGETSPEC_RESULT=str(result),
+    )
+    assert reported.returncode == 0, reported.stderr
+    detail = json.loads(result.read_text(encoding="utf-8"))["detail"]
+    assert str(kept) in detail
+    for name, kind in [("empty-file", "file"), ("empty-directory", "directory")]:
+        assert f"{name} ({kind}, modified 2026-01-02T03:04:05+00:00" in detail
+    before = kept.read_bytes()
+    clean = _recorder(tmp_path, "run", "--push", "clean", "--", "true")
+    assert clean.returncode == 0, clean.stderr
+    assert kept.read_bytes() == before
+    assert _summary(state / "gate-host-impact-push.json").leftover_entries == 0
+    assert not (state / "gate-host-impact-push-clean.json").exists()
+
+
+def test_an_unwritable_kept_record_does_not_prevent_the_primary_record(tmp_path: Path) -> None:
+    state = tmp_path / "state" / "ai-orchestrator"
+    kept = state / "gate-host-impact-push-blocked.json"
+    kept.mkdir(parents=True)
+    ran = _recorder(
+        tmp_path,
+        "run",
+        "--push",
+        "blocked",
+        "--",
+        "bash",
+        "-c",
+        'touch "$TMPDIR/empty-file"; mkdir "$TMPDIR/empty-directory"',
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert f"the record could not be written to {kept}" in ran.stderr
+    record = _summary(state / "gate-host-impact-push.json")
+    assert record.push == "blocked"
+    assert record.leftover_entries == 2
+    result = tmp_path / "result.json"
+    reported = _recorder(
+        tmp_path,
+        "report",
+        "leftovers",
+        ORCHESTRATOR_GATE_PUSH="blocked",
+        ONEBUDGETSPEC_RESULT=str(result),
+    )
+    assert reported.returncode == 0, reported.stderr
+    document = json.loads(result.read_text(encoding="utf-8"))
+    assert document["value"] == 2
+    assert "empty-file (file, modified " in document["detail"]
+    assert "empty-directory (directory, modified " in document["detail"]
+
+
+def test_a_record_with_an_unknown_leftover_kind_is_refused() -> None:
+    document = json.loads(_record().to_json())
+    document["leftover_top"][0]["kind"] = "socket"
+    with pytest.raises(ValueError, match="which is no leftover kind"):
+        Record.from_json(json.dumps(document))
