@@ -221,7 +221,11 @@ def asked(tmp_path: Path, request: pytest.FixtureRequest, oneharness_bin: str) -
         encoding="utf-8",
     )
     launch = just(
-        "orchestrate", project_from_plan(plan), "--dag-graph", "off", environment=environment
+        "orchestrate",
+        project_from_plan(plan, environment=environment),
+        "--dag-graph",
+        "off",
+        environment=environment,
     )
     assert launch.returncode == 0, f"the launch failed:\n{launch.stdout}\n{launch.stderr}"
     assert (Path(environment["ONEPIPELINE_RUNS_DIR"]) / run).is_dir(), (
@@ -773,7 +777,12 @@ def dispatched_turns(
         ),
         encoding="utf-8",
     )
-    launch = just("orchestrate", project_from_plan(plan), environment=environment, seconds=300)
+    launch = just(
+        "orchestrate",
+        project_from_plan(plan, environment=environment),
+        environment=environment,
+        seconds=300,
+    )
     try:
         assert launch.returncode == 0, f"the launch did not settle:\n{launch.stdout}{launch.stderr}"
         assert turns.is_file(), f"no harness turn was recorded at {turns}"

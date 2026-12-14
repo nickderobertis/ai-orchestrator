@@ -880,9 +880,9 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 #: third dependent appears — and it is the shape that survived the split collapsing,
 #: because it never counted the cores in the first place.
 LINKED_HARNESS_CORES = (
-    LinkedCore(dependent="oneagentgraph", dependent_version="0.20.1", core="0.42.1"),
-    LinkedCore(dependent="onejudge", dependent_version="0.29.2", core="0.42.1"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.135.2", core="0.42.1"),
+    LinkedCore(dependent="oneagentgraph", dependent_version="0.21.0", core="0.43.1"),
+    LinkedCore(dependent="onejudge", dependent_version="0.29.3", core="0.43.1"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.136.0", core="0.43.1"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1045,18 +1045,18 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
     linked="0.134.0",
-    pinned="0.135.2",
+    pinned="0.136.0",
     because=(
-        "main's engine 0.135.2 adoption (9f5389e6) introduced this mismatch; adopting "
+        "the adopted engine 0.136.0 retains this mismatch; adopting "
         "the host UI API pin is separate work. onepipeline-api-cli 0.100.0 is the newest "
         "published read API, the release whose Task "
         "tab links each plan-task skill to what its worker received, and links the engine "
-        "0.134.0, while the dispatching engine is 0.135.2, which links the tracker-stable "
+        "0.134.0, while the dispatching engine is 0.136.0, which links the tracker-stable "
         "plan-review digest and adds a plan's registered "
         "outputs beside its tasks and leaves the `schemas/events.json` version unchanged, which "
         "`tests/test_engine_contracts.py` reads at both tags, so the 0.100.0 "
         "reader reads every record the dispatching engine writes; an onepipeline-api-cli "
-        "release linking 0.135.2, adopted between runs, retires it"
+        "release linking 0.136.0, adopted between runs, retires it"
     ),
 )
 
@@ -1381,7 +1381,7 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     adoption recorded here but one — so a reader who measured the sibling's own wheel
     would be measuring an artifact no dispatch loads. On this adoption `onejudge-cli` and
     `oneagentgraph-cli` resolved 0.40.0 and 0.43.1 respectively, while the engine links
-    0.42.1 for both — separate artifacts, not a contract.
+    0.43.1 for both — separate artifacts, not a contract.
 
     Written as the pairing rather than as an inequality. An inequality would go green on
     a build where both moved together, which is the reading it exists to deny, and would
@@ -1398,8 +1398,8 @@ def test_a_siblings_own_cli_wheel_is_not_evidence_about_what_a_dispatch_runs() -
     }
 
     assert measured == {
-        "oneagentgraph-cli": ("0.43.1", "0.42.1"),
-        "onejudge-cli": ("0.40.0", "0.42.1"),
+        "oneagentgraph-cli": ("0.43.1", "0.43.1"),
+        "onejudge-cli": ("0.40.0", "0.43.1"),
     }, (
         f"this host measures (sibling CLI wheel's own core, engine's core) as {measured}, "
         "not the pair this check was written against. Re-read what is installed now and "

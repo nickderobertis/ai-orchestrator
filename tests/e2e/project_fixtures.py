@@ -241,7 +241,13 @@ def written_as_planned(root: Path, plan: Mapping[str, Any], native_id: str | Non
         os.environ.update(saved)
 
 
-def local_project(content: str, name: str, *, approve: bool = True) -> str:
+def local_project(
+    content: str,
+    name: str,
+    *,
+    approve: bool = True,
+    environment: Mapping[str, str] | None = None,
+) -> str:
     """Write one unique authoring project, with its design document approved, and answer its id.
 
     **The approval is part of what a launchable project is**, which is why it is here and
@@ -281,7 +287,7 @@ def local_project(content: str, name: str, *, approve: bool = True) -> str:
     )
     _designed(native)
     if approve:
-        approved(project)
+        approved(project, environment)
     return project
 
 
@@ -677,9 +683,10 @@ def resolving(project: str, base: Mapping[str, str] | None = None) -> dict[str, 
     return boundary_home.environment(environment, home)
 
 
-@functools.cache
-def review_bar() -> str:
+def review_bar(environment: Mapping[str, str] | None = None) -> str:
     """The bar a plan review attests under: the planner member's judge fingerprint."""
+    env = dict(os.environ if environment is None else environment)
+    env["PATH"] = f"{REPO_ROOT / '.venv' / 'bin'}{os.pathsep}{env['PATH']}"
     return subprocess.run(
         [str(REPO_ROOT / ".venv" / "bin" / "oneagentgraph"), "run", "graphs/planner.yaml"]
         + [
@@ -691,6 +698,8 @@ def review_bar() -> str:
             "--bar-fingerprint",
         ],
         cwd=REPO_ROOT,
+        # Match plan-attestation-check.sh: llmlint's resolved release is part of the bar.
+        env=env,
         text=True,
         capture_output=True,
         check=True,
@@ -716,10 +725,11 @@ def attested_reviewed(project: str, environment: Mapping[str, str] | None = None
         check=True,
     )
     records = [("task", held["id"]) for held in json.loads(listed.stdout)["items"]]
+    bar = review_bar(env)
     for kind, item in [*records, ("project", project)]:
         done = subprocess.run(
             [str(ONETASKGRAPH_BIN), kind, "attest", item, "--kind", "plan-review"]
-            + ["--by", "review-plan", "--bar", review_bar(), *engine_writeback_keys.excludes()]
+            + ["--by", "review-plan", "--bar", bar, *engine_writeback_keys.excludes()]
             + ["--no-interactive"],
             cwd=REPO_ROOT,
             env=env,
@@ -732,7 +742,7 @@ def attested_reviewed(project: str, environment: Mapping[str, str] | None = None
     return project
 
 
-def approved(project: str) -> str:
+def approved(project: str, environment: Mapping[str, str] | None = None) -> str:
     """Make ``project`` launchable: every record reviewed, its design document approved.
 
     `just orchestrate`'s registered check refuses a plan unless every task and the project
@@ -741,7 +751,7 @@ def approved(project: str) -> str:
     (:func:`attested_reviewed`); the approval through :func:`approve_design`, the adapter
     the engine runs when a person answers Approve. Answers the project's id.
     """
-    environment = resolving(project)
+    environment = resolving(project, environment)
     attested_reviewed(project, environment)
     approve_design(project, environment)
     return project
@@ -968,9 +978,20 @@ def designed(
         raise AssertionError(f"the fixture's design document was not created: {created.stderr}")
 
 
-def project_from_plan(plan: Path, name: str | None = None, *, approve: bool = True) -> str:
+def project_from_plan(
+    plan: Path,
+    name: str | None = None,
+    *,
+    approve: bool = True,
+    environment: Mapping[str, str] | None = None,
+) -> str:
     """Store a JSON plan as a local project through the committed source layout."""
-    return local_project(plan.read_text(encoding="utf-8"), name or plan.stem, approve=approve)
+    return local_project(
+        plan.read_text(encoding="utf-8"),
+        name or plan.stem,
+        approve=approve,
+        environment=environment,
+    )
 
 
 def reviewed(project: str) -> str:

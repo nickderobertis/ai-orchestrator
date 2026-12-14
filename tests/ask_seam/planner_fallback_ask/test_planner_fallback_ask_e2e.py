@@ -174,7 +174,11 @@ def launched(tmp_path: Path, oneharness_bin: str) -> Iterator[Launched]:
     # llmlint: ignore-end[modern_domain_modeling]
 
     launch = just(
-        "orchestrate", project_from_plan(plan), "--dag-graph", "off", environment=environment
+        "orchestrate",
+        project_from_plan(plan, environment=environment),
+        "--dag-graph",
+        "off",
+        environment=environment,
     )
 
     assert launch.returncode == 0, f"the launch failed:\n{launch.stdout}\n{launch.stderr}"

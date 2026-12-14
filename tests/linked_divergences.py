@@ -40,20 +40,11 @@ ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
 #: `ONEFOLLOWUP_PLAN_STORE`.
 DECLARED_DIVERGENCES: dict[str, Divergence] = {
     "onejudge": Divergence(
-        linked="0.29.2",
+        linked="0.29.3",
         pinned="0.29.1",
         because=(
-            "main's engine 0.135.2 adoption (9f5389e6) introduced this mismatch; "
+            "the adopted engine 0.136.0 retains this mismatch; "
             "adopting the host's onejudge pin is separate work"
-        ),
-    ),
-    "oneagentgraph": Divergence(
-        linked="0.20.1",
-        pinned="0.21.0",
-        because=(
-            "main's engine 0.135.2 adoption (9f5389e6) introduced this mismatch; "
-            "the host CLI 0.21.0 carries the judgment-only plan-review bar; an engine "
-            "linking 0.21.0, adopted between runs, retires this divergence"
         ),
     ),
     # onefollowup links its own plan store rather than the engine's: keyed by the linking
@@ -68,10 +59,10 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         ),
     ),
     "onevcs": Divergence(
-        linked="0.73.6",
+        linked="0.73.7",
         pinned="0.73.5",
         because=(
-            "the adopted engine 0.135.2 links onevcs 0.73.6 for the commit-pinned file links "
+            "the adopted engine 0.136.0 links onevcs 0.73.7 for the commit-pinned file links "
             "each dispatch's `skills-linked` record carries and for reading a landing that "
             "retired its branch as landed, while this host's CLI stays at 0.73.5, the release "
             "whose check watch reads each check execution once; the adoption that moved the "

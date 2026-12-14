@@ -253,7 +253,7 @@ def _launched(
     )
     launch = _just(
         "orchestrate",
-        project_from_plan(plan),
+        project_from_plan(plan, environment=environment),
         "--dag-graph",
         "off",
         *flags,
