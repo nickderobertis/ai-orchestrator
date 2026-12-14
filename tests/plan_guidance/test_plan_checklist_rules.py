@@ -8,14 +8,17 @@ a time. A check stated in both drifts, and two tiers judging one property refuse
 other's wording, so this holds the split: the moved checks stay out of the bar, the ones
 that need judgment stay in it, the checklist's own rules are exactly the ones the planner's
 judge gave up, plus the two that make a plan state what the fragment rules judge, plus the one
-that asks which side of a contract owns each decision it encodes, and none of
+that asks which side of a contract owns each decision it encodes, plus the one that holds
+every plan document, its registered outputs among them, to the plan as it now stands, and none of
 their wording is copied into the documents that instruct a planner, which name each rule
 instead.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 from typing import Any
 
 import pytest
@@ -34,7 +37,8 @@ BUDGETS_DOC = "docs/budgets.md"
 #: before it: which side of a contract owns the knowledge each decision it encodes rests on.
 #: Last are the four the planning cutover moved into the checklist from the deterministic
 #: guards it retired: a criterion about the worker's draft needs its grant, criteria state
-#: properties, a task names its unit, and a checklist budget has its owner.
+#: properties, a task names its unit, and a checklist budget has its owner. The last refuses
+#: a plan document describing an earlier version of the plan.
 NEW_RULES = (
     "plan_criteria_satisfiable_inside_the_dispatch",
     "plan_criteria_require_realistic_proof",
@@ -52,6 +56,7 @@ NEW_RULES = (
     "plan_criteria_state_properties",
     "plan_task_names_its_unit",
     "plan_checklist_budgets_have_owners",
+    "plan_describes_only_its_current_version",
 )
 COMPLETENESS_RULES = NEW_RULES[9:11]
 #: The fragment rules re-declared for plans, whose wording stays upstream.
@@ -288,7 +293,7 @@ def test_the_checklist_words_exactly_the_rules_the_planners_judge_gave_up() -> N
     assert sorted(worded) == sorted(NEW_RULES), (
         f"{CONFIG} words {sorted(worded)} itself, where it words exactly the nine checks "
         "moved out of the planner's judge, the two completeness rules, the seam-ownership rule "
-        "and the four the planning cutover moved in"
+        "and the four the planning cutover moved in, and the current-version rule"
     )
     for rule in _rules():
         assert rule.get("agent") == "plan", f"{rule['name']} is not judged under the plan agent"
@@ -413,3 +418,69 @@ def test_the_planners_prompt_records_every_manager_rulings_reference_in_decided(
     assert "with every manager ruling's reference beside it" in _flat(
         _persona()["system_prompt"]
     ), f"{PERSONA}'s `system_prompt` no longer records a manager ruling's reference in Decided"
+
+
+#: The one rule judging a plan's registered outputs, and a path of each record kind the review
+#: lays out: a task, a description, and an output at `documents/<document native id>.md`.
+CURRENT_VERSION_RULE = "plan_describes_only_its_current_version"
+TASK_PATH = "tasks/some-task.md"
+DESCRIPTION_PATH = "projects/some-plan.md"
+DOCUMENT_PATH = "documents/some-plan-design.md"
+#: What the planner's prompt said when it offered keeping an earlier visual report beside a
+#: separately named current one, which leaves the plan holding its own earlier version.
+SEPARATE_REPORT_OFFERED = (
+    "separately named complete report",
+    "preserving the original report",
+)
+
+
+def _listed(path: str) -> list[str]:
+    """The rules this checkout's pinned `llmlint rules` lists over the checklist for ``path``."""
+    listed = subprocess.run(
+        [
+            str(REPO_ROOT / ".venv" / "bin" / "llmlint"),
+            "rules",
+            "-c",
+            CONFIG,
+            "--files",
+            path,
+            "--format",
+            "json",
+        ],
+        cwd=REPO_ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert listed.returncode == 0, listed.stderr
+    return [rule["name"] for rule in json.loads(listed.stdout)["rules"]]
+
+
+def test_the_current_version_rule_is_judged_by_line_for_the_plan_agent() -> None:
+    (declared,) = [found for found in _rules() if found["name"] == CURRENT_VERSION_RULE]
+    assert declared["agent"] == "plan", declared
+    assert declared.get("require_line_attribution") is True, (
+        f"{CURRENT_VERSION_RULE} reports no line, so its finding cannot name the passage"
+    )
+
+
+@pytest.mark.parametrize("path", [TASK_PATH, DESCRIPTION_PATH, DOCUMENT_PATH])
+def test_llmlint_lists_the_current_version_rule_for_every_plan_record(path: str) -> None:
+    assert CURRENT_VERSION_RULE in _listed(path), (
+        f"`llmlint rules` over {CONFIG} does not list {CURRENT_VERSION_RULE} for {path}"
+    )
+
+
+def test_a_registered_output_is_judged_by_the_current_version_rule_alone() -> None:
+    assert _listed(DOCUMENT_PATH) == [CURRENT_VERSION_RULE], (
+        f"`llmlint rules` over {CONFIG} lists other rules for {DOCUMENT_PATH}; only "
+        f"{CURRENT_VERSION_RULE} selects a plan's registered outputs"
+    )
+
+
+@pytest.mark.parametrize("offered", SEPARATE_REPORT_OFFERED)
+def test_the_planner_renders_a_revised_visual_report_in_place(offered: str) -> None:
+    assert offered not in _flat(_persona()["system_prompt"]), (
+        f"{PERSONA}'s `system_prompt` offers {offered!r} again, keeping an earlier version of "
+        "the plan's visual report beside the current one"
+    )

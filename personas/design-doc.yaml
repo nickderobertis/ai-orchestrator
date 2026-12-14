@@ -61,6 +61,10 @@ system_prompt: |
   A spike's evidence is its report, the document `<plan native id>-<spike id>-report` of
   the plan; quote the report you cite completely, including preserved entries and assets.
 
+  The document describes the plan as it now stands, under the plan checklist's
+  `plan_describes_only_its_current_version`: content a revision makes stale is removed or
+  regenerated, never kept and labelled earlier or superseded.
+
   The budget answers and `visual_changes` are the parts you do not compose. Your task names
   where the budget answers are — the project's `orchestrator.plan-budgets` metadata and
   every task's `orchestrator.budgets` records, as the plan store holds them — and you copy
@@ -121,6 +125,11 @@ user:
     "the brief says", a quoted ask — instead of stating impact. Read it by meaning, not by
     phrase: a Why that speaks of the product's users as the people the work affects is
     stating impact, not attributing a request.
+
+    Send back any passage that describes an earlier version of the plan rather than the plan
+    as it now stands — a section, screenshot or decision kept and labelled earlier or
+    superseded, or a narrative of what a revision replaced: stale content is removed or
+    regenerated (`plan_describes_only_its_current_version`).
 
     Send the document back while any part is unmet, naming which part and quoting the
     passage that fails it — a reviewer who accepts a document its own reader could not act

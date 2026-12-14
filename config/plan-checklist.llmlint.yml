@@ -10,12 +10,16 @@
 # matched. The repository's own `llmlint.yml` never loads it, and llmlint never discovers
 # it, because it is not named `llmlint.yml`.
 #
+# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] This file is the one source of the registered-output layout, `documents/<document native id>.md` with front matter `id` and `title`: its producer is the plan review hook, which the sibling plan node `review-plan-outputs` changes to write it and which is not on this branch, so the drift gate against that producer lands with the producer.
 # Every rule judges exactly the plan document it is passed. The review lays each out under a
-# scratch root as `tasks/<id>.md` (a task) or `projects/<id>.md` (a plan's description, its
-# front matter listing every task with its metadata), each opening with front matter holding
-# the record's title and metadata. A rule about task documents selects `tasks/**/*.md`, one
-# about descriptions `projects/**/*.md`; no rule selects any other path, so a checkout's own
-# files are never judged against this checklist.
+# scratch root as `tasks/<id>.md` (a task), `projects/<id>.md` (a plan's description, its
+# front matter listing every task with its metadata) or `documents/<id>.md` (one registered
+# output of the plan, such as its design document, spike brief or a spike report), each
+# opening with front matter holding the record's title and metadata. A rule about task
+# documents selects `tasks/**/*.md`, one about descriptions `projects/**/*.md`, and only
+# `plan_describes_only_its_current_version` selects `documents/**/*.md`; no rule selects any
+# other path, so a checkout's own files are never judged against this checklist.
+# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
 #
 # The judge's oneharness routing is `oneharness.llmlint.toml`'s, the same as this
 # repository's judged tier, named below under `oneharness.config`; llmlint resolves it
@@ -36,6 +40,7 @@ plugins:
   - "https://raw.githubusercontent.com/nickderobertis/dero-skills/main/skills/bootstrap/create-repo/assets/llmlint/tools/onebudgetspec.llmlint.yml@1"
   - "https://raw.githubusercontent.com/nickderobertis/dero-skills/main/skills/bootstrap/create-repo/assets/llmlint/project-graph.llmlint.yml@1"
 
+# llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] This file is the one source of the registered-output layout, `documents/<document native id>.md` with front matter `id` and `title`: its producer is the plan review hook, which the sibling plan node `review-plan-outputs` changes to write it and which is not on this branch, so the drift gate against that producer lands with the producer.
 agents:
   plan:
     prompt_template: |
@@ -43,10 +48,13 @@ agents:
       ## You are reading a plan, not code
 
       Every target file is a document of one execution plan, written before any of its
-      work exists. Each is either the plan's description (its goal, its workload and
-      sizing, its answer about 10x usage, and its budget checklist) or one plan task's
-      Markdown document. Each opens with front matter holding its title and metadata; a
-      description's also lists every task of the plan, with each task's metadata, so a rule
+      work exists. Each is the plan's description (its goal, its workload and sizing, its
+      answer about 10x usage, and its budget checklist), one plan task's Markdown
+      document, or one registered output of the plan: a document of its project rendered
+      from a template the host registers as a plan output (today its design document,
+      spike brief and spike reports), laid out at `documents/<document native id>.md` with
+      front matter `id` and `title` over the document's stored body. Each opens with front
+      matter holding its title and metadata; a description's also lists every task of the plan, with each task's metadata, so a rule
       about the whole plan reads the tasks there. A task's `orchestrator.budgets` record
       lists the budgets that task owns, and its `orchestrator.unit` the unit it changes. A
       task document has a body with
@@ -71,7 +79,11 @@ agents:
       and declines one it finds wrong to the manager. A ruling recorded without its
       reference has no such exemption. Never report one in what the plan records as the
       user's own words, quoted or attributed to the user in its **Decided** or
-      **Requested** part: the user's ruling binds.
+      **Requested** part: the user's ruling binds. Either exemption covers the ruling or the
+      words themselves, and the context saying what quoted words reply to, never the
+      writer's own prose around them, such as a sentence saying a ruling replaced or
+      superseded earlier content of the plan.
+# llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
 
 rules:
   # The fragment rules a plan is held to. Each inherits its description from the fragment,
@@ -355,4 +367,35 @@ rules:
       taken (read from telemetry its tests record, or measured fresh by its command)
       together with any label the budget carries, such as `host`. false when it leaves the
       way to the worker, as an either/or or a "say which".
+    require_line_attribution: true
+
+  # What a reader approves a plan from: every document of it, its registered outputs among
+  # them, describes the plan as it now stands. The only rule that selects `documents/**`.
+  - name: plan_describes_only_its_current_version
+    agent: plan
+    files:
+      include: ["tasks/**/*.md", "projects/**/*.md", "documents/**/*.md"]
+    relevance: the document is any part of a plan
+    description: |
+      false when a passage references or describes an earlier version of the plan itself:
+      an earlier or superseded design, layout, screenshot, task, budget, contract or
+      decision of the plan; a revision narrative about the plan, saying what it said
+      before, what an edit or a ruling replaced, or calling part of the plan "previously",
+      "no longer", "replaced by" or "superseded"; or content kept only to show what the
+      plan used to be. The finding names the passage and says which earlier version of the
+      plan it describes. A ruling cited as the reason the plan's earlier content was
+      replaced is still plan history: a passage recording a ruling and what it decides now
+      is true, and one narrating what that ruling replaced in the plan is false, whoever
+      the ruling came from. true for the subject matter's history and current state: what
+      the target repository's code does today or did before, what a change replaces in the
+      product, before and after screenshots of the product, a budget's `previous` entry
+      (the budgets file as it stands before the task), a dated incident or measurement
+      that motivates the work, the user's quoted words, and a name that merely contains
+      such a word, such as a repository named `cargo-prune-superseded`. The user's quoted
+      words include the context that says what they reply to, an earlier draft of the plan
+      among it, so a quote stays understandable. Also true for the
+      plan's own current content and its reasons: a spike finding with what the plan does
+      because of it, even worded as what the finding added to or set in the plan, and a
+      task listed with its current status, withdrawn included, and why its work is out of
+      scope.
     require_line_attribution: true

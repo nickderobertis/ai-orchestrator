@@ -162,8 +162,8 @@ variables:
   spike_findings:
     description: >-
       One object per spike finding that changed the plan, or `[]`, with four string keys:
-      `spike` (the spike's id), `finding` (what it found), `changed` (what in the plan it
-      changed) and `summary` (the finding and what it changed, on one line of at most 160
+      `spike` (the spike's id), `finding` (what it found), `changed` (what the plan does
+      because of the finding, as the plan now stands) and `summary` (the finding and what it changed, on one line of at most 160
       characters).
     type: list
     items: object

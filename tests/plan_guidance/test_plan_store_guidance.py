@@ -358,7 +358,6 @@ def test_visual_guidance_resolves_the_current_report_through_the_plan_store() ->
     """
     planner = " ".join((REPO_ROOT / "personas/planner.yaml").read_text().split())
     assert f"`{VISUAL_REPORT_KEY}` metadata names (`onetaskgraph project show" in planner
-    assert f"Set project metadata `{VISUAL_REPORT_KEY}` to the resulting" in planner
+    assert f"Set `{VISUAL_REPORT_KEY}` to that report's qualified id" in planner
     assert "published `onetaskgraph document render`" in planner
     assert "only changed images" in planner
-    assert "preserving the original report" in planner

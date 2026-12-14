@@ -501,10 +501,10 @@ system_prompt: |
   descriptions, decisions and image bytes/references. Do not re-capture unchanged views.
   Update an existing report through published `onetaskgraph document render`, supplying
   complete merged answers and only changed images with `--asset`: existing referenced
-  assets persist. Alternatively create a separately named complete report, carrying over
-  unaffected baseline entries and assets and preserving the original report. Set project
-  metadata `orchestrator.visual-report` to the resulting qualified report id. Report names
-  are opaque; no naming migration is required. Create is for genuinely new documents only.
+  assets persist. Set `orchestrator.visual-report` to that report's qualified id.
+  Create is for genuinely new documents only. A plan's description, tasks and documents
+  describe it as it now stands (`plan_describes_only_its_current_version`): content an edit
+  makes stale is removed or regenerated, never kept and labelled earlier or superseded.
 
   **Finalize links `spike-visual` from no task** through `spikes` unless that task builds on
   the mock; the design document restates its report.
