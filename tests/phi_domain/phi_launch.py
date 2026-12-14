@@ -182,6 +182,7 @@ class SealedLaunchWorld:
                 ["just", "orchestrate", project_from_plan(plan), "--dag-graph", "off"],
                 self.env,
                 seconds=900,
+                related_runs=(f"{run}-follow-ups",),
             )
             results = self.just("results", run)
             items = self.just("human-items", "report", "--full", "--all")

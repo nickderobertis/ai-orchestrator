@@ -127,7 +127,11 @@ _pending_launchers: dict[tuple[str, str], list[subprocess.Popen[str]]] = {}
 
 
 def attached(
-    command: list[str], environment: dict[str, str], *, seconds: float = 300
+    command: list[str],
+    environment: dict[str, str],
+    *,
+    seconds: float = 300,
+    related_runs: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     """Run ``command`` in a session of its own until it returns, and leave nothing of it.
 
@@ -137,6 +141,8 @@ def attached(
     successful detached launch stays unreaped until the fixture calls `stop_launch`,
     so its driver can continue serving the journey. Its output goes to files rather than
     pipes, so the leader can be waited for unreaped without a full pipe stalling it.
+    `related_runs` names success-hook runs the journey owns: stop those through the engine
+    before signalling their shared launcher group, so embedded harnesses can clean up.
     """
     with (
         tempfile.TemporaryFile("w+", encoding="utf-8") as out,
@@ -159,7 +165,7 @@ def attached(
                 key = (environment["ONEPIPELINE_RUNS_DIR"], launch_run)
                 _pending_launchers.setdefault(key, []).append(process)
             else:
-                stop_launch(launch_run, environment, process)
+                stop_launch(launch_run, environment, process, related_runs=related_runs)
         out.seek(0)
         err.seek(0)
         said, complained = out.read(), err.read()
@@ -174,7 +180,10 @@ def attached(
 
 
 def stop_launch(
-    run: str, environment: dict[str, str], *launchers: subprocess.Popen[str]
+    run: str,
+    environment: dict[str, str],
+    *launchers: subprocess.Popen[str],
+    related_runs: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     """End a launched run and every process its launchers started, and say what stop said.
 
@@ -185,6 +194,9 @@ def stop_launch(
     """
     pending = _pending_launchers.pop((environment.get("ONEPIPELINE_RUNS_DIR", ""), run), [])
     try:
+        for related in related_runs:
+            if (Path(environment["ONEPIPELINE_RUNS_DIR"]) / related).is_dir():
+                attached(["just", "stop", related], environment, seconds=120)
         stopped = attached(["just", "stop", run], environment, seconds=120)
     finally:
         stop(*pending, *launchers)

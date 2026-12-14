@@ -547,6 +547,9 @@ def relayed(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
 
     try:
         with sealed_launch_world(base, oneharness_bin, respond) as world:
+            harness_tmp = base / "harness-tmp"
+            harness_tmp.mkdir()
+            world.env["TMPDIR"] = str(harness_tmp)
             world.env["STAND_IN_ONEANONYMIZER_TOUCHED"] = json.dumps([SOURCE_VALUE])
             holder.append(_worker_steps(world, listener, direct_store))
             launched = world.launch(LAUNCHED_RUN, [world.sealed_node(LAUNCHED_NODE)])
@@ -567,6 +570,11 @@ def test_the_launched_sealed_node_settles_done_and_lands(relayed: Relayed) -> No
     assert "done" in relayed.launched.results.split(LAUNCHED_NODE, 1)[1].splitlines()[0]
     landed = git("-C", str(relayed.world.origin), "show", "main:fixture.yaml")
     assert "Ann Example" in landed
+
+
+def test_the_launch_and_its_follow_up_leave_no_harness_inputs(relayed: Relayed) -> None:
+    """Stopping the launched relay also lets its follow-up release its settings files."""
+    assert not list(Path(relayed.world.env["TMPDIR"]).glob("oneharness-input-*"))
 
 
 def test_the_workers_loop_runs_its_granted_commands_and_nothing_else(relayed: Relayed) -> None:
