@@ -11,15 +11,18 @@ templates:
       rendered for a batch's verification or comment answers.
   design-doc:
     role: document
+    plan_output: true
     description: The design document a plan is read and approved as.
   plan-description:
     role: project
     description: A plan's own description, carrying its plan-level budget answers.
   spike-report:
     role: document
+    plan_output: true
     description: A spike's report, stored as the document `<plan native id>-<spike id>-report` of the plan's own project.
   spike-brief:
     role: document
+    plan_output: true
     description: A local draft preview, with one question and use per actual spike agent.
   brief:
     role: document

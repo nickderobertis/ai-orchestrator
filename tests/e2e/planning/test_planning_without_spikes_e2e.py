@@ -82,6 +82,7 @@ PLANNING_NODES = [
     "check",
     "review",
     "design",
+    "review-outputs",
     "copy",
     "approve-design",
 ]
@@ -92,6 +93,7 @@ FINISHING_NODES = [
     "check",
     "review",
     "design",
+    "review-outputs",
     "copy",
     "approve-design",
 ]
@@ -471,7 +473,7 @@ def test_an_edited_task_is_refused_at_launch_naming_it(sequence: Sequence) -> No
     assert "design-approval" not in refused.stderr, refused.stderr
 
 
-def test_review_plan_judges_only_the_edited_task(sequence: Sequence) -> None:
+def test_review_plan_judges_only_the_edited_task_as_a_task(sequence: Sequence) -> None:
     assert sequence.reviewed.returncode == 0, sequence.reviewed.stdout + sequence.reviewed.stderr
     assert len(sequence.judged) == 1, [str(turn.get("prompt"))[-400:] for turn in sequence.judged]
     assert NEW_CRITERION in str(sequence.judged[0]["prompt"])
@@ -656,9 +658,13 @@ def test_each_review_step_runs_the_engines_plan_review_with_this_hosts_hook(
     member runs the hook script itself."""
     reviewing = sequence.reviewing[template]
     plan = f"authoring:{sequence.native}"
-    assert reviewing.commands["review"] == ["just", "review-plan-records", plan, BOARD], (
-        reviewing.commands
-    )
+    assert reviewing.commands["review"] == [
+        "just",
+        "review-plan-records",
+        plan,
+        BOARD,
+        "records",
+    ], reviewing.commands
     for member, command in reviewing.commands.items():
         assert not any("review-plan-item" in word for word in command), (member, command)
     if template == "planning":

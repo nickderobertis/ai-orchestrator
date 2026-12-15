@@ -68,13 +68,14 @@ def kept(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Itera
 
 
 def test_the_review_travels_to_the_board_and_the_engine_reads_it_valid(kept: Kept) -> None:
+    # This helper counts the task/project framing; outputs have their own framing.
     assert len(kept.road.reviewed) == 3, kept.road.reviewed
     for role in ("project", "route", "docs"):
         assert kept.road.copy_attested[role] == kept.road.source_attested[role], role
     read = kept.road.engine_read
     assert read.returncode == 0, read.stdout + read.stderr
     assert "reviewed 0 records" in read.stdout, read.stdout
-    assert "3 already held a valid plan-review attestation" in read.stdout, read.stdout
+    assert "4 already held a valid plan-review attestation" in read.stdout, read.stdout
 
 
 def test_the_board_copy_is_refused_only_for_its_missing_approval(kept: Kept) -> None:
@@ -104,9 +105,11 @@ def test_the_approved_board_copy_launches_with_no_second_review_or_approval(
 def test_the_board_copy_carries_one_approval_comment_naming_its_approver(kept: Kept) -> None:
     """The approval is one comment on the copy, its one visible line naming the approver; the
     re-copy and the launch added none."""
-    (comment,) = kept.design_comments
-    (line,) = road.visible_lines(comment)
     approval = kept.road.approved["design"]
     assert isinstance(approval, dict), approval
     approver = road.approver(approval[APPROVAL])
+    (comment,) = [
+        one for one in kept.design_comments if approver in "\n".join(road.visible_lines(one))
+    ]
+    (line,) = road.visible_lines(comment)
     assert "Design" in line and approver in line, (line, approver, comment)

@@ -102,6 +102,8 @@ def test_every_record_exercises_all_seven_measured_rewrites(kept: Kept) -> None:
 def test_the_review_travels_to_the_copy_and_the_engine_reads_it_valid(kept: Kept) -> None:
     """Each record's review is the one recorded in `authoring`, and the engine judges nothing."""
     travelled = kept.road
+    # judged_since uses judge_only_turns, which filters on the task/project framing.
+    # Registered-output turns are counted separately by test_review_outputs_e2e.py.
     assert len(travelled.reviewed) == 3, travelled.reviewed
     for role in ("project", "route", "docs"):
         ours, theirs = travelled.source_attested[role], travelled.copy_attested[role]
@@ -111,7 +113,7 @@ def test_the_review_travels_to_the_copy_and_the_engine_reads_it_valid(kept: Kept
     read = travelled.engine_read
     assert read.returncode == 0, read.stdout + read.stderr
     assert "reviewed 0 records" in read.stdout, read.stdout
-    assert "3 already held a valid plan-review attestation" in read.stdout, read.stdout
+    assert "4 already held a valid plan-review attestation" in read.stdout, read.stdout
 
 
 def test_the_copy_is_refused_only_for_its_missing_approval(kept: Kept) -> None:
@@ -148,9 +150,10 @@ def test_an_edited_task_and_description_alone_need_review_again(edited: road.Edi
     """The gate names the two edited records; the review judges those two and no sibling."""
     refused = edited.text_edited
     assert refused.result.returncode != 0 and refused.run is None, refused.result.stderr
-    assert refused.refusals(edited.copy) == {REVIEW: ["project", "route"], APPROVAL: []}, (
-        refused.result.stderr
-    )
+    assert refused.refusals(edited.copy) == {
+        REVIEW: ["design", "project", "route"],
+        APPROVAL: [],
+    }, refused.result.stderr
     for role in ("project", "route"):
         assert (
             f"{edited.copy.named()[role]}: plan-review is void (content-moved)"
@@ -167,7 +170,7 @@ def test_an_edited_design_alone_needs_approval_again_before_the_launch(
     """The renewed reviews stand, the changed design is refused, and its approval launches it."""
     refused = edited.design_edited
     assert refused.result.returncode != 0 and refused.run is None, refused.result.stderr
-    assert refused.refusals(edited.copy) == {REVIEW: [], APPROVAL: ["design"]}, (
+    assert refused.refusals(edited.copy) == {REVIEW: ["design"], APPROVAL: ["design"]}, (
         refused.result.stderr
     )
     assert (
@@ -182,9 +185,11 @@ def test_an_edited_design_alone_needs_approval_again_before_the_launch(
 def test_the_copy_carries_one_approval_comment_naming_its_approver(kept: Kept) -> None:
     """The approval is one comment on the Linear document, its one visible line naming the
     approver; the re-copy and the launch added none."""
-    (comment,) = kept.design_comments
-    (line,) = road.visible_lines(comment)
     approval = kept.road.approved["design"]
     assert isinstance(approval, dict), approval
     approver = road.approver(approval[APPROVAL])
+    (comment,) = [
+        one for one in kept.design_comments if approver in "\n".join(road.visible_lines(one))
+    ]
+    (line,) = road.visible_lines(comment)
     assert "Design" in line and approver in line, (line, approver, comment)

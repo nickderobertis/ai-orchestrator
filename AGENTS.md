@@ -845,7 +845,7 @@ library verbs it calls; the host-install rules are onevcs's, from `config/onevcs
 - `scripts/render-diagram.sh` — renders a diagram SVG with mmdc and pyftsubset; its `design-doc-dag-*` budgets stay.
 - `scripts/budget-design-doc-summary.sh` — the root `design-doc-budget-summary-length` budget's measurement.
 - `scripts/review-plan-item.sh` — the plan-edit hook `onepipeline plan review` drives: `oneagentgraph run --judge-only --output`, whose `judge-verdict` envelope it reads, `onetaskgraph task show` for a board copy's amendment, and `onevcs resolve` for each changed repository's checkout.
-- `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline template resolve`, `onetaskgraph project attestation check` (`--not-status`, `--state`), `onetaskgraph document list --metadata` and `onetaskgraph document attestation check`.
+- `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline plan outputs` (`--kind`, `--bar`), `onepipeline template resolve` and `onetaskgraph project attestation check-all` (`--require`, `--metadata`, `--not-status`, `--state`).
 - `scripts/plan-user-words-check.sh` — `onetaskgraph sources list`, `project show`, `project answers`, `project list --metadata`, `task list --metadata`, `task answers` and `template validate --partial`.
 - `scripts/design-approval.sh` — the `design-approval` adapter: `onepipeline template resolve`, `onetaskgraph document approval record` and `undo`.
 - `scripts/run-ended.sh` — its spike-discard lines: `onepipeline status` and `onepipeline unpublished --project --discard`.

@@ -520,4 +520,4 @@ def test_the_review_step_names_the_destination_it_was_rendered_for(
 ) -> None:
     command = several.rendered[template]
     assert command[:2] == ["just", "review-plan-records"], command
-    assert command[-1] == MIRROR, command
+    assert command[-2:] == [MIRROR, "records"], command

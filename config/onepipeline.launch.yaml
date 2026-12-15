@@ -50,8 +50,9 @@ resume_compact_above_tokens: 250000
 # The launch gate: `scripts/plan-attestation-check.sh` refuses a plan unless every task the
 # launch loads (one `done` or withdrawn by its own status is not checked) and the project carry a
 # `plan-review` attestation valid under the planner's current bar and
-# its design document a valid `design-approval`, each read with `onetaskgraph ...
-# attestation check`, the plan read from the check document's `project`; and
+# registered outputs valid `plan-review` from `onepipeline plan outputs`, and its
+# design-doc output a valid `design-approval` under its template digest, read with
+# `onetaskgraph document attestation check`; the check document names the project. Also,
 # `scripts/plan-user-words-check.sh` refuses a plan whose description or open tasks do not
 # carry the user's words its brief recorded.
 checks:

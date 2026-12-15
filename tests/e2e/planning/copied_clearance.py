@@ -379,8 +379,9 @@ def kept(bench: Bench, native: str, destination: str) -> Kept:
     """Review, copy, approve on the copy, copy again unchanged, and launch from the copy."""
     plan = authored(bench, native)
     _recipe(bench, "review-plan", plan, destination)
-    reviewed = judged_since(bench, 0)
     designed(bench, native)
+    _recipe(bench, "review-plan", plan, destination)
+    reviewed = judged_since(bench, 0)
     copy = copied(bench, plan, destination)
     source = records(bench, plan)
     source_attested, copy_attested = attestations(bench, source), attestations(bench, copy)
@@ -430,6 +431,7 @@ def edited(bench: Bench, native: str, destination: str) -> Edited:
     plan = authored(bench, native)
     _recipe(bench, "review-plan", plan, destination)
     designed(bench, native)
+    _recipe(bench, "review-plan", plan, destination)
     copy = copied(bench, plan, destination)
     _approved(bench, plan, native, destination, "planning")
     source = records(bench, plan)
@@ -446,6 +448,8 @@ def edited(bench: Bench, native: str, destination: str) -> Edited:
     design_edited(bench, source.design)
     assert copied(bench, plan, destination) == copy
     design_refused = launched(bench, copy.project)
+    _recipe(bench, "review-plan", plan, destination)
+    assert copied(bench, plan, destination) == copy
     _approved(bench, plan, native, destination, "finishing")
     launch = launched(bench, copy.project)
     return Edited(

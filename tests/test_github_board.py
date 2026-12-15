@@ -309,6 +309,7 @@ def test_a_project_member_listing_is_charged_as_one_items_read_and_a_batched_rea
         _Operation.ORIGIN_LOOKUPS_WITH_MEMBERS,
         _Operation.CREATED_BOARD_ITEMS,
         _Operation.SEARCH_BATCH,
+        _Operation.DOCUMENT_COMMENTS,
     }
 
 

@@ -149,9 +149,9 @@ def _served(bench_: Bench) -> Iterator[str]:
 def _journey(bench_: Bench) -> Page:
     native = f"page-{os.getpid()}"
     plan = road.authored(bench_, native)
+    road.designed(bench_, native)
     done = just(bench_, "review-plan", plan, PLANS)
     assert done.returncode == 0, done.stdout + done.stderr
-    road.designed(bench_, native)
     copy = road.copied(bench_, plan, PLANS)
     waiting = approval.launched(bench_, plan, native, "planning", PLANS)
     question = str(waiting.item["id"])

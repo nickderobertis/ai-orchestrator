@@ -96,6 +96,7 @@ PLANNING_NODES = [
     "check",
     "review",
     "design",
+    "review-outputs",
     "copy",
     "approve-design",
 ]
@@ -551,6 +552,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     )
     design_edited = just(bench_, "orchestrate", copy, "--dag-graph", "off")
     design_approval.approved_without_a_run(bench_, copy)
+    assert just(bench_, "review-plan", copy).returncode == 0
     failed = _launch(bench_, copy, losing)
     failed_log = _hook_log(bench_, failed.run, "failure") + _hook_log(bench_, failed.run, "success")
     remote_after_failure = _remote_branches(identity)
@@ -788,7 +790,7 @@ def test_a_moved_bar_is_refused_until_the_plan_is_re_reviewed(sequence: Sequence
 
 def test_an_edited_design_document_is_refused_until_it_is_re_approved(sequence: Sequence) -> None:
     _refused(sequence.design_edited, "design-approval is void")
-    assert "plan-review" not in sequence.design_edited.stderr
+    assert "plan-review is void" in sequence.design_edited.stderr
     _accepted(sequence.failed)
 
 

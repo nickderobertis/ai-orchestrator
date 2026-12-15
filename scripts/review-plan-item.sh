@@ -15,8 +15,9 @@
 #       which no glob reads, for a `status: done` one, `projects/<id>.md` for the
 #       description, its front matter's `tasks` listing every task, and `graph.json` from
 #       `context.edges` — each a front matter of the record's title, `depends_on` and
-#       metadata as the document gives them, over its body. A withdrawn task is not in
-#       `context`, so it is not laid out.
+#       metadata as the document gives them, over its body. Registered outputs are laid out
+#       at documents/<native id>.md, with id and title front matter over task.body.
+#       A withdrawn task is not in `context`, so it is not laid out.
 #       The record judged is the one `record` names: a task's laid-out file, named as
 #       artifacts each other open task's file, `delivered/`, the description and
 #       `graph.json`; or the description, named `tasks/` and `delivered/`. A live edit's
@@ -115,7 +116,7 @@ delivered_framing="The tasks under delivered/ beside this description were settl
 destination=${ORCHESTRATOR_REVIEW_DESTINATION:-}
 
 if ! scratch=$(mktemp -d "${TMPDIR:-/tmp}/review-plan-item.XXXXXX") ||
-    ! mkdir -p "$scratch/tasks" "$scratch/delivered" "$scratch/projects"; then
+    ! mkdir -p "$scratch/tasks" "$scratch/delivered" "$scratch/projects" "$scratch/documents"; then
     echo "review-plan-item: could not make a scratch directory under ${TMPDIR:-/tmp} to lay the judged records out in; free space there or point TMPDIR at a writable directory, then retry" >&2
     exit 2
 fi
@@ -140,7 +141,11 @@ shape='def text: type == "string";
     def qualified: text and test("^[^:\\s]+:\\S+$");
     def record: type == "object" and (.title | text) and (.body | text) and (.metadata | type == "object");
     (.plan | qualified) and (.op | text) and (.task.title | text) and (.task.body | text)
-    and (.record == null or ((.record.kind | IN("task", "project")) and (.record.id | qualified)))
+    and (.record == null or ((.record.kind | IN("task", "project", "document")) and (.record.id | qualified)))
+    and (if .record.kind == "document" then
+        (.record.id | sub("^[^:]+:"; "") | length > 0 and . != "." and . != ".."
+            and ((contains("/") or contains("\\") or contains("\u0000")) | not))
+        else true end)
     and (.node == null or ((.node.id | text) and .node.id != ""
         and (.node.repo == null or (.node.repo | text and . != ""))
         and (.node.deps == null or (.node.deps | type == "array" and all(text and . != "")))))
@@ -151,7 +156,7 @@ shape='def text: type == "string";
         and (.depends_on | type == "array" and all(qualified))
         and (.amendment == null or (.amendment | text))))
     and (.context.edges | type == "array" and all((.from | qualified) and (.to | qualified)))
-    and (if .op == "review" then .record != null and (.record.kind == "project" or .node != null)
+    and (if .op == "review" then .record != null and (.record.kind != "task" or .node != null)
          else .node != null end)'
 jq -e "$shape" "$document" >/dev/null 2>&1 || {
     echo "review-plan-item: the plan-edit hook's document is not the engine's documented shape — a qualified plan, an op, a task's title and body, a record, a node, and a context of the project, its tasks and its edges — so nothing was judged; report it to the engine" >&2
@@ -311,6 +316,15 @@ if [ -n "$edited" ]; then
     if [ "$op" = add ]; then subject="node $edited, which this live edit adds"; else subject="node $edited, as this live edit ($op) changes it"; fi
     task="$task_framing"
     mapfile -t artifacts < <(plan_artifacts "$judged")
+elif [ "$kind" = document ]; then
+    judged="$scratch/documents/${record#*:}.md"
+    composed=$(jq -r '"---\n" + ({id: .record.id, title: .task.title} | tojson) + "\n---\n" + .task.body' "$document") ||
+        scratch_failed "$judged"
+    printf '%s\n' "$composed" >"$judged" || scratch_failed "$judged"
+    title=$(read_doc .task.title)
+    subject="the registered output $record"
+    task="This is one registered output of the plan: its design document, spike brief or a spike report. Judge it for describing the plan as it now stands under the plan-review bar, never against a task's bar. The other artifacts are the open tasks under tasks/, delivered tasks under delivered/, the description under projects/ and graph.json, whose edges run from dependency to dependent."
+    mapfile -t artifacts < <(plan_artifacts "$judged")
 elif [ "$kind" = project ]; then
     judged=$described
     title=$(read_doc .context.project.title)
@@ -341,7 +355,7 @@ title=$(tr -s '[:space:]' ' ' <<<"$title" | sed 's/^ //; s/ $//')
 # file's front matter opens with, its title, and that file's path under the review directory,
 # which the judge is never otherwise given — so no sibling's defect or merit is attributed to it.
 [ -z "$subject" ] ||
-    task="$task Its subject is $subject, titled '$title', laid out as ${judged#"$scratch"/} under the review directory, its front matter's id naming it: that file alone is the subject of this verdict, and every artifact named beside it is context, whose defects and merits are not this task's."
+    task="$task Its subject is $subject, titled '$title', laid out as ${judged#"$scratch"/} under the review directory, its front matter's id naming it: that file alone is the subject of this verdict, and every artifact named beside it is context, whose defects and merits are not this subject's."
 
 # The judge's envelopes go to a log no refusal reads, its stderr kept to be shown when it
 # reached no verdict; the verdict is the one `judge-verdict` envelope among them.

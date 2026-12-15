@@ -258,6 +258,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     for line in design_commands(native):
         _sh(bench_, line)
     design_approval.approved_without_a_run(bench_, plan)
+    assert just(bench_, "review-plan", plan).returncode == 0
     # The design-doc template the approval was recorded under changes: the approval is void
     # until it is recorded again, under the template as it now resolves.
     template = bench_.checkout / "templates" / "design-doc.md.j2"
@@ -267,6 +268,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     )
     retemplated = just(bench_, "orchestrate", plan, "--dag-graph", "off")
     design_approval.approved_without_a_run(bench_, plan)
+    assert just(bench_, "review-plan", plan).returncode == 0
 
     before = set(runs_of(bench_))
     losing = {

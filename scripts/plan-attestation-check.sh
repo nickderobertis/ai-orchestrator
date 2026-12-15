@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
 # The launch gate `config/onepipeline.launch.yaml` registers under `checks`, and a thin
-# wrapper over `onetaskgraph ... attestation check`: it answers the engine's registered-check
+# wrapper over `onetaskgraph ... attestation check-all`: it answers the engine's registered-check
 # contract (the loaded plan on stdin, its project as the document's `project`, `{"refusals":
 # [...]}` on stdout, exit 0 when it ran) with one refusal per record whose attestation does not
 # check `valid`:
 #
-#   * each of the plan's tasks the store's filtered check names, for `plan-review`, under the
+#   * each of the plan's tasks the store's batched check names, for `plan-review`, under the
 #     planner member's current bar (`oneagentgraph run graphs/planner.yaml --judge-only
 #     --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint`, the bar `just review-plan` attests under) — `--not-status done --not-status cancelled --state void --state absent` — so a
 #     task is skipped by its own status exactly as the review skips it, the withdrawn tasks
 #     the launch omits among them, and a member project's task is outside this plan's
 #     `--tasks`;
 #   * the project, for `plan-review`, under the same bar;
-#   * the plan's design document — the document of the project rendered from
-#     `onepipeline:design-doc`, found with `onetaskgraph document list --metadata
-#     onetaskgraph.template/template=onepipeline:design-doc` — for `design-approval`, under the design-doc template's digest
-#     as `onepipeline template resolve design-doc --json` states it, the bar the
-#     `design-approval` adapter (`scripts/design-approval.sh`) records an approval under when
-#     the planning run's design question is answered Approve.
+#   * each registered output from `onepipeline plan outputs --kind plan-review --bar`,
+#     for plan-review bound by the engine to the current tasks and description;
+#   * the design-doc output for design-approval under its template_digest.
 #
 # The store decides each state (`valid`, `void` with its reason, `absent`); this script only
 # relays it. Any read that fails exits non-zero, which the engine reports as a check that
@@ -40,11 +37,6 @@ fi
 bar=$("$root/.venv/bin/oneagentgraph" run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint) &&
     [ -n "$bar" ] || {
     echo "plan-attestation-check: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint' answers, then retry" >&2
-    exit 2
-}
-template=$("$script_dir/onepipeline.sh" template resolve design-doc --json |
-    jq -er '.digest | select(type == "string" and . != "")') || {
-    echo "plan-attestation-check: the engine resolved no design-doc template digest to check approvals under; repair the template until 'scripts/onepipeline.sh template check design-doc' passes, then retry" >&2
     exit 2
 }
 
@@ -75,39 +67,67 @@ record() {
     exit 2
 }
 
-answer=$(relay "$store" project attestation check "$plan" --kind plan-review --tasks --bar "$bar" \
-    --not-status "done" --not-status cancelled --state void --state absent)
-lines=$(jq -c '.tasks | if type == "array" and all(.[]; .id | type == "string" and . != "") then .[] | {item: .id, kind, state, reason} else error("not a list of tasks") end' <<<"$answer") ||
-    read_failed "read which of $plan's tasks hold no valid review from the attestation check"
+# The engine owns output registration and binds reviews to the current plan.
+if listed=$("$script_dir/onepipeline.sh" plan outputs "$plan" --kind plan-review --bar "$bar" --json); then
+    :
+else
+    status=$?
+    echo "plan-attestation-check: could not read registered outputs; repair the plan-store error above, then retry the launch" >&2
+    exit "$status"
+fi
+jq -e '.outputs | type == "array" and all(.[]; (.id | type == "string" and test("^[^:\\s]+:\\S+$"))
+    and (.template | type == "string" and . != "")
+    and (.template_digest | type == "string" and . != "")
+    and (.attestations | type == "array" and all(.[];
+        (.kind | type == "string" and . != "") and (.state | IN("valid", "void", "absent"))
+        and (.reason == null or (.reason | type == "string")))))' >/dev/null <<<"$listed" ||
+    read_failed "read $plan's registered outputs"
+found=$(jq -c '.outputs[] | select(.template == "design-doc")' <<<"$listed") ||
+    read_failed "find the design document in the outputs"
+if resolved=$("$script_dir/onepipeline.sh" template resolve design-doc --json); then
+    :
+else
+    status=$?
+    echo "plan-attestation-check: could not resolve design-doc; restore its registered template as the error above names, then retry the launch" >&2
+    exit "$status"
+fi
+template=$(jq -er '.digest | strings | select(length > 0)' <<<"$resolved") ||
+    read_failed "read the design document template's digest"
+if answer=$(relay "$store" project attestation check-all "$plan" \
+    --require "plan-review=$bar" --require "design-approval=$template" \
+    --metadata onetaskgraph.template/template=onepipeline:design-doc \
+    --not-status "done" --not-status "cancelled" --state void --state absent); then
+    :
+else
+    status=$?
+    echo "plan-attestation-check: could not check attestations; repair the store error above, then retry the launch" >&2
+    exit "$status"
+fi
+jq -e '.entries | type == "array" and all(.[]; (.id | type == "string" and . != "")
+    and (.record | IN("project", "task", "document"))
+    and (.kind | IN("plan-review", "design-approval"))
+    and (.state | IN("valid", "void", "absent"))
+    and (.reason == null or (.reason | type == "string")))' >/dev/null <<<"$answer" ||
+    read_failed "read $plan's batched attestation checks"
+# Each requirement is checked on every record; only the kind required of that record binds.
+lines=$(jq -c '.entries[] | select(.record != "document" and .kind == "plan-review")
+    | {item: .id, kind, state, reason}' <<<"$answer") ||
+    read_failed "read the project and task reviews"
 record "$lines"
-answer=$(relay "$store" project attestation check "$plan" --kind plan-review --bar "$bar")
-lines=$(jq -c --arg plan "$plan" '{item: $plan, kind, state, reason}' <<<"$answer") ||
-    read_failed "read $plan's own review from its attestation check"
+lines=$(jq -c '.outputs[] | {item: .id} + (([.attestations[] | select(.kind == "plan-review")][0] // {kind: "plan-review", state: "absent"}) | {kind, state, reason})' <<<"$listed") ||
+    read_failed "read output reviews"
 record "$lines"
-
-# Used only whole: a listing reporting errors, or holding a further page, could leave out the
-# document whose approval is what this checks.
-listed=$("$store" document list --source "${plan%%:*}" --project "$plan" \
-    --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive)
-jq -e '(.errors // []) == [] and .next == null and (.items | type) == "array"
-    and all(.items[]; .id | type == "string" and test("^[^:\\s]+:\\S+$"))' >/dev/null <<<"$listed" || {
-    echo "plan-attestation-check: the plan store's listing of $plan's documents reported errors, a further page, or a document not named by a qualified id: $(jq -c '{errors, next, ids: [.items[]?.id]}' <<<"$listed" 2>/dev/null || printf '%s' "$listed"); repair what it names, then retry" >&2
-    exit 2
-}
-found=$(jq -r '.items[].id' <<<"$listed") ||
-    read_failed "find $plan's design document in its document listing"
-documents=()
-[ -z "$found" ] || mapfile -t documents <<<"$found"
-if [ "${#documents[@]}" -eq 0 ]; then
-    lines=$(jq -cn --arg plan "$plan" '{item: $plan, kind: "design-approval", state: "absent", reason: "the plan holds no design document rendered from onepipeline:design-doc"}')
+lines=$(jq -c --argjson outputs "$listed" '.entries[]
+    | select(.record == "document" and .kind == "design-approval")
+    | select(.id as $id | any($outputs.outputs[]; .id == $id and .template == "design-doc"))
+    | {item: .id, kind, state, reason}' <<<"$answer") ||
+    read_failed "read the design document approvals"
+record "$lines"
+if [ -z "$found" ]; then
+    lines=$(jq -cn --arg plan "$plan" '{item: $plan, kind: "design-approval", state: "absent", reason: "the plan holds no design document rendered from onepipeline:design-doc"}') ||
+        read_failed "record the absent design document"
     record "$lines"
 fi
-for document in ${documents[@]+"${documents[@]}"}; do
-    answer=$(relay "$store" document attestation check "$document" --kind design-approval --bar "$template")
-    lines=$(jq -c --arg document "$document" '{item: $document, kind, state, reason}' <<<"$answer") ||
-        read_failed "read $document's approval from its attestation check"
-    record "$lines"
-done
 
 jq -s '{refusals: [.[] | select(.state != "valid") | {node: null, field: null,
     reason: "\(.item): \(.kind) is \(.state)\(if .reason then " (\(.reason))" else "" end); \(if .kind == "plan-review" then "re-review it with just review-plan" else "have the user approve it by answering Approve on the design question of its planning run (the Action items page, or just human-items answer <item> --choice approve relaying their approval), after just finish-plan <authoring plan> raises a fresh one when the document or the design-doc template changed" end)"}]}' "$checks"

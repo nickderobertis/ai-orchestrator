@@ -183,6 +183,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
     for line in design_commands(native):
         _sh(bench_, line)
     design_approval.approved_without_a_run(bench_, plan)
+    assert just(bench_, "review-plan", plan).returncode == 0
 
     # Every worker turn is held at the gate until released, then lost, so `route` fails and
     # `docs` behind it is skipped: the run ends with nothing driving it.

@@ -707,7 +707,7 @@ def review_bar(environment: Mapping[str, str] | None = None) -> str:
 
 
 def attested_reviewed(project: str, environment: Mapping[str, str] | None = None) -> str:
-    """Record a `plan-review` attestation on every task of ``project`` and on the project.
+    """Record `plan-review` on the project, its tasks and its registered outputs.
 
     Through the store's own `attest` verbs, under the bar `just review-plan` attests under,
     which is the state a review that passed leaves: a journey about something other than the
@@ -725,6 +725,15 @@ def attested_reviewed(project: str, environment: Mapping[str, str] | None = None
         check=True,
     )
     records = [("task", held["id"]) for held in json.loads(listed.stdout)["items"]]
+    outputs = subprocess.run(
+        ["scripts/onepipeline.sh", "plan", "outputs", project, "--json"],
+        cwd=REPO_ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    records.extend(("document", held["id"]) for held in json.loads(outputs.stdout)["outputs"])
     bar = review_bar(env)
     for kind, item in [*records, ("project", project)]:
         done = subprocess.run(

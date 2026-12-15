@@ -2496,6 +2496,7 @@ class _Operation(StrEnum):
     UPDATE_COMMENT = "updateComment"
     UPDATE_COMMENT_WHOLE = "updateCommentWhole"
     DELETE_COMMENT = "deleteComment"
+    DOCUMENT_COMMENTS = "documentComments"
     VIEWER_LOGIN = "viewerLogin"
     ADD_SUB_ISSUE = "addSubIssue"
     ADD_BLOCKED_BY = "addBlockedBy"
@@ -2551,6 +2552,7 @@ _OPERATIONS: dict[str, _Operation] = {
     # comment is withdrawn, and the read of the login the token signs in as, which tells that
     # comment from a person's: neither carries any other marker.
     "deleteIssueComment(": _Operation.DELETE_COMMENT,
+    "d0:node(id:$id0)": _Operation.DOCUMENT_COMMENTS,
     "viewer{login}": _Operation.VIEWER_LOGIN,
     "... on IssueComment{": _Operation.COMMENT_ISSUE,
     "@include(if:$read0)": _Operation.CREATED_BOARD_ITEMS,
@@ -3116,6 +3118,15 @@ class _GitHubFixture(BaseHTTPRequestHandler):
                 return self.board.update_comment(request.variables)
             case _Operation.DELETE_COMMENT:
                 return self.board.delete_comment(request.variables)
+            case _Operation.DOCUMENT_COMMENTS:
+                data = {"viewer": {"login": TOKEN_ACCOUNT}}
+                for name, sent in request.variables.items():
+                    if re.fullmatch(r"send\d+", name) and sent is True:
+                        slot = name[4:]
+                        data[f"d{slot}"] = self.board.comments_response(
+                            request.variables[f"id{slot}"], request.variables.get(f"after{slot}")
+                        )["data"]["node"]
+                return {"data": data}
             case _Operation.VIEWER_LOGIN:
                 data: dict[str, object] = {"viewer": {"login": TOKEN_ACCOUNT}}
                 if "actualCost:rateLimit" in request.query:
@@ -3884,6 +3895,7 @@ REQUEST_PRICES: dict[_Operation, DocumentPrice] = {
     _Operation.ORIGIN_LOOKUP: DocumentPrice("ORIGIN_LOOKUP", 1),
     _Operation.BOARD_FIELDS: DocumentPrice("BOARD_FIELDS", 1),
     _Operation.PROJECT_VISIBILITY: DocumentPrice("PROJECT_VISIBILITY", 1),
+    _Operation.DOCUMENT_COMMENTS: DocumentPrice("DOCUMENT_COMMENTS", 1),
     _Operation.VIEWER_LOGIN: DocumentPrice("VIEWER_LOGIN", 1),
     _Operation.CREATION_CONTEXT: DocumentPrice("CREATION_CONTEXT", 1),
     _Operation.ISSUE_DETAIL: DocumentPrice("ISSUE_DETAIL", 1),
@@ -3973,6 +3985,7 @@ REQUEST_KINDS: dict[_Operation, RequestKind] = {
     _Operation.FIELD_SNAPSHOT: RequestKind.BOARD_PAGE,
     _Operation.UPDATE_STATUS_OPTIONS: RequestKind.MUTATION,
     _Operation.SEARCH: RequestKind.SEARCH_PAGE,
+    _Operation.DOCUMENT_COMMENTS: RequestKind.BATCHED_READ,
     _Operation.ISSUE_DETAILS: RequestKind.BATCHED_READ,
     _Operation.ISSUE_COPY_DETAILS: RequestKind.BATCHED_READ,
     _Operation.ORIGIN_LOOKUPS: RequestKind.BATCHED_READ,

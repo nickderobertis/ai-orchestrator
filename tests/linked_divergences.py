@@ -40,7 +40,7 @@ ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
 #: `ONEFOLLOWUP_PLAN_STORE`.
 DECLARED_DIVERGENCES: dict[str, Divergence] = {
     "onetaskgraph": Divergence(
-        linked="0.20.0",
+        linked="0.20.1",
         pinned="0.20.2",
         because=(
             "scripts/design-approval.sh runs the host's onetaskgraph CLI and needs "
@@ -61,7 +61,7 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         linked="0.29.3",
         pinned="0.29.1",
         because=(
-            "the adopted engine 0.136.0 retains this mismatch; "
+            "the adopted engine 0.137.0 retains this mismatch; "
             "adopting the host's onejudge pin is separate work"
         ),
     ),

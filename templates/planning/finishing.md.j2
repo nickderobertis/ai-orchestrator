@@ -3,7 +3,7 @@ onetaskgraph_template: 1
 description: >-
   The tail of the planning workflow, for a plan already drafted or edited since: the refresh
   from its run's current state, the spikes run, which re-runs the spikes whose tasks changed
-  and finalize behind them, check, review, design document, copy onto the board, and the
+  and finalize behind them, check, review, design document, review outputs, copy onto the board, and the
   user's approval. `just finish-plan
   <plan>` creates it and launches it in one flow.
 variables:
@@ -66,7 +66,7 @@ members:
     metadata:
       onepipeline.id: review
       onepipeline.kind: command
-      onepipeline.command: [just, review-plan-records, "{{ plan }}", "{{ destination }}"]
+      onepipeline.command: [just, review-plan-records, "{{ plan }}", "{{ destination }}", records]
   - id: "{{ native }}-finishing-design"
     title: "Write the design document of {{ plan }}"
     template: {file: design.md.j2}
@@ -79,12 +79,22 @@ members:
       onepipeline.id: design
       onepipeline.persona: ../personas/design-doc.yaml
       onepipeline.agent_graph: graphs/design-doc.yaml
+  - id: "{{ native }}-finishing-review-outputs"
+    title: "Review the outputs of {{ plan }}"
+    template: {file: step.md.j2}
+    answers:
+      description: "Review every registered output against the current plan, preserving valid task and project reviews."
+    depends_on: ["{{ native }}-finishing-design"]
+    metadata:
+      onepipeline.id: review-outputs
+      onepipeline.kind: command
+      onepipeline.command: [just, review-plan-records, "{{ plan }}", "{{ destination }}", all]
   - id: "{{ native }}-finishing-copy"
     title: "Copy {{ plan }} and its documents to {{ destination }}"
     template: {file: step.md.j2}
     answers:
       description: "`just copy-plan` copies the plan, its tasks and its documents into `{{ destination }}`, and publishes the board copy's design document as the step outputs `design_url`, `design_document` and `design_approval_key`."
-    depends_on: ["{{ native }}-finishing-design"]
+    depends_on: ["{{ native }}-finishing-review-outputs"]
     metadata:
       onepipeline.id: copy
       onepipeline.kind: command
@@ -116,4 +126,4 @@ members:
           key: "${steps.copy.design_approval_key}"
           choice: approve
 ---
-The finishing run of `{{ plan }}`: refresh, changed spikes, check, review, design document, copy to `{{ destination }}`, and the user's approval.
+The finishing run of `{{ plan }}`: refresh, changed spikes, check, review, design document, review outputs, copy to `{{ destination }}`, and the user's approval.

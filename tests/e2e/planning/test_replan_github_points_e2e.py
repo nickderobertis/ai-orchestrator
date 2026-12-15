@@ -41,10 +41,12 @@ import os
 import shlex
 import shutil
 import subprocess
+import urllib.request
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
 import budget_telemetry
+import design_approval
 import engine_writeback_keys
 import onetaskgraph_user_layer
 import plan_words
@@ -238,6 +240,9 @@ class Replan(NamedTuple):
     board_items_before: int
     board_items_after: int
     refusals: list[str]
+    host: Bench
+    board: str
+    loaded: str
 
 
 @pytest.fixture(scope="module")
@@ -324,21 +329,24 @@ def replan(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Ite
         )
         user_words_store = trace.read_text(encoding="utf-8").splitlines()
         board_items_after = len(_listed(bench_, PLANS, board))
-    gate = next(step.ran for step in steps if step.label == "launch gate")
-    refusals = (
-        [str(one["reason"]) for one in json.loads(gate.stdout)["refusals"]]
-        if gate.returncode == 0
-        else []
-    )
-    yield Replan(
-        steps,
-        user_words_store,
-        judged,
-        judge_calls,
-        board_items_before,
-        board_items_after,
-        refusals,
-    )
+        gate = next(step.ran for step in steps if step.label == "launch gate")
+        refusals = (
+            [str(one["reason"]) for one in json.loads(gate.stdout)["refusals"]]
+            if gate.returncode == 0
+            else []
+        )
+        yield Replan(
+            steps,
+            user_words_store,
+            judged,
+            judge_calls,
+            board_items_before,
+            board_items_after,
+            refusals,
+            bench_,
+            board,
+            loaded,
+        )
 
 
 def test_every_step_of_the_replan_runs_through_the_real_recipes(replan: Replan) -> None:
@@ -388,3 +396,107 @@ def test_each_step_records_its_points_and_requests_for_the_budget(replan: Replan
             BUDGET, step.label, step.cost.points, unit="points", requests=step.cost.requests
         )
     assert all(step.cost.requests for step in replan.steps), replan.steps
+
+
+def test_batched_gate_selects_only_required_verdicts_and_preserves_recovery(replan: Replan) -> None:
+    host, plan = replan.host, replan.board
+
+    def checked() -> subprocess.CompletedProcess[str]:
+        return run(host, "scripts/plan-attestation-check.sh", input_text=replan.loaded)
+
+    def reasons() -> list[str]:
+        result = checked()
+        assert result.returncode == 0, result.stderr
+        return [one["reason"] for one in json.loads(result.stdout)["refusals"]]
+
+    bar = _bar(host)
+    tasks = _listed(host, PLANS, plan)
+    task = next(one["id"] for one in tasks if one["item"]["status"]["category"] == "todo")
+    for kind, item in [("project", plan), ("task", task)]:
+        result = store(
+            host,
+            kind,
+            "attest",
+            item,
+            "--kind",
+            "design-approval",
+            "--by",
+            "test",
+            "--bar",
+            "wrong-bar",
+        )
+        assert result.returncode == 0, result.stderr
+    assert all("design-approval is absent" in reason for reason in reasons())
+    _attested(host, [("project", plan), ("task", task)], "wrong-review-bar")
+    stale = reasons()
+    for item in [plan, task]:
+        assert any(
+            item in reason and "plan-review is void (bar-moved)" in reason for reason in stale
+        )
+    _attested(host, [("project", plan), ("task", task)], bar)
+    design_approval.approved_without_a_run(host, plan)
+    assert reasons() == []
+
+    def graphql(query: str, variables: dict[str, object]) -> str:
+        request = urllib.request.Request(
+            host.environment["ONETASKGRAPH_SOURCES__PLANS__CONFIG__ENDPOINT"],
+            data=json.dumps({"query": query, "variables": variables}).encode(),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer fixture-token"},
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            answer = response.read().decode()
+        assert "errors" not in json.loads(answer), answer
+        return answer
+
+    outputs = json.loads(
+        run(host, "scripts/onepipeline.sh", "plan", "outputs", plan, "--json").stdout
+    )
+    document = next(one["id"] for one in outputs["outputs"] if one["template"] == "design-doc")
+    native = document.split(":", 1)[1]
+    comments = json.loads(
+        graphql(
+            "query($id:ID!){node(id:$id){... on Issue{comments(first:100){nodes{id body}}}}}",
+            {"id": native},
+        )
+    )["data"]["node"]["comments"]["nodes"]
+    (comment,) = comments
+    original = comment["body"]
+
+    def edit(body: str) -> None:
+        graphql(
+            "mutation($input:UpdateIssueCommentInput!){updateIssueComment(input:$input)"
+            "{issueComment{id}}}",
+            {"input": {"id": comment["id"], "body": body}},
+        )
+
+    digest = json.loads(
+        run(host, "scripts/onepipeline.sh", "template", "resolve", "design-doc", "--json").stdout
+    )["digest"]
+    edit(original.replace(digest, "wrong-design-bar"))
+    assert any("design-approval is void (bar-moved)" in reason for reason in reasons())
+    edit(original)
+    duplicate = json.loads(
+        graphql(
+            "mutation($input:AddCommentInput!){addComment(input:$input){commentEdge{node{id}}}}",
+            {"input": {"subjectId": native, "body": original}},
+        )
+    )["data"]["addComment"]["commentEdge"]["node"]["id"]
+    refused = checked()
+    assert (
+        refused.returncode != 0 and "holds 2 design-approval approval comments" in refused.stderr
+    ), refused.stderr
+    graphql(
+        "mutation($input:DeleteIssueCommentInput!){deleteIssueComment(input:$input)"
+        "{clientMutationId}}",
+        {"input": {"id": duplicate}},
+    )
+    assert reasons() == []
+    missing, _ = _generated(host, "no-design-output")
+    absent = run(
+        host, "scripts/plan-attestation-check.sh", input_text=json.dumps({"project": missing})
+    )
+    assert absent.returncode == 0, absent.stderr
+    assert any(
+        "holds no design document rendered from onepipeline:design-doc" in one["reason"]
+        for one in json.loads(absent.stdout)["refusals"]
+    )

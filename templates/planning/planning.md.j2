@@ -4,7 +4,7 @@ description: >-
   The planning workflow for one brief, as a plan graph: a plan its run has started is first
   refreshed from the run's current state, the planner drafts the plan, any
   spikes it needs run and the spikes project's `finalize` reworks the plan from their
-  reports, the plan is checked and reviewed, its design document is written,
+  reports, the plan is checked and reviewed, its design document is written and outputs reviewed,
   plan and document are copied onto the board, and the run waits for the user's approval.
   `just plan <brief answers>` creates it and launches it in one flow.
 variables:
@@ -113,7 +113,7 @@ members:
     metadata:
       onepipeline.id: review
       onepipeline.kind: command
-      onepipeline.command: [just, review-plan-records, "{{ plan }}", "{{ destination }}"]
+      onepipeline.command: [just, review-plan-records, "{{ plan }}", "{{ destination }}", records]
   - id: "{{ native }}-planning-design"
     title: "Write the design document of {{ plan }}"
     template: {file: design.md.j2}
@@ -126,12 +126,22 @@ members:
       onepipeline.id: design
       onepipeline.persona: ../personas/design-doc.yaml
       onepipeline.agent_graph: graphs/design-doc.yaml
+  - id: "{{ native }}-planning-review-outputs"
+    title: "Review the outputs of {{ plan }}"
+    template: {file: step.md.j2}
+    answers:
+      description: "Review every registered output against the current plan, preserving valid task and project reviews."
+    depends_on: ["{{ native }}-planning-design"]
+    metadata:
+      onepipeline.id: review-outputs
+      onepipeline.kind: command
+      onepipeline.command: [just, review-plan-records, "{{ plan }}", "{{ destination }}", all]
   - id: "{{ native }}-planning-copy"
     title: "Copy {{ plan }} and its documents to {{ destination }}"
     template: {file: step.md.j2}
     answers:
       description: "`just copy-plan` copies the plan, its tasks and its documents into `{{ destination }}`, and publishes the board copy's design document as the step outputs `design_url`, `design_document` and `design_approval_key`."
-    depends_on: ["{{ native }}-planning-design"]
+    depends_on: ["{{ native }}-planning-review-outputs"]
     metadata:
       onepipeline.id: copy
       onepipeline.kind: command
@@ -164,4 +174,4 @@ members:
           choice: approve
 ---
 The planning run of `{{ plan }}`, from the brief answers `{{ brief }}`: refresh, draft, spikes, check, review,
-design document, copy to `{{ destination }}`, and the user's approval.
+design document, review outputs, copy to `{{ destination }}`, and the user's approval.

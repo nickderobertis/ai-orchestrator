@@ -413,13 +413,13 @@ check-plan plan:
 # withdrawn is skipped by its own status. Then `just review-plan-records` reviews; exit 1 is a
 # judged refusal and 2 a record not judged.
 [group("planning")]
-[doc("Judge every unreviewed task and the project of a plan, attesting each pass.")]
+[doc("Judge unreviewed tasks, the project and registered outputs, attesting each pass.")]
 review-plan plan destination="plans":
     @just refresh-plan {{ quote(plan) }} {{ quote(destination) }}
-    @just review-plan-records {{ quote(plan) }} {{ quote(destination) }}
+    @just review-plan-records {{ quote(plan) }} {{ quote(destination) }} all
 
-# `just review-plan-records <source>:<project> [destination]` is the review alone, the
-# planning flows' `review` step: `onepipeline plan review` under kind `plan-review`, by
+# `just review-plan-records <source>:<project> [destination] [scope]` is the review alone, the
+# planning flows' records-only `review` and all-output `review-outputs` steps: `onepipeline plan review` under kind `plan-review`, by
 # `review-plan`, at the planner member's bar fingerprint, offering each record to this host's
 # plan-edit hook (`scripts/review-plan-item.sh`, through the launch config). A task copied to
 # several destinations is judged with the amendment of its copy on `destination`, which the
@@ -427,16 +427,22 @@ review-plan plan destination="plans":
 # there. Exit 0 reviewed, 1 refused, 2 not judged.
 [group("planning")]
 [doc("Review a plan's unreviewed records through the engine's plan review, without refreshing it first.")]
-review-plan-records plan destination="plans":
+review-plan-records plan destination="plans" scope="all":
     #!/usr/bin/env bash
     set -euo pipefail
+    outputs=()
+    case {{ quote(scope) }} in
+        all) ;;
+        records) outputs=(--without-outputs) ;;
+        *) echo 'review-plan-records: scope must be all or records' >&2; exit 2 ;;
+    esac
     # The planner graph's `plan-checklist` judge is llmlint, which oneagentgraph spawns from its
     # PATH: this checkout's `.venv/bin` first, so the fingerprint is its pinned llmlint's.
     export PATH="{{repo_root}}/.venv/bin:$PATH"
     bar=$(scripts/plan-store.sh .venv/bin/oneagentgraph run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint) && [ -n "$bar" ] ||
         { echo "review-plan: could not read the planner graph's review bar (its diagnostic is above); repair graphs/planner.yaml until 'oneagentgraph run graphs/planner.yaml --judge-only --member worker --persona graphs/../personas/planner.yaml --bar-fingerprint' answers, then retry" >&2; exit 2; }
     ORCHESTRATOR_REVIEW_DESTINATION={{ quote(destination) }} exec scripts/plan-store.sh scripts/onepipeline.sh plan review {{ quote(plan) }} \
-        --kind plan-review --by review-plan --bar "$bar" --launch-config config/onepipeline.launch.yaml
+        --kind plan-review --by review-plan --bar "$bar" --launch-config config/onepipeline.launch.yaml "${outputs[@]}"
 
 # Render one Mermaid source to the SVG a design document references: `just render-diagram
 # <source.mmd> <output.svg>`. The locked mermaid-cli draws it in the locked font, on the
