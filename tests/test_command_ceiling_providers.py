@@ -150,28 +150,47 @@ def _bundle_names(bundle: bytes, variable: str) -> bool:
     """Whether ``bundle`` carries ``variable`` in a form Claude Code reads it through.
 
     Either a property read, `.VARIABLE`, as a JavaScript bundle spells it, or an entry of the
-    packed table of environment names the native 2.1.341 bundle carries instead, whose names
+    packed table of property names the native bundle carries instead, whose entries mostly
     abut with no separator: `...SESSION_IDBASH_DEFAULT_TIMEOUT_MSCLAUDE_CODE_MEMORY_API_TOKEN...`.
+    The table is not only environment names: from 2.1.348 a NUL byte may stand between two
+    entries, `...DIRECTORIES\\x00BASH_MAX_TIMEOUT_MSCLAUDE_CODE...`, and the entry after a
+    name may be a mixed-case identifier, `...BASH_DEFAULT_TIMEOUT_MSArgument_of_type_0...`.
     A table entry is the whole name between two others, so it abuts a name's last character
-    before it and a name's first letter after it, never an underscore continuing a longer
-    name; the name in prose, space-delimited, is neither form.
+    before it, or a NUL after one, and an identifier's first capital after it, never an
+    underscore continuing a longer name; the name in prose, space-delimited, is neither form.
     """
     name = re.escape(variable.encode())
     property_read = rb"\." + name + rb"\b"
-    table_entry = rb"[A-Z0-9_]{15}[A-Z0-9]" + name + rb"[A-Z][A-Z0-9_]{15}"
+    table_entry = rb"[A-Z0-9_]{15}[A-Z0-9]\x00?" + name + rb"[A-Z][A-Za-z0-9_]{15}"
     return re.search(property_read + rb"|" + table_entry, bundle) is not None
 
 
 @pytest.mark.parametrize(
-    "bundle",
+    ("bundle", "variable"),
     [
-        b"const t = process.env.BASH_MAX_TIMEOUT_MS;",
-        b"GIT_ALTERNATE_OBJECT_DIRECTORIESBASH_MAX_TIMEOUT_MSCLAUDE_CODE_MEMORY_API_BASE_URL",
+        (b"const t = process.env.BASH_MAX_TIMEOUT_MS;", CLAUDE_CODE_CEILING),
+        (
+            b"GIT_ALTERNATE_OBJECT_DIRECTORIESBASH_MAX_TIMEOUT_MSCLAUDE_CODE_MEMORY_API_BASE_URL",
+            CLAUDE_CODE_CEILING,
+        ),
+        (
+            b"NATE_OBJECT_DIRECTORIES\x00BASH_MAX_TIMEOUT_MSCLAUDE_CODE_MEMORY_API_B",
+            CLAUDE_CODE_CEILING,
+        ),
+        (
+            b"TRICS_INCLUDE_SESSION_IDBASH_DEFAULT_TIMEOUT_MSArgument_of_type_0_is_no",
+            CLAUDE_CODE_DEFAULT,
+        ),
     ],
-    ids=["property-read", "packed-name-table"],
+    ids=[
+        "property-read",
+        "packed-name-table",
+        "packed-name-table-after-a-nul",
+        "packed-name-table-before-a-mixed-case-entry",
+    ],
 )
-def test_a_bundle_carrying_the_name_in_either_form_reads_it(bundle: bytes) -> None:
-    assert _bundle_names(bundle, CLAUDE_CODE_CEILING)
+def test_a_bundle_carrying_the_name_in_either_form_reads_it(bundle: bytes, variable: str) -> None:
+    assert _bundle_names(bundle, variable)
 
 
 @pytest.mark.parametrize(
