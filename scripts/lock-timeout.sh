@@ -215,12 +215,88 @@ gate_sample_peak() {
     printf '%s\n' "${peak:-unknown}"
 }
 
+# Set variable $1 to the seconds since boot `ORCHESTRATOR_GATE_UPTIME` (`/proc/uptime` by
+# default) holds in its first field, as it is written, or fail, setting `GATE_CLOCK_WHY`
+# to why, when it cannot be read or that field is no non-negative decimal number. Read
+# with bash's own `read` into the caller's variable, so taking it starts no process, not
+# even a subshell. `/proc/uptime` counts on `CLOCK_BOOTTIME`, which a correction of the
+# host's wall clock does not move.
+gate_read_uptime() {
+    local source=${ORCHESTRATOR_GATE_UPTIME:-/proc/uptime} uptime=
+    if ! { read -r uptime _ <"$source"; } 2>/dev/null; then
+        GATE_CLOCK_WHY="the uptime source $source could not be read"
+        return 1
+    fi
+    # At most twelve whole digits and six decimals, so a reading in units of its last
+    # place stays inside bash's arithmetic.
+    if ! [[ $uptime =~ ^[0-9]{1,12}(\.[0-9]{1,6})?$ ]]; then
+        GATE_CLOCK_WHY="the uptime source $source begins with '$uptime', which is no non-negative number of seconds"
+        return 1
+    fi
+    printf -v "$1" '%s' "$uptime"
+}
+
+# Set variable $1 to the whole seconds a gate took between uptime readings $2 and $3,
+# rounded up, or fail, setting `GATE_CLOCK_WHY` to why, when the later is below the
+# earlier.
+#
+# A reading's resolution hides up to one unit of its last decimal place at each end, so
+# the interval the readings bound is up to that unit longer than their difference; the
+# ceiling of that longer interval is never shorter than the gate ran. Readings exactly
+# 2.00 apart record 3, 1.30 apart record 2, and 1.99 apart record 2. Integer arithmetic
+# throughout, in units of the finer reading's last decimal place; /proc/uptime writes both
+# to two places.
+gate_elapsed_seconds() {
+    local reading places=0 coarsest='' fraction scale=1 unit=1 whole units=() elapsed
+    for reading in "$2" "$3"; do
+        fraction=
+        if [[ $reading == *.* ]]; then
+            fraction=${reading#*.}
+        fi
+        if [ "${#fraction}" -gt "$places" ]; then
+            places=${#fraction}
+        fi
+        if [ -z "$coarsest" ] || [ "${#fraction}" -lt "$coarsest" ]; then
+            coarsest=${#fraction}
+        fi
+    done
+    while [ "${#scale}" -le "$places" ]; do
+        scale=${scale}0
+    done
+    # The coarser reading's last place, when the two are written to different places, so
+    # the unit added is never less than either reading could hide.
+    while [ "${#unit}" -le "$((places - coarsest))" ]; do
+        unit=${unit}0
+    done
+    for reading in "$2" "$3"; do
+        whole=${reading%%.*}
+        fraction=
+        if [[ $reading == *.* ]]; then
+            fraction=${reading#*.}
+        fi
+        while [ "${#fraction}" -lt "$places" ]; do
+            fraction=${fraction}0
+        done
+        units+=("$((10#$whole$fraction))")
+    done
+    if [ "${units[1]}" -lt "${units[0]}" ]; then
+        GATE_CLOCK_WHY="the uptime source ${ORCHESTRATOR_GATE_UPTIME:-/proc/uptime} read $3 after the gate, below the $2 it read before it"
+        return 1
+    fi
+    elapsed=$((units[1] - units[0] + unit))
+    printf -v "$1" '%s' "$(((elapsed + scale - 1) / scale))"
+}
+
 # Run "$@" as the local-direct gate, record how long it took, and return its own status.
 #
 # Recorded whatever the verdict, because the lock is held for the whole run either way
 # and what a waiter has to outlast is elapsed time rather than a pass. A run that was
 # killed records nothing: the elapsed time of a turn that did not finish is not what the
-# next one will take. Whole seconds, because that is the grain `onevcs` reads.
+# next one will take. Whole seconds, because that is the grain `onevcs` reads, rounded up
+# from two readings of the monotonic uptime clock (`gate_read_uptime`), so the recording
+# is never shorter than the gate ran, whatever the host's wall clock did meanwhile. When
+# either reading fails, or the later is below the earlier, nothing is recorded and the
+# previous recording stands.
 #
 # When the calling shell names the push being gated in `ORCHESTRATOR_GATE_PUSH`, the
 # host is sampled while the gate runs, and the same duration is recorded again with that
@@ -232,7 +308,7 @@ gate_sample_peak() {
 # which of its processes outlived it, for the three budgets `report` reads; it exits with
 # the gate's own status. `orchestrator/gate_impact.py` states how each is measured.
 record_local_direct_gate() {
-    local started ended status file push=${ORCHESTRATOR_GATE_PUSH:-} samples=
+    local started='' ended='' seconds='' clock='' status file push=${ORCHESTRATOR_GATE_PUSH:-} samples=
     if [ -n "$push" ]; then
         if samples=$(mktemp -d 2>/dev/null); then
             start_gate_sampling "$samples"
@@ -242,8 +318,11 @@ record_local_direct_gate() {
             echo "lock-timeout: no directory could be made for the host samples, so this gate's dispatches_max and load1_max are recorded as unknown; make TMPDIR (or /tmp) a writable directory with free space before the next push" >&2
         fi
     fi
-    # Bash's own clock rather than a `date` process, so reading the time cannot fail.
-    started=$EPOCHSECONDS
+    # Seconds since boot rather than the wall clock, which a host correcting its time
+    # mid-gate moves; read by bash's own `read`, so taking it starts no process. A reading
+    # that fails is said once the gate has run, which it does regardless.
+    local GATE_CLOCK_WHY=
+    gate_read_uptime started || clock=$GATE_CLOCK_WHY
     status=0
     if [ -n "$push" ]; then
         "${BASH_SOURCE[0]%/*}/../.venv/bin/python" -m orchestrator.gate_impact run \
@@ -251,31 +330,38 @@ record_local_direct_gate() {
     else
         "$@" || status=$?
     fi
-    ended=$EPOCHSECONDS
+    if [ -z "$clock" ]; then
+        gate_read_uptime ended || clock=$GATE_CLOCK_WHY
+    fi
+    if [ -z "$clock" ]; then
+        gate_elapsed_seconds seconds "$started" "$ended" || clock=$GATE_CLOCK_WHY
+    fi
     if [ -n "$samples" ]; then
         stop_gate_sampling
     fi
-    if ! file=$(local_direct_gate_state_file); then
+    # A clock that could not be read, or that went backwards, measures nothing, and
+    # writing a guess would derive a bound from it on the next publication. The previous
+    # recording, and any previous push record, stands.
+    if [ -n "$clock" ]; then
+        echo "lock-timeout: the gate's duration was not recorded, because $clock; point ORCHESTRATOR_GATE_UPTIME at a readable uptime file, or unset it for /proc/uptime, before the next push" >&2
+        file=
+    elif ! file=$(local_direct_gate_state_file); then
         printf 'lock-timeout: the gate took %ss and there is nowhere to record it, because neither XDG_STATE_HOME nor HOME is an absolute path; export one, then push again\n' \
-            "$((ended - started))" >&2
+            "$seconds" >&2
         file=
     fi
-    # A clock that went backwards — a host correcting its time mid-gate — measures
-    # nothing, and writing it would derive a bound below the default on the next
-    # publication. The previous recording stands.
-    # llmlint: ignore[changed_behavior_has_e2e] A clock moving backwards mid-gate is host time correction, which no journey can cause without substituting the clock itself; the branch only declines to write.
-    if [ -n "$file" ] && [ "$ended" -ge "$started" ]; then
+    if [ -n "$file" ]; then
         # Reported rather than swallowed: a gate whose duration is not being recorded
         # derives its bound from an older run forever, which is the silent half of the
         # defect this closes. It is never fatal — the gate's own verdict is what the
         # caller ran this for.
         if ! mkdir -p -- "$(dirname -- "$file")" 2>/dev/null ||
-            ! printf '%s\n' "$((ended - started))" >"$file" 2>/dev/null; then
+            ! printf '%s\n' "$seconds" >"$file" 2>/dev/null; then
             printf 'lock-timeout: the gate took %ss and it could not be recorded at %s, so the merge-queue bound will keep deriving from an older run; make %s a writable directory (or point XDG_STATE_HOME at one), then push again\n' \
-                "$((ended - started))" "$file" "$(dirname -- "$file")" >&2
+                "$seconds" "$file" "$(dirname -- "$file")" >&2
         fi
         if [ -n "$push" ]; then
-            record_gate_push "$push" "$((ended - started))" "$samples"
+            record_gate_push "$push" "$seconds" "$samples"
         fi
     fi
     if [ -n "$samples" ] && ! rm -rf -- "$samples" 2>/dev/null; then

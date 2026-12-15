@@ -114,6 +114,9 @@ def _recording(tmp_path: Path) -> Path:
 def test_the_gate_records_how_long_it_took_where_the_gate_runs(tmp_path: Path) -> None:
     """The real recording path, with a stand-in gate of a known duration.
 
+    With `ORCHESTRATOR_GATE_UPTIME` unset, so the duration is read from the host's real
+    `/proc/uptime`.
+
     A stand-in rather than `just gate`, deliberately: the ticket rejects a second test
     that runs the whole bar, and what the recording has to be right about is elapsed
     time, which a command that sleeps a known number of seconds states exactly.
@@ -152,6 +155,119 @@ def test_a_gate_that_failed_is_recorded_and_its_status_is_the_wrappers(
 
     assert ran.returncode == 7, f"the wrapper did not return the gate's status: {ran.stderr}"
     assert _recording(tmp_path).is_file(), "a failed gate recorded no duration"
+
+
+#: The variable naming the monotonic clock the gate is timed on, `/proc/uptime` unset.
+UPTIME = "ORCHESTRATOR_GATE_UPTIME"
+
+
+def _uptime(tmp_path: Path, reading: str) -> Path:
+    """An uptime source of this journey's own, holding ``reading`` as its first field."""
+    source = tmp_path / "uptime"
+    source.write_text(f"{reading} 0.00\n", encoding="utf-8")
+    return source
+
+
+def _advancing_gate(tmp_path: Path, body: str, *, status: int = 0) -> Path:
+    """A stand-in gate that runs ``body`` — rewriting the uptime source — and never sleeps."""
+    gate = tmp_path / "advancing-gate"
+    gate.write_text(f"#!/usr/bin/env bash\n{body}\nexit {status}\n", encoding="utf-8")
+    gate.chmod(0o755)
+    return gate
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        ("100.00", "102.00", 3),
+        ("100.00", "101.30", 2),
+        ("100.00", "101.99", 2),
+        ("100.00", "104.50", 5),
+        ("100", "102", 3),
+        ("100.5", "101.25", 1),
+        ("999999999998.000000", "999999999999.999999", 2),
+    ],
+    ids=[
+        "an-exact-whole-second-interval",
+        "a-fractional-interval",
+        "an-interval-just-short-of-a-second",
+        "an-interval-the-gate-never-slept",
+        # Whole seconds hide up to a whole second at each end.
+        "whole-second-readings",
+        # 0.75 apart, plus the tenth the coarser reading can hide.
+        "readings-written-to-different-places",
+        # Twelve whole digits and six decimals, the most a reading may carry.
+        "readings-at-the-largest-accepted-precision",
+    ],
+)
+def test_the_recording_is_the_monotonic_interval_rounded_up(
+    tmp_path: Path, before: str, after: str, expected: int
+) -> None:
+    """The recording follows the uptime source, never the wall clock, and is never short.
+
+    The stand-in gate advances the source and returns without sleeping, so a wall-clock
+    measurement would record 0. A reading's resolution hides up to one unit of its last
+    place at each end, so readings exactly two seconds apart may bound a gate of 2.01
+    seconds and record 3.
+    """
+    source = _uptime(tmp_path, before)
+    environment = {**_state(tmp_path), UPTIME: str(source)}
+    gate = _advancing_gate(tmp_path, f"echo '{after} 0.00' >'{source}'")
+
+    ran = _bash(f'record_local_direct_gate "{gate}"', environment)
+
+    assert ran.returncode == 0, ran.stderr
+    assert _recording(tmp_path).read_text(encoding="utf-8") == f"{expected}\n", ran.stderr
+    assert "lock-timeout:" not in ran.stderr, ran.stderr
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "missing-before",
+        "removed-by-the-gate",
+        "no-number-before",
+        "no-number-after",
+        "negative-after",
+        "went-backwards",
+        "too-many-whole-digits-after",
+        "too-many-decimals-after",
+    ],
+)
+def test_a_clock_that_cannot_be_read_records_nothing_and_says_how_to_repair_it(
+    tmp_path: Path, fault: str
+) -> None:
+    """Nothing is recorded, the earlier recording stands, and the gate's status is kept.
+
+    One `lock-timeout:` line names the source and what to do, because a recording that
+    silently stops is a bound derived from an older run forever.
+    """
+    source = _uptime(tmp_path, "not-a-number" if fault == "no-number-before" else "100.00")
+    if fault == "missing-before":
+        source.unlink()
+    after = {
+        "removed-by-the-gate": f"rm -f -- '{source}'",
+        "no-number-after": f"echo 'soon 0.00' >'{source}'",
+        "negative-after": f"echo '-1.00 0.00' >'{source}'",
+        "went-backwards": f"echo '99.99 0.00' >'{source}'",
+        "too-many-whole-digits-after": f"echo '1000000000000.00 0.00' >'{source}'",
+        "too-many-decimals-after": f"echo '100.0000001 0.00' >'{source}'",
+    }.get(fault, ":")
+    environment = {**_state(tmp_path), UPTIME: str(source)}
+    earlier = _recording(tmp_path)
+    earlier.parent.mkdir(parents=True, exist_ok=True)
+    earlier.write_bytes(b"42\n")
+
+    ran = _bash(
+        f'record_local_direct_gate "{_advancing_gate(tmp_path, after, status=6)}"', environment
+    )
+
+    assert ran.returncode == 6, f"the wrapper did not return the gate's status: {ran.stderr}"
+    assert earlier.read_bytes() == b"42\n", "an unmeasured gate overwrote the recording"
+    (line,) = [line for line in ran.stderr.splitlines() if line.startswith("lock-timeout:")]
+    assert str(source) in line, line
+    assert f"point {UPTIME} at a readable uptime file" in line, line
+    assert "unset it for /proc/uptime" in line, line
 
 
 @pytest.mark.parametrize(

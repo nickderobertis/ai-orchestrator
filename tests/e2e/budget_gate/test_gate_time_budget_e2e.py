@@ -118,12 +118,14 @@ class Host:
             # scratch of the gate recorder running it, is not this journey's: the step
             # mints its own push and the journey its cadence, and an inherited scratch
             # roots the step's recorder in the journey's TMPDIR, creating one a journey
-            # left missing on purpose.
+            # left missing on purpose. An inherited uptime source is not the host's clock,
+            # which every journey but the one naming its own times the gate on.
             if key
             not in {
                 "ORCHESTRATOR_GATE_PUSH",
                 "ORCHESTRATOR_GATE_SAMPLE_SECONDS",
                 "ORCHESTRATOR_GATE_SCRATCH",
+                "ORCHESTRATOR_GATE_UPTIME",
             }
         }
         environment.update(
@@ -454,6 +456,69 @@ def test_a_gate_within_budget_prints_its_result_and_is_admitted(
     assert conditions["load1_max"] == "0.10", line
     assert "cycle-time-probe" not in host.measured(), host.measured()
     assert not telemetry_ran.exists(), "an onepipeline-labelled budget was run"
+
+
+def test_the_push_record_and_gate_time_report_the_monotonic_interval_rounded_up(
+    host: Host,
+) -> None:
+    """The push record, the local-direct recording and `gate-time` all hold one figure.
+
+    The stand-in gate advances the uptime source by 3.25 seconds and returns without
+    sleeping, so the figure follows the monotonic source rather than the wall clock, and is
+    that interval plus the hundredth a reading's resolution can hide, rounded up: 4.
+    """
+    uptime = host.root / "uptime"
+    uptime.write_text("100.00 0.00\n", encoding="utf-8")
+    gate = host.gate(f"echo '103.25 0.00' >{shlex.quote(str(uptime))}")
+
+    pushed = _push(host, host.budgets(), gate, {"ORCHESTRATOR_GATE_UPTIME": str(uptime)})
+
+    assert pushed.returncode == 0, pushed.stdout + pushed.stderr
+    _ran_once(host, pushed)
+    record = host.record.read_text(encoding="utf-8").splitlines()
+    assert "seconds=4" in record, record
+    local_direct = host.state / "ai-orchestrator" / "local-direct-gate-seconds"
+    assert local_direct.read_text(encoding="utf-8") == "4\n"
+    assert f"{_format(4)} seconds" in pushed.result(), pushed.result()
+
+
+def test_a_push_whose_clock_went_backwards_keeps_the_earlier_records_and_no_samples(
+    host: Host,
+) -> None:
+    """Nothing is recorded for a gate the uptime source cannot time, the push included.
+
+    An earlier push records its gate and is admitted. The next one's uptime source reads
+    lower after its gate than before it, so its duration measures nothing: the earlier
+    push's record and the local-direct recording stand byte for byte, the push is refused
+    for finding only the earlier record, and the samples taken while it ran are removed.
+    """
+    budgets = host.budgets()
+    earlier = _push(host, budgets, host.gate("true"))
+    assert earlier.returncode == 0, earlier.stdout + earlier.stderr
+    local_direct = host.state / "ai-orchestrator" / "local-direct-gate-seconds"
+    kept_record, kept_local = host.record.read_bytes(), local_direct.read_bytes()
+    host.gate_runs.unlink()
+    host.measurements.unlink()
+    uptime = host.root / "uptime"
+    uptime.write_text("100.00 0.00\n", encoding="utf-8")
+    temporary = host.root / "tmp"
+    temporary.mkdir()
+
+    pushed = _push(
+        host,
+        budgets,
+        host.gate(f"echo '99.00 0.00' >{shlex.quote(str(uptime))}"),
+        {"ORCHESTRATOR_GATE_UPTIME": str(uptime), "TMPDIR": str(temporary)},
+    )
+
+    assert pushed.returncode == 1, pushed.stdout + pushed.stderr
+    _ran_once(host, pushed)
+    assert host.record.read_bytes() == kept_record, "an untimed gate replaced the push record"
+    assert local_direct.read_bytes() == kept_local, "an untimed gate replaced the recording"
+    (line,) = [line for line in pushed.stderr.splitlines() if line.startswith("lock-timeout:")]
+    assert str(uptime) in line and "ORCHESTRATOR_GATE_UPTIME" in line, line
+    assert "for an earlier push" in pushed.stderr, pushed.stderr
+    assert list(temporary.glob("tmp.*")) == [], "the gate's host samples were left behind"
 
 
 def test_the_dispatch_count_during_the_gate_is_reported_beside_the_count_after_it(
