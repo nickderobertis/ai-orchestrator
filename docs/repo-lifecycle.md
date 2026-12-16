@@ -2119,9 +2119,9 @@ before, to the user's approval of its design document as it now stands, and a re
 cannot make refuses the launch.
 
 1. **Edit the run** with `just channel-reply <run>`: `rework` a draft, `add` a node,
-   `amend` a node's criteria, `retry` or `requeue` one. `add`, `amend`, `retry` and a
-   `requeue` carrying a task are judged by the plan-edit hook as they are during the run, and
-   a rework as the engine judges one then. A rework continues its draft's branch and change
+   `amend` a node's criteria, `retry` or `requeue` one, or `drop` one to withdraw it. `add`,
+   `amend`, `retry` and a `requeue` carrying a task are judged by the plan-edit hook as they
+   are during the run, and a rework as the engine judges one then. A rework continues its draft's branch and change
    request and restacks the drafts above it
    ([Reworking a draft](#reworking-a-draft-and-the-restack-above-it)); an `add` runs as new
    work, stacked on a draft it depends on, or as a follow-on on a fresh branch when what it
@@ -2135,20 +2135,20 @@ cannot make refuses the launch.
    approval, so after the first launch it never holds work back; before it, the launch still
    waits for the user's approval of the refreshed document.
 
+**Withdraw a node with a `drop`**, in step 1 like every other update: `{"op": "drop", "id":
+<node>, "dependents": "detach", "close_change_request": true}` closes the node's unlanded draft
+and deletes its branch, leaves landed work alone, and makes putting it back new work. A drop
+without `close_change_request` takes the node out of the graph and leaves its draft and branch
+as they were. A closing drop of a node a retained unlanded draft is stacked on is refused until
+that draft is withdrawn too. `tests/e2e/planning/test_withdrawal_edit_e2e.py` drives each of
+these on a live run and an ended one.
+
 **A fresh launch is the recovery when this host holds no record of the run.** Change the
 plan as a manager changes a task, in its `authoring` copy, then `just review-plan` and `just
 copy-plan` onto its existing board copy, or edit and `just review-plan` the board copy
 itself; then `just orchestrate <board copy>`. Only the changed work is reviewed, and the
 launch continues the plan as described below. `just copy-plan` leaves the board copy's
 `onepipeline.driver` in place, since the `authoring` copy holds no run-written key.
-
-**Withdraw a node on the board copy**, by setting its task's status to `cancelled` there
-(`just plans task status set <board task id> cancelled`, or closing its issue as not
-planned), never only in the `authoring` copy, which `just refresh-plan` overwrites with the
-board's statuses. Until the engine takes a withdrawal as an edit, the relaunch is what closes
-the withdrawn node's draft: `just review-plan <board copy>` renews the reviews the withdrawal
-voided, and `just orchestrate <board copy>` closes the draft. A node a retained unlanded draft
-is stacked on is refused withdrawal until that draft is withdrawn too.
 
 `just finish-plan` is the planning road before a plan's first launch, never an update after
 it.

@@ -2417,7 +2417,8 @@ executable graph and refuses a dependency on one, and a launch continuing a fini
 closes a withdrawn node's open draft and deletes its branch. Re-copying a plan with `just
 copy-plan` writes each `authoring` task's status onto its existing board task and creates
 the tasks the board lacks; `just refresh-plan`, which `just review-plan` runs first, gives
-each `authoring` task its board task's status, so a node is withdrawn on the board copy
+each `authoring` task its board task's status. A launched plan's node is withdrawn by an edit
+to its run
 ([Updating a plan after its first launch](repo-lifecycle.md#updating-a-plan-after-its-first-launch)).
 
 ### Live graph edits
