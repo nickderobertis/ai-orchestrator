@@ -247,7 +247,9 @@ orchestrate *args:
 # `templates/planning/planning.md.j2`: the brief's rendering as `brief_text`, its `title`,
 # `plan_project`, `user_words` and `manager_guidance` answers as given, and the checklist's
 # rules as `llmlint rules` prints them. It launches it under `onepipeline flow run`, so the
-# planning run and the spikes run it starts are one flow. The project is titled `<plan
+# planning run and the spikes run it starts are one flow, labelled `kind=planning` and
+# grouped by the engine's `--group` into the plan's own project, so the browser draws it
+# under the plan's one row beside the main run rather than as a project of its own. The project is titled `<plan
 # title> planning`, the words the navigation shows, and the flow named for it in the only
 # characters a flow name takes, every other one a `-`; the project id keeps the slug and
 # timestamp. The project's `onepipeline.user_words` is `{session, quotes}`: the acting
@@ -295,7 +297,7 @@ plan brief destination="plans":
     rm -rf -- "$scratch" || echo "plan: could not remove its scratch directory $scratch; remove it by hand with rm -rf" >&2
     trap - EXIT
     exec scripts/onepipeline.sh flow run --name "${title//[^A-Za-z0-9._-]/-}-planning" -- scripts/onepipeline.sh start "${plan%%:*}:$id" \
-        --launch-config config/onepipeline.workflows.yaml --dag-graph off --label kind=planning
+        --launch-config config/onepipeline.workflows.yaml --dag-graph off --label kind=planning --group="$plan"
 
 # `just refresh-plan <source>:<project> [destination]` starts a replan from the run's current
 # state, the planning road's first step, and `just review-plan` and `just finish-plan` run it
@@ -339,6 +341,9 @@ refresh-plan plan destination="plans":
 # description. Project and flow are named as `just plan` names them, from the plan's stored
 # title followed by `finishing`. Its `spikes` step re-runs the spikes whose tasks changed and
 # the spikes project's `finalize` behind them, through the engine's redo of changed work.
+# Its run is labelled `kind=planning` and grouped into the plan it finishes, as `plan`'s is:
+# given a board copy, into the `authoring` project the copy records as its origin, the group
+# the engine resolves for the main run launched from that copy.
 [group("planning")]
 [doc("Check, review, document and copy an already drafted plan, in one flow.")]
 finish-plan plan destination="plans":
@@ -351,18 +356,26 @@ finish-plan plan destination="plans":
         { echo "finish-plan: $plan could not be read from the plan store (its diagnostic is above); name a plan the store holds, then retry" >&2; exit 2; }
     title=$(jq -r '.items[0].item.title // ""' <<<"$shown")
     [ -n "$title" ] || { echo "finish-plan: $plan has no title in the plan store; give it the brief's title, whose first words name what the work changes, then retry" >&2; exit 2; }
+    # The plan's canonical project, the group its main run launched from this copy resolves
+    # to: a board copy's recorded `onetaskgraph.origin`, the authoring plan it was copied
+    # from, and otherwise the plan itself.
+    group=$(jq -r '.items[0].item.metadata["onetaskgraph.origin"] // empty' <<<"$shown")
+    group=${group:-$plan}
     scripts/plan-store.sh .venv/bin/onetaskgraph project create authoring --id "$id" --title "$title finishing" \
         --template templates/planning/finishing.md.j2 --metadata onepipeline.schema_version=3 \
         --var "plan=$plan" --var "native=$native" --var "plan_title=$title" --var destination={{ quote(destination) }} \
         --var "brief_text=$brief_text" \
         --no-interactive >&2
     exec scripts/plan-store.sh scripts/onepipeline.sh flow run --name "${title//[^A-Za-z0-9._-]/-}-finishing" -- scripts/onepipeline.sh start "authoring:$id" \
-        --launch-config config/onepipeline.workflows.yaml --dag-graph off --label kind=planning
+        --launch-config config/onepipeline.workflows.yaml --dag-graph off --label kind=planning --group="$group"
 
 # `just spikes <source>:<plan>` is the planning and finishing runs' `spikes` step: it starts
 # `<plan>-spikes` detached, under the workflows' launch config and the `<native>/<node id>`
-# branch template, and waits on the engine's own `watch --until settled`, which waits through a
-# spike's question to its manager and returns at the run's ending. The launch redoes each spike
+# branch template, labelled `kind=spikes` and naming no `--group`, so its group stays
+# `<plan>-spikes`, the one the success hook's `unpublished --project <plan>-spikes
+# --discard` selects exactly the spike branches by; it waits on the engine's own `watch
+# --until settled`, which waits through a spike's question to its manager and returns at
+# the run's ending. The launch redoes each spike
 # whose task changed since it ran, and `finalize` behind it, so a re-finish with nothing
 # changed dispatches nothing. Exit 0 when the run settled with every node done, or when the
 # plan has no spikes project; 1 when it ended otherwise; 2 when a read or the launch failed.
@@ -1131,7 +1144,8 @@ telemetry *args:
     @./scripts/onepipeline.sh telemetry "$@"
 
 # Serve the DAG Observatory — the browser view and the read API it reads, on one
-# origin, out of the one published binary. `--ui` is the read API's own flag: the
+# origin, out of the one published binary, including each plan's registered outputs
+# read from this checkout's template registration and plan store. `--ui` is the read API's own flag: the
 # bundle of its own release is built into it and answered at every path the API does
 # not own, so nothing here serves, proxies or builds a view. The address it binds and
 # the runs root it serves are `just telemetry-server`'s, and the server prints both.
@@ -1143,7 +1157,9 @@ dag-ui *args:
 # down runs as this session — loopback-bound by default. Every flag is the published
 # `onepipeline-api serve`'s own; what the wrapper supplies is the runs root
 # `ONEPIPELINE_RUNS_DIR` names, the `--bind` address `config/read-api.address` holds,
-# and the `--session` this host acts as.
+# and the `--session` this host acts as; it is started from this checkout's root with
+# `ONEPIPELINE_TEMPLATE_ROOT` naming its `templates`, so a plan's outputs route reads the
+# registration and store `scripts/onepipeline.sh plan outputs` reads.
 # llmlint: ignore[tool_output_is_signal] the requested long-running read API is this command's product.
 telemetry-server *args:
     @./scripts/telemetry-server.sh "$@"

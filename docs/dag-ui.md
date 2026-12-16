@@ -88,12 +88,28 @@ A run sits in its **effective group**, which the engine resolves: the `--group` 
 launch named, else the origin of the board copy it was launched from, else its own
 project, as any label overlay `onepipeline label` wrote leaves it. Every launch path
 here passes the engine's `--label kind=<kind>` — `main` from `just orchestrate`;
-`planning` from `just plan` and `just finish-plan` and `spikes` from a planning run's
-spikes run, each grouped under its own project; `follow-ups` from the follow-up recipes,
+`planning` from `just plan` and `just finish-plan`, each launched with `--group=<plan>` —
+`finish-plan` given a board copy naming the `authoring` plan the copy records as its origin,
+the group its main run resolves to — so it sits under the plan's one row beside the main run
+rather than as a project of its own;
+`spikes` from a planning run's spikes run, which keeps its `<plan>-spikes` project as its
+group, because that group is what the success hook discards exactly the spike branches by,
+and nests under its planning run through `parent`; `follow-ups` from the follow-up recipes,
 each grouped by its own project — so a plan's runs sit together under
 that plan and the view's kind filter, built from the kinds the runs carry, tells them
-apart. A run with no group sits under **Other runs**. Opening a project selects its
-newest run; there is no separate project page.
+apart; how a run grouped into another project is kept from relabelling that project's row
+is onepipeline-ui's own `docs/contract.md`'s to state. A run with no group sits under **Other runs**.
+
+**A project's page lists the plan's registered outputs** — its design document and spike
+reports, with their review and approval states — from
+`GET /api/v2/projects/{project}/outputs`, the engine's `plan outputs` served. That route
+resolves the template registration from `ONEPIPELINE_TEMPLATE_ROOT` and the plan store from
+the directory the server started in, and answers `outputs: []` with no template root
+(`tests/test_ui_api_contract.py` holds each of those to the adopted contract), so
+`scripts/telemetry-server.sh` starts the server with this checkout's `templates`, from this
+checkout's root, with the board credential `scripts/plan-store.sh` establishes: the same
+registration and store `scripts/onepipeline.sh plan outputs`, the review and the launch gate
+read.
 
 **Each run's launching session sits at the top of the sidebar, over the runs it
 launched.** A sidebar row carries the run's `session`, the manager session that launched
@@ -324,9 +340,10 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.100.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.101.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
-effective group with its kind filter, each launching session above the runs it launched
+effective group with its kind filter, a project's page listing the plan's registered
+outputs, each launching session above the runs it launched
 with their child runs nested under them, question cards answered by choice or in a
 person's own words, the per-run **Stop** with the owner-naming refusal, and the
 **Host** page with the one host-wide shutdown. It reads every turn whole from the

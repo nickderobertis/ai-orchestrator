@@ -366,3 +366,42 @@ def test_the_launching_sessions_the_page_names_are_the_ones_the_release_serves()
         f"{UI_API.crate} {UI_API.ref} declares no `launching-session` conversation on its "
         "conversation route, and docs/dag-ui.md tells an operator a session opens there"
     )
+
+
+#: What the page says the plan-outputs route resolves its listing from, against the words
+#: the release's contract states each in. `scripts/telemetry-server.sh` starts the server
+#: to meet exactly these, so a release that moves any of them moves what that script owes.
+PLAN_OUTPUTS = {
+    "`GET /api/v2/projects/{project}/outputs`": (
+        "`GET /api/v2/projects/{project}/outputs`, `{project}` validated"
+    ),
+    "resolves the template registration from `ONEPIPELINE_TEMPLATE_ROOT`": (
+        "the template root from `ONEPIPELINE_TEMPLATE_ROOT` in the server's environment"
+    ),
+    "the plan store from the directory the server started in": (
+        "the plan store the engine discovers from that directory"
+    ),
+    "answers `outputs: []` with no template root": (
+        "A server with no template root answers `200` with `outputs: []`"
+    ),
+}
+
+
+def test_the_plan_outputs_the_page_names_resolve_as_the_release_says() -> None:
+    """The page's account of the plan-outputs route is the pinned release's.
+
+    This host starts its server from its checkout's root with `ONEPIPELINE_TEMPLATE_ROOT`
+    naming its `templates` because the contract resolves the listing from exactly those
+    two, and answers an empty listing with no template root; a release that resolves it
+    from anything else leaves that start, and the page explaining it, wrong, so each
+    phrase is held to the contract's own statement of it.
+    """
+    page = _page()
+    contract = " ".join(_source(UI_API, CONTRACT).split())
+    for said, stated in PLAN_OUTPUTS.items():
+        assert said in page, f"docs/dag-ui.md no longer says {said!r}"
+        assert stated in contract, (
+            f"{UI_API.crate} {UI_API.ref}'s contract no longer says {stated!r}; re-read how "
+            "its plan-outputs route resolves its listing, and correct "
+            "scripts/telemetry-server.sh and docs/dag-ui.md in the same change"
+        )

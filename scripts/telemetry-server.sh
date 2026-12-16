@@ -20,6 +20,16 @@
 # `config/read-api.address` names, and the acting session above. `just dag-ui` is this
 # same command with the published `--ui`, which serves the browser view built into the
 # binary at every path the API does not own.
+#
+# **It also answers a plan's registered outputs**, `GET /api/v2/projects/{project}/outputs`,
+# which resolves the template registration from `ONEPIPELINE_TEMPLATE_ROOT` in the
+# server's environment and the plan store from the directory the server was started in.
+# So the server is started the way `scripts/onepipeline.sh plan outputs` runs: with
+# `scripts/template-env.sh`'s template root and non-interactive store, from this
+# checkout's root — where `onetaskgraph.yaml` configures the store every plan-store
+# command here reads — and with the board credential `scripts/plan-store.sh` establishes.
+# Started with no template root it would answer every plan `outputs: []`.
+# `tests/test_ui_api_contract.py` holds that resolution to the adopted release's contract.
 set -euo pipefail
 script_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 # Supervisory writes include design approval, whose board needs host credentials.
@@ -34,6 +44,20 @@ if ! . "$credentials_helper"; then
     exit 2
 fi
 export_host_credentials telemetry-server
+# The template registration and plan store the outputs route reads, as every other
+# plan-store command of this host reads them.
+template_helper="$script_dir/template-env.sh"
+if [ ! -f "$template_helper" ] || [ ! -r "$template_helper" ]; then
+    echo "telemetry-server: required helper is not a readable regular file: $template_helper; restore it from the repository or run 'just bootstrap', then retry" >&2
+    exit 2
+fi
+# shellcheck source=scripts/template-env.sh
+if ! . "$template_helper"; then
+    echo "telemetry-server: the helper at $template_helper is readable but could not be loaded; restore it from the repository or run 'just bootstrap', then retry" >&2
+    exit 2
+fi
+export_template_root telemetry-server || exit "$?"
+export_noninteractive_plan_store telemetry-server
 # Who this server acts as, derived exactly as every `onepipeline` recipe derives it.
 launcher_session_helper="$script_dir/launcher-session.sh"
 if [ ! -f "$launcher_session_helper" ] || [ ! -r "$launcher_session_helper" ]; then
@@ -158,6 +182,14 @@ fi
 # back here to be explained rather than ending on the shell's own error.
 # errexit is off for the one line, because bash exits on a failed exec under `set -e` even
 # with `execfail`.
+# From this checkout's root, the directory the plan store is configured in. Every
+# default above is spelled from there already — `just` runs recipes in it — so the flags
+# are unchanged by it.
+# llmlint: ignore[changed_behavior_has_e2e] Reachable only when the checkout this script was just resolved inside stops being enterable mid-run; a journey producing that would have to remove the checkout it is running from.
+cd -- "${script_dir%/scripts}" || {
+    echo "telemetry-server: could not enter the checkout at ${script_dir%/scripts}, whose onetaskgraph.yaml configures the plan store the outputs route reads; run it from a readable checkout, then retry" >&2
+    exit 2
+}
 shopt -s execfail
 set +e
 exec "$api" serve "${supplied[@]+"${supplied[@]}"}" "$@"

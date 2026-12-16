@@ -1044,19 +1044,17 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: gate below admits, measured against both numbers so it goes stale the moment either
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
-    linked="0.134.0",
+    linked="0.135.1",
     pinned="0.137.0",
     because=(
-        "the adopted engine 0.137.0 retains this mismatch; adopting "
-        "the host UI API pin is separate work. onepipeline-api-cli 0.100.0 is the newest "
-        "published read API, the release whose Task "
-        "tab links each plan-task skill to what its worker received, and links the engine "
-        "0.134.0, while the dispatching engine is 0.137.0, which links the tracker-stable "
-        "plan-review digest and adds a plan's registered "
-        "outputs beside its tasks and leaves the `schemas/events.json` version unchanged, which "
-        "`tests/test_engine_contracts.py` reads at both tags, so the 0.100.0 "
-        "reader reads every record the dispatching engine writes; an onepipeline-api-cli "
-        "release linking 0.137.0, adopted between runs, retires it"
+        "the adopted engine 0.137.0 retains this mismatch. onepipeline-api-cli 0.101.0 is the "
+        "newest published read API, the release whose navigation draws a plan's runs under "
+        "its one project row and whose project page lists the plan's registered outputs, "
+        "and it links the engine 0.135.1, while the dispatching engine is 0.137.0, which "
+        "links the tracker-stable plan-review digest and leaves the `schemas/events.json` "
+        "version unchanged, which `tests/test_engine_contracts.py` reads at both tags, so "
+        "the 0.101.0 reader reads every record the dispatching engine writes; an "
+        "onepipeline-api-cli release linking 0.137.0, adopted between runs, retires it"
     ),
 )
 

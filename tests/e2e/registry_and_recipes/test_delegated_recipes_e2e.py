@@ -728,6 +728,7 @@ except OSError:
 with open(os.environ["TRACE_FILE"], "a", encoding="utf-8") as trace:
     trace.write(json.dumps({
         "argv": sys.argv[1:],
+        "cwd": os.getcwd(),
         "env": dict(os.environ),
         "stdin_is_a_terminal": os.isatty(0),
         "stdin": sys.stdin.read(),
@@ -756,6 +757,7 @@ class RecordedCall(NamedTuple):
     """One call the recording `uv` traced."""
 
     argv: list[str]
+    cwd: str
     env: dict[str, str]
     stdin_is_a_terminal: bool
     stdin: str
@@ -1158,6 +1160,7 @@ def test_the_telemetry_server_recipe_keeps_a_malformed_inherited_session_and_say
     ]
 
 
+@pytest.mark.parametrize("helper_name", ["launcher-session.sh", "template-env.sh"])
 @pytest.mark.parametrize(
     ("helper_text", "refusal"),
     [
@@ -1168,19 +1171,22 @@ def test_the_telemetry_server_recipe_keeps_a_malformed_inherited_session_and_say
     ],
     ids=("missing", "unloadable"),
 )
-def test_a_caller_that_cannot_load_the_session_helper_refuses_naming_it(
+def test_a_caller_that_cannot_load_a_helper_refuses_naming_it(
     tmp_path: Path,
+    helper_name: str,
     helper_text: str | None,
     refusal: str,
 ) -> None:
-    """The read API's launcher refuses, by name, when the acting-session ladder cannot load.
+    """The read API's launcher refuses, by name, when the acting-session ladder or the
+    template registration's helper cannot load.
 
     Bash's own diagnostic for a failed `.` names neither the recipe nor a way out, and
     an identity that could not be established must not reach the CLI as none at all —
-    that would be an unattributed server or view presented as an ordinary one.
+    that would be an unattributed server or view presented as an ordinary one — nor a
+    server that would answer every plan's outputs as none.
     """
     checkout, trace = _checkout(tmp_path)
-    helper = checkout / "scripts" / "launcher-session.sh"
+    helper = checkout / "scripts" / helper_name
     if helper_text is None:
         helper.unlink()
     else:
@@ -1193,9 +1199,25 @@ def test_a_caller_that_cannot_load_the_session_helper_refuses_naming_it(
         line.startswith("telemetry-server: ") and refusal in line
         for line in result.stderr.splitlines()
     ), result.stderr
-    assert "launcher-session.sh" in result.stderr
+    assert helper_name in result.stderr
     assert "just bootstrap" in result.stderr
-    assert not trace.exists(), "nothing may reach the CLI without an identity decided"
+    assert not trace.exists(), "nothing may reach the CLI with its setup undecided"
+
+
+def test_server_refuses_a_checkout_with_no_template_registration(tmp_path: Path) -> None:
+    """A checkout whose `templates/templates.yaml` is gone refuses before the API starts,
+    rather than serving every plan's outputs as none."""
+    checkout, trace = _checkout(tmp_path)
+    (checkout / "templates" / "templates.yaml").unlink()
+
+    result = _run(checkout, trace, "telemetry-server")
+
+    assert result.returncode != 0, result.stdout
+    assert any(
+        line.startswith("telemetry-server: ") and "no readable templates.yaml" in line
+        for line in result.stderr.splitlines()
+    ), result.stderr
+    assert not trace.exists(), "nothing may reach the CLI without a template registration"
 
 
 @pytest.mark.parametrize(
@@ -2347,6 +2369,37 @@ def test_server_receives_checkout_credentials(
     (call,) = [RecordedCall(**json.loads(line)) for line in trace.read_text().splitlines()]
     assert call.argv[0] == "serve"
     assert call.env["GH_PROJECTS_TOKEN"] == ("checkout-token" if inherited is None else inherited)
+
+
+@pytest.mark.parametrize("recipe", ["dag-ui", "telemetry-server"])
+def test_server_reads_plan_outputs_from_this_checkouts_registration_and_store(
+    tmp_path: Path, recipe: str
+) -> None:
+    """The server answers a plan's outputs from the registration and store the host reads.
+
+    `GET /api/v2/projects/{project}/outputs` resolves the template registration from
+    `ONEPIPELINE_TEMPLATE_ROOT` in the server's environment and the plan store from the
+    directory it was started in — `tests/test_ui_api_contract.py` holds that resolution to
+    the adopted release's contract — so the server is started with this checkout's `templates`
+    — whatever root a caller's shell inherited — from this checkout's root, where
+    `onetaskgraph.yaml` configures the store, and with the non-interactive store every
+    automated plan-store command here runs. Its flags are the ones it always had.
+    """
+    checkout, trace = _checkout(tmp_path)
+    Path(_at(checkout, READ_API)).write_text(ENVIRONMENT_RECORDING_ENGINE)
+    address = (ROOT / "config/read-api.address").read_text(encoding="utf-8").strip()
+
+    result = _run(
+        checkout, trace, recipe, env={"ONEPIPELINE_TEMPLATE_ROOT": str(tmp_path / "elsewhere")}
+    )
+
+    assert result.returncode == 0, result.stderr
+    (call,) = [RecordedCall(**json.loads(line)) for line in trace.read_text().splitlines()]
+    assert call.env.get("ONEPIPELINE_TEMPLATE_ROOT") == str(checkout / "templates"), call.env
+    assert call.env.get("ONETASKGRAPH_INTERACTIVE") == "false", call.env
+    assert Path(call.cwd) == checkout
+    ui = ["--ui"] if recipe == "dag-ui" else []
+    assert call.argv == ["serve", "--runs-root", "runs", "--bind", address, *ui], call.argv
 
 
 def test_server_refuses_malformed_checkout_credentials(tmp_path: Path) -> None:

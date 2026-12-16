@@ -3327,8 +3327,8 @@ sidebar groups a plan's runs and its kind filter tells them apart:
 | Launch | `kind` | Group |
 | --- | --- | --- |
 | `just orchestrate` | `main` | none named: the engine groups a launch from a board copy through the copy's origin, and any other by its own project |
-| `just plan` and `just finish-plan` | `planning` | none named: the planning project, whose id begins with the plan's native id |
-| a planning run's spikes run | `spikes` | none named: the plan's `<plan>-spikes` project |
+| `just plan` and `just finish-plan` | `planning` | the plan's own project, named with `--group=<plan>`, so the planning project is not drawn as a project of its own; `just finish-plan` given a board copy names the `authoring` plan the copy records as its origin, the group a main run launched from that copy resolves to |
+| a planning run's spikes run | `spikes` | none named: the plan's `<plan>-spikes` project, the group the success hook's discard selects the spike branches by |
 | `just follow-ups`, `just follow-ups-answer-comments`, `just groom` and each feedback or shard plan | `follow-ups` | none named: the engine groups each by its own project |
 
 A caller's own `kind` label to `just orchestrate`, as `--label kind=<value>` or
@@ -3340,8 +3340,10 @@ An adopted run keeps the labels it was launched with. A run recorded before laun
 carried labels is placed with `onepipeline label`, which writes an overlay beside its
 launch record and changes neither that record nor the journal.
 `tests/e2e/registry_and_recipes/test_delegated_recipes_e2e.py` holds each launch's flags,
-and the planning and follow-ups journeys read the labels and group back off the engine's own
-launch records and readings.
+`tests/e2e/planning/test_plan_names_e2e.py` the planning launches' group, and the planning
+and follow-ups journeys read the labels and group back off the engine's own launch records
+and readings, `tests/e2e/planning/test_parent_labels_e2e.py` a spikes run's among them, and a
+plan finished and launched from one board copy grouped as one.
 
 ### Stopping a run
 

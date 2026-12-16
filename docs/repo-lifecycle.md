@@ -427,6 +427,10 @@ harness adopts its CLI release through `config/oneharness.version`; its version 
 independent of the core the engine links. The linked onevcs is 0.73.7
 and the host CLI stays at 0.73.5; the store schema is version 7 at both 0.73.7 and
 0.73.5, so this adoption migrates no shared registry.
+The adoption after that moves the read API alone to 0.101.0, linking engine 0.135.1, whose
+navigation draws a plan's planning runs under the plan's one project row and whose
+project page lists the plan's registered outputs. The dispatching engine stays at 0.137.0,
+whose events schema version 0.135.1 shares; `tests/test_linked_libraries.py` declares the gap.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

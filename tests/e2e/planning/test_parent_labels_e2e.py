@@ -10,15 +10,43 @@ Each case runs the real `just spikes` in a copy of this checkout over a one-comm
 project, through the installed `onepipeline`, and reads the label back through the engine's
 own `runs --json`. Nothing is doubled: the spikes project's one node runs `true` and dispatches
 no agent. A recipe run by hand, outside any run's command step, names no parent.
+
+The spikes run names no `--group`, so its effective group, read back through `status --json`
+the same way, stays the `<plan>-spikes` project it runs: the success hook's `onepipeline
+unpublished --project <plan>-spikes --discard` selects exactly the spike branches by that
+group, so grouping it into the plan would leave them undiscarded.
+
+`just plan`, `just finish-plan` and `just orchestrate` launch runs that dispatch agents, so their
+launches are read off the engine's boundary instead: each real recipe runs over the real plan
+store in `recorded_launches`' checkout, the bench `test_plan_names_e2e.py` drives them on too,
+whose engine double records the argument vector each `start` was handed. The planning and
+finishing launches name the plan's qualified project as their `--group` beside their unchanged
+`kind=planning` label, and `just orchestrate` names no `--group` at all.
+
+One journey runs both on the real engine from a board copy: an authoring plan reviewed,
+copied to the bench's local board by `just copy-plan`, finished with `just finish-plan` from
+that copy, its design approved on the copy by a person answering the planning road's design
+question, and launched with `just orchestrate` from the same copy. The finishing
+run's effective group, which `finish-plan` names from the copy's recorded origin, and the
+main run's, which the engine resolves through that origin, are both the authoring plan.
+
+llmlint: ignore-file[e2e_not_mocked] Only the recorded-launch journeys double anything, the engine
+at the published CLI's boundary, since a real `onepipeline start` of a planning or main run would
+dispatch agents; what it records is the argument vector the recipe handed it, which is the
+group and labels under test.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from pathlib import Path
 
+import copied_clearance as road
+import design_approval
 import pytest
-from planning_bench import Bench, bench, just, run, store
+import recorded_launches
+from planning_bench import BOARD, Bench, bench, just, run, store
 
 #: The longest run id the engine can mint: one directory name.
 LONGEST_RUN_ID = 255
@@ -86,6 +114,17 @@ def _labels(host: Bench, run_id: str) -> dict[str, str]:
     labels = document.get("labels")
     assert isinstance(labels, dict), json.dumps(document)[:4000]
     return {str(key): str(value) for key, value in labels.items()}
+
+
+def _group(host: Bench, run_id: str) -> str:
+    """The effective group the installed engine reports for ``run_id``, read through
+    `status --json`: the project the navigation draws the run under."""
+    shown = run(host, "scripts/onepipeline.sh", "status", run_id, "--json")
+    assert shown.returncode == 0, shown.stdout + shown.stderr
+    document = json.loads(shown.stdout)
+    group = document.get("group")
+    assert isinstance(group, str), json.dumps(document)[:4000]
+    return group
 
 
 def _spikes(host: Bench, native: str, **environment: str) -> str:
@@ -178,6 +217,10 @@ def test_a_spikes_run_carries_the_full_id_of_the_planning_run_it_is_a_step_of(
     assert labels.get("parent") == parent, labels
     assert labels.get("kind") == "spikes", labels
     assert "parent" not in _labels(host, parent), "a planning-like run carries a parent"
+    # Kept in its own `<plan>-spikes` group, the one the success hook discards spike branches
+    # by; a launch naming no `--group` keeps the project it was launched from.
+    assert _group(host, "long-parent-spikes") == "authoring:long-parent-spikes"
+    assert _group(host, parent) == "authoring:long-parent-parent"
 
 
 def test_a_spikes_run_started_outside_any_run_names_no_parent(host: Bench) -> None:
@@ -187,3 +230,114 @@ def test_a_spikes_run_started_outside_any_run_names_no_parent(host: Bench) -> No
 
     assert "parent" not in labels, labels
     assert labels.get("kind") == "spikes", labels
+    assert _group(host, spikes_run) == "authoring:by-hand-spikes"
+
+
+def _start(launched: recorded_launches.Bench) -> list[str]:
+    """The one `start` argument vector the recipe handed the doubled engine."""
+    (start,) = [call for call in recorded_launches.engine_calls(launched) if call[:1] == ["start"]]
+    return start
+
+
+def _grouped_into_the_plan(start: list[str]) -> None:
+    """``start`` names the plan's own qualified project as its one `--group`, joined to its
+    flag as every group this host names is written, beside its unchanged `kind=planning`."""
+    assert [word for word in start if word.startswith("--group")] == [
+        f"--group={recorded_launches.PLAN}"
+    ], start
+    assert [start[at + 1] for at, word in enumerate(start) if word == "--label"] == [
+        "kind=planning"
+    ], start
+
+
+def test_plan_launches_its_planning_run_grouped_into_the_plan(tmp_path: Path) -> None:
+    launched = recorded_launches.make_bench(tmp_path)
+    brief = launched.checkout / recorded_launches.BRIEF
+    brief.write_text(recorded_launches.brief(recorded_launches.TITLE), encoding="utf-8")
+
+    planned = recorded_launches.just(launched, "plan", recorded_launches.BRIEF)
+
+    assert planned.returncode == 0, planned.stdout + planned.stderr
+    _grouped_into_the_plan(_start(launched))
+
+
+def test_finish_plan_launches_its_finishing_run_grouped_into_the_plan(tmp_path: Path) -> None:
+    launched = recorded_launches.make_bench(tmp_path)
+    recorded_launches.store_json(
+        launched,
+        "project",
+        "create",
+        "authoring",
+        "--id",
+        recorded_launches.NATIVE,
+        "--title",
+        recorded_launches.TITLE,
+    )
+
+    finished = recorded_launches.just(launched, "finish-plan", recorded_launches.PLAN)
+
+    assert finished.returncode == 0, finished.stdout + finished.stderr
+    _grouped_into_the_plan(_start(launched))
+
+
+def test_orchestrate_names_no_group(tmp_path: Path) -> None:
+    """The main run keeps the group the engine resolves through a board copy's origin."""
+    launched = recorded_launches.make_bench(tmp_path)
+
+    orchestrated = recorded_launches.just(launched, "orchestrate", recorded_launches.PLAN)
+
+    assert orchestrated.returncode == 0, orchestrated.stdout + orchestrated.stderr
+    start = _start(launched)
+    assert recorded_launches.PLAN in start, start
+    assert not [word for word in start if word.startswith("--group")], start
+    assert "kind=main" in start, start
+
+
+def _launched(host: Bench, before: set[str]) -> dict[str, str]:
+    """Each run launched since ``before`` was read, by the `kind` label it carries."""
+    minted = {
+        path.name
+        for path in host.runs.iterdir()
+        if path.name not in before and (path / "launch.json").is_file()
+    }
+    return {_labels(host, run_id).get("kind", ""): run_id for run_id in minted}
+
+
+def test_a_plan_finished_from_its_board_copy_is_grouped_with_its_main_run_from_that_copy(
+    host: Bench,
+) -> None:
+    """An authoring plan reviewed and copied to the board by `just copy-plan`, finished from
+    that board copy, its design approved on the copy by a person's Approve, and launched from
+    the same copy: the finishing run's effective group, which `just finish-plan` names from
+    the copy's recorded origin, is the one the engine resolves for the main run, the
+    authoring plan's own project, never the board id it was given."""
+    native = "board-copied"
+    plan = road.authored(host, native)
+    road.designed(host, native)
+    reviewed = just(host, "review-plan", plan, BOARD)
+    assert reviewed.returncode == 0, reviewed.stdout + reviewed.stderr
+    copy = road.copied(host, plan, BOARD).project
+    assert copy != plan and copy.startswith(f"{BOARD}:"), copy
+    before = {path.name for path in host.runs.iterdir()} if host.runs.is_dir() else set()
+
+    try:
+        finished = just(host, "finish-plan", copy, BOARD, seconds=1500)
+        # The copy's design approved as the person approves it: the copy step and the design
+        # question the planning road raises for the authoring plan's board copy, answered
+        # Approve through the engine's item verb.
+        waiting = design_approval.launched(host, plan, native, "finishing", BOARD)
+        approved = design_approval.approved_by_person(host, str(waiting.item["id"]))
+        assert approved.returncode == 0, approved.stdout + approved.stderr
+        orchestrated = just(host, "orchestrate", copy, "--dag-graph", "off", seconds=1500)
+        launched = _launched(host, before)
+    finally:
+        # Stop each run this journey launched, so none outlives it, whatever step it reached.
+        for run_id in _launched(host, before).values():
+            just(host, "stop", run_id, seconds=120)
+    said = (launched, finished.stdout + finished.stderr, orchestrated.stdout + orchestrated.stderr)
+    assert {"planning", "main"} <= set(launched), said
+    finishing, main = launched["planning"], launched["main"]
+    assert _group(host, main) == plan, said
+    assert _group(host, finishing) == _group(host, main), said
+    assert "parent" not in _labels(host, finishing), _labels(host, finishing)
+    assert "parent" not in _labels(host, main), _labels(host, main)
