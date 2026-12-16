@@ -39,15 +39,6 @@ ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
 #: `RECONCILED_FAMILIES` keys it, and the plan store onefollowup links under
 #: `ONEFOLLOWUP_PLAN_STORE`.
 DECLARED_DIVERGENCES: dict[str, Divergence] = {
-    "onetaskgraph": Divergence(
-        linked="0.20.1",
-        pinned="0.20.2",
-        because=(
-            "scripts/design-approval.sh runs the host's onetaskgraph CLI and needs "
-            "0.20.2 to record approvals on Linear documents; adopting an engine "
-            "linking onetaskgraph 0.20.2 retires this divergence"
-        ),
-    ),
     "oneagentgraph": Divergence(
         linked="0.21.0",
         pinned="0.21.1",
@@ -61,7 +52,7 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         linked="0.29.3",
         pinned="0.29.1",
         because=(
-            "the adopted engine 0.137.0 retains this mismatch; "
+            "the adopted engine 0.138.0 retains this mismatch; "
             "adopting the host's onejudge pin is separate work"
         ),
     ),
@@ -69,12 +60,13 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
     # tool and the family, so `tests/test_linked_libraries.py`'s onefollowup gate reads it.
     ONEFOLLOWUP_PLAN_STORE: Divergence(
         linked="0.18.5",
-        pinned="0.20.2",
+        pinned="0.20.3",
         because=(
             "onefollowup-cli 0.24.0 links onetaskgraph 0.18.5, while this host needs "
-            "0.20.2 to record approvals on Linear documents and preserve reviews across "
-            "tracker presentation rewrites; a onefollowup-cli release linking "
-            "onetaskgraph 0.20.2, adopted between runs, retires it"
+            "0.20.3 to record approvals on Linear documents, preserve reviews across "
+            "tracker presentation rewrites and review board-only plans across hosts; a "
+            "onefollowup-cli release linking onetaskgraph 0.20.3, adopted between runs, "
+            "retires it"
         ),
     ),
 }

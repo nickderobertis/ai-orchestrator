@@ -6,7 +6,7 @@
       "name": "ai-orchestrator",
       "dependencies": {
         "onepipeline-api-cli": "0.101.0",
-        "onepipeline-cli": "0.137.0",
+        "onepipeline-cli": "0.138.0",
         "onepipeline-ui": "0.101.0",
       },
       "devDependencies": {
@@ -579,15 +579,15 @@
 
     "onepipeline-api-cli-win32-x64": ["onepipeline-api-cli-win32-x64@0.101.0", "", { "os": "win32", "cpu": "x64" }, "sha512-r78eYt1Wi03se1ZtdT90Pe3t3N1EAM2Fl/3tagJNC2LkaPfcaclnbRlhsTeZk8anaNeIqnELj8pznsGlvHSJpQ=="],
 
-    "onepipeline-cli": ["onepipeline-cli@0.137.0", "", { "optionalDependencies": { "onepipeline-cli-darwin-arm64": "0.137.0", "onepipeline-cli-linux-arm64": "0.137.0", "onepipeline-cli-linux-x64": "0.137.0", "onepipeline-cli-win32-x64": "0.137.0" }, "bin": { "onepipeline": "bin/onepipeline.js" } }, "sha512-ncWqyWTxo+3xM5q2jH1CffTGOolchkFD7vGGzrlJ3f0fPnVYZp+fbgYdEvuLHHmQi1YdWtkqNEUiflNXNxSSdg=="],
+    "onepipeline-cli": ["onepipeline-cli@0.138.0", "", { "optionalDependencies": { "onepipeline-cli-darwin-arm64": "0.138.0", "onepipeline-cli-linux-arm64": "0.138.0", "onepipeline-cli-linux-x64": "0.138.0", "onepipeline-cli-win32-x64": "0.138.0" }, "bin": { "onepipeline": "bin/onepipeline.js" } }, "sha512-MBneulZ+CatuR9aPA/QAm1yLkwlxr6s4pWxV0B/fZ9imq5F1Cr9kfxGzR52RAbD0UMy+w0Ro27Ysu4RxxRSsQw=="],
 
-    "onepipeline-cli-darwin-arm64": ["onepipeline-cli-darwin-arm64@0.137.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-T9JVpVU384O6+bHAMS2thQLmDU9ZsFSl1OYcv47Q8cAIZpHHD61NAVVLizt3c26KtSdBbtYDuPEUy8261sqMJQ=="],
+    "onepipeline-cli-darwin-arm64": ["onepipeline-cli-darwin-arm64@0.138.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-6p64iwNxDKsRnSCfTweJa9i4vQlkwXK/txADIV/MW67NU01N9BEuAaT8ZBId5kCJdilk5Q/6lUqbRfNxB3vHvA=="],
 
-    "onepipeline-cli-linux-arm64": ["onepipeline-cli-linux-arm64@0.137.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-AbceMz4gz6UL7d9X27/9dnJ+h8A7/ztyClIl/Ej2nvxUDUyMVDCFa//byh+9I4nTKO2f5MTbI4siqRHKVX9unA=="],
+    "onepipeline-cli-linux-arm64": ["onepipeline-cli-linux-arm64@0.138.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-3JMJd/qkUVWA+3SxUEqzTWPlrJcYS6EaQFSqNf3jg6szORALfjURS0JtroLGPlY4BH7intc4cZr1Xd+mdl62wA=="],
 
-    "onepipeline-cli-linux-x64": ["onepipeline-cli-linux-x64@0.137.0", "", { "os": "linux", "cpu": "x64" }, "sha512-//96hN0rIcJ0oNr4tFE3wjN2S9ep3zGX4GccEjeBt8tzFOZjovrVZfdjibjtv4ZWG7arMRJ1Lv+0iXwDk0L23Q=="],
+    "onepipeline-cli-linux-x64": ["onepipeline-cli-linux-x64@0.138.0", "", { "os": "linux", "cpu": "x64" }, "sha512-dbYyvcFV7tM/F1jnR5LS8YtsS542FB8A/XEazT5WQblKtpgff3GdHYoYNwV1q9/mfKr2o6fBoCc3sje53Rk22g=="],
 
-    "onepipeline-cli-win32-x64": ["onepipeline-cli-win32-x64@0.137.0", "", { "os": "win32", "cpu": "x64" }, "sha512-NUcySumirhlQOPx+9bp9QhSjwRulseFkA3jZQrXz+J0gGetiv54JhI7az/JGpJJC8pQt9bQWoJVDRUrmc/FVwg=="],
+    "onepipeline-cli-win32-x64": ["onepipeline-cli-win32-x64@0.138.0", "", { "os": "win32", "cpu": "x64" }, "sha512-drsaNMqOwfuG4N1bNiHiWDrGL6ZdlR//y/wu5sUhqSDvM1NqsXFs8vlFYFO6rw9vjr+OKXPE0I90qZ8CcPDXLg=="],
 
     "onepipeline-ui": ["onepipeline-ui@0.101.0", "", {}, "sha512-0cvxfSbB+zpfe39IrIcSx3jxJIlu0w1kaagN+hIAnfV23q0Z5tGgiKuPqFqXinzUwEdStb+yYHwKPsSSA1Clig=="],
 

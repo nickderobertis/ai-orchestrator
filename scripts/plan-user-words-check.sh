@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# The one user-words check: a registered check (`config/onepipeline.launch.yaml`'s `checks`,
-# `just check-plan`, and the planning and finishing flows' `check` steps) and a thin wrapper
-# over the plan store's own reads, holding every plan to the user's words its brief gave. It
+# The one user-words check of a plan where it is authored: the registered check `just
+# check-plan` runs, the planning and finishing flows' `check` steps, before the plan's review
+# seals it, and a thin wrapper over the plan store's own reads, holding the plan to the user's
+# words its brief gave. It is never a launch's check: a board launch reads neither authoring
+# answers nor session history, because the review already sealed what this check held. It
 # answers the engine's registered-check contract as `scripts/plan-attestation-check.sh` does:
 # the loaded plan on stdin, its project as the document's `project`, `{"refusals": [...]}` on
 # stdout, exit 0 when it ran. Each refusal names the record and the defect:
@@ -12,14 +14,14 @@
 #     `user_words` answer is missing or empty, or differs from the description's in any
 #     byte, entry or order;
 #   * when a planning project of `authoring` records the plan's brief answers — the most
-#     recent `templates/planning/planning.md.j2` project whose `plan` answer names
-#     the plan, or names the authoring plan a copy was copied from — a description whose
-#     `user_words` or `manager_guidance` differ from that planning project's;
+#     recent `templates/planning/planning.md.j2` project whose `plan` answer names the plan —
+#     a description whose `user_words` or `manager_guidance` differ from that planning
+#     project's;
 #   * a description whose `onepipeline.user_words` metadata is missing, whose `quotes` differ
 #     from the quotes of its `user_words` answer, or whose `session` differs from that planning
-#     project's. Whether those words are the user's is the engine's to say,
-#     against oneharness's history at `plan check` and launch, so this check calls no
-#     verifier.
+#     project's. Whether those words are the user's is the engine's to say, against
+#     oneharness's history, at the `plan check --verify-user-words` `just check-plan` runs, so
+#     this check calls no verifier.
 #
 # A `user_words` answer is held to its shape by the plan store itself, against the one schema
 # `templates/brief.md.j2` declares for it (the drift test in
@@ -27,23 +29,10 @@
 # `plan-description` to the same one), with `onetaskgraph template validate --partial`: no copy
 # of that schema is kept here.
 #
-# Where a record's answers are read from, for the description and for each open task alike:
-#
-#   1. A record of a local source (`authoring`, or another `local-md` one such as
-#      `test-fixtures`) is asked for its own stored answers first. When it holds any, those
-#      are what it is checked against and its `onetaskgraph.origin` is not read, so a record
-#      rendered in place is its own original whatever origin it still names.
-#   2. A record keeping none, as a copy keeps none, is read through the record it was copied
-#      from: the one its `onetaskgraph.origin` names, or, where it names none, the record of a
-#      local source whose `onetaskgraph.copies` link names it, found by the store's own
-#      metadata match on that link (`project list --metadata onetaskgraph.copies/<copy's
-#      source>=<copy>`, and `task list --metadata` the same way for each task).
-#   3. A record of any other source is never asked for its own answers while it names an
-#      origin, and is read through that origin alone. The scope of 1 is local because asking
-#      a board record for its answers is a GitHub request per record, spent against the
-#      allowance every manager on this host shares, to learn that a board copy keeps none.
-#      So a board record naming an origin that cannot be read stops the check, even one
-#      holding answers of its own.
+# Every record is held to its own stored answers, whatever `onetaskgraph.origin` it names, so a
+# record rendered in place is its own original; a record keeping none answers no words. The plan
+# must be of a local source, where reading a record's answers is a file: a board record is never
+# asked for them, which would spend a GitHub request per record to learn a copy keeps none.
 #
 # A project rendered from neither plan template, such as a spikes project, is outside the check;
 # every record rendered from one, under whichever version of it, is held to every rule. Any
@@ -120,76 +109,20 @@ if ! jq -e '.["onetaskgraph.template"].template == "onepipeline:plan-description
     exit 0
 fi
 
-# Only local sources are read, never a remote board, which would spend its quota; `authoring`
-# first. A local source whose root does not exist yet holds no record and is not asked.
+# A plan of a local source alone is checked; a board copy is the review's, never this check's.
 if ! sources=$("$store" sources list --json --no-interactive) ||
-    ! local_sources=$(jq -er 'if type == "array" then
-            [.[] | select(.kind == "local-md" and ((.state == "available") or ([.error.message | strings
-                | select(test("cannot canonicalize root .*No such file or directory"))] | length == 0)))
-            | .source | strings] | (map(select(. == "authoring")) + map(select(. != "authoring"))) | .[]
+    ! kind=$(jq -er --arg source "${plan%%:*}" 'if type == "array" then
+            [.[] | select(.source == $source) | .kind | strings] | first // ""
         else error("not a list of sources") end' <<<"$sources"); then
-    read_failed "list this configuration's local sources" "${sources:-}"
+    read_failed "list this configuration's sources" "${sources:-}"
 fi
-
-# Whether the qualified id `$1` is a record of a local source, the only kind asked for its own
-# stored answers before its origin: that read is a file here and a GitHub request on a board.
-in_local_source() {
-    grep -qxF -- "${1%%:*}" <<<"$local_sources"
-}
-
-# The local record whose copy link names the copy `$2` under the copy's own source, as the
-# store's metadata match answers `$1 list` — `project` over each local source, `authoring`
-# first, or `task` over the project the plan was copied from — or nothing, answered empty and
-# successfully, since a record no local one was copied to is its own original and each caller
-# falls back to it. Further words are that listing's own flags.
-original_of() {
-    local verb=$1 copy=$2 one_source listed
-    shift 2
-    while IFS= read -r one_source; do
-        [ -n "$one_source" ] || continue
-        if ! listed=$("$store" "$verb" list --source "$one_source" "$@" \
-            --metadata "onetaskgraph.copies/${copy%%:*}=$copy" --json --no-interactive) ||
-            ! jq -e '(.errors // []) == [] and (.next // null) == null and (.items | type) == "array"
-                and all(.items[]; .id | type == "string")' >/dev/null <<<"$listed"; then
-            read_failed "find the local $verb $copy was copied from" "${listed:-}"
-        fi
-        jq -er '.items[0].id // empty' <<<"$listed" 2>/dev/null && return 0
-    done <<<"${sources_asked:-$local_sources}"
-    return 0
-}
-
-# The description's own answers when it is local or names no origin. Only one keeping none is
-# read through its recorded origin, or else through the local record whose copy link names
-# it: a public board withholds the origin, and the side it was copied from keeps the link.
-recorded_origin=$(jq -r '.["onetaskgraph.origin"] // empty' <<<"$description") ||
-    read_failed "read the origin $plan's metadata records"
-described='{}'
-if in_local_source "$plan" || [ -z "$recorded_origin" ]; then
-    described=$(answers_of project answers "$plan") || exit 2
+if [ "$kind" != local-md ]; then
+    echo "plan-user-words-check: $plan is a record of ${plan%%:*}, which is not a local source, and this check reads a plan only where it is authored; run 'just check-plan' over the authoring plan, before its review, then copy it" >&2
+    exit 2
 fi
-source_plan=""
-if [ "$described" = '{}' ]; then
-    source_plan=$recorded_origin
-    [ -n "$source_plan" ] || source_plan=$(original_of project "$plan") || exit 2
-fi
-if [ -z "$source_plan" ]; then
-    source_plan=$plan
-elif ! [[ "$source_plan" =~ ^[^:[:space:]]+:[^[:space:]]+$ ]]; then
-    read_failed "find, as a qualified id, the plan $plan was copied from"
-else
-    described=$(answers_of project answers "$source_plan") || exit 2
-fi
+described=$(answers_of project answers "$plan") || exit 2
 described=$(shaped "$described") || exit 2
-# The claim the description carries, read from the record its answers were read through when
-# it keeps none.
 claim=$(jq -c '.["onepipeline.user_words"] // null' <<<"$description") || read_failed "read $plan's onepipeline.user_words"
-if [ "$claim" = null ] && [ "$source_plan" != "$plan" ]; then
-    if ! origin=$("$store" project show "$source_plan" --json --no-interactive) ||
-        ! jq -e '(.errors // []) == [] and (.items | length) == 1' >/dev/null <<<"$origin" ||
-        ! claim=$(jq -c '.items[0].item.metadata["onepipeline.user_words"] // null' <<<"$origin"); then
-        read_failed "show $source_plan, which $plan was copied from, for its onepipeline.user_words" "${origin:-}"
-    fi
-fi
 
 if ! tasks=$("$store" task list --source "${plan%%:*}" --project "$plan" --not-status "done" --not-status cancelled \
     --all --json --no-interactive) || ! jq -e '(.errors // []) == [] and .next == null and (.items | type) == "array"
@@ -198,38 +131,23 @@ if ! tasks=$("$store" task list --source "${plan%%:*}" --project "$plan" --not-s
 fi
 if ! held_tasks=$(jq -r '.items[]
     | select(.item.metadata["onetaskgraph.template"].template == "onepipeline:plan-task")
-    | [.id, (.item.metadata["onetaskgraph.origin"] // "")]
-    | if (.[0] | test("^[^:\\s]+:\\S+$")) and (.[1] | type == "string") then @tsv else error("\(.[0]) names no qualified id") end' <<<"$tasks"); then
-    read_failed "read, as qualified ids, which of $plan's open tasks are rendered from plan-task and where each was copied from"
+    | .id | if test("^[^:\\s]+:\\S+$") then . else error("\(.) names no qualified id") end' <<<"$tasks"); then
+    read_failed "read, as qualified ids, which of $plan's open tasks are rendered from plan-task"
 fi
 # Every record's answers reach jq through a file or stdin, never an argument, so a plan whose
 # answers pass Linux's 128 KiB per-argument limit is checked rather than refused by `exec`.
 task_answers="$scratch/task-answers.jsonl"
 : >"$task_answers" || read_failed "write under $scratch"
-while IFS=$'\t' read -r id origin; do
+while IFS= read -r id; do
     [ -n "$id" ] || continue
-    answer='{}' asked=""
-    if in_local_source "$id"; then
-        answer=$(answers_of task answers "$id") || exit 2
-        asked=$id
-    fi
-    if [ "$answer" = '{}' ]; then
-        # A task keeping no answers is read through its recorded origin, or else, by its copy
-        # link, through its original in the project the plan was copied from.
-        if [ -z "$origin" ] && [ "$source_plan" != "$plan" ]; then
-            origin=$(sources_asked=${source_plan%%:*} original_of task "$id" --project "$source_plan" --all) || exit 2
-        fi
-        origin=${origin:-$id}
-        [[ "$origin" =~ ^[^:[:space:]]+:[^[:space:]]+$ ]] || read_failed "find, as a qualified id, the task $id was copied from"
-        [ "$origin" = "$asked" ] || answer=$(answers_of task answers "$origin") || exit 2
-    fi
+    answer=$(answers_of task answers "$id") || exit 2
     answer=$(shaped "$answer") || exit 2
     jq -c --arg id "$id" '{id: $id, answers: .}' <<<"$answer" >>"$task_answers" ||
         read_failed "gather the stored answers of $id"
 done <<<"$held_tasks"
 
 # The planning project recording the plan's brief answers: the most recent one whose `plan`
-# answer names the authoring plan and which records `user_words`, or none. `just plan` ids
+# answer names the plan and which records `user_words`, or none. `just plan` ids
 # each `<native>-planning-<YYYYmmddHHMMSS>`, so the latest id is the latest project; a
 # local-md source records no creation time to order by.
 # The `authoring` projects are listed whole, every page of them, one JSON item per line, as
@@ -237,7 +155,7 @@ done <<<"$held_tasks"
 brief='null'
 authoring="$scratch/authoring.jsonl"
 : >"$authoring" || read_failed "write the authoring source's projects to $authoring"
-if grep -qx authoring <<<"$local_sources"; then
+if jq -e 'any(.[]; .source == "authoring" and .kind == "local-md")' >/dev/null <<<"$sources"; then
     page=()
     while :; do
         if ! listed=$("$store" project list --source authoring ${page[@]+"${page[@]}"} --json --no-interactive) ||
@@ -252,17 +170,17 @@ if grep -qx authoring <<<"$local_sources"; then
         page=(--page "$next")
     done
 fi
-native=${source_plan#*:}
+native=${plan#*:}
 if ! candidates=$(jq -rs --arg prefix "authoring:$native-planning-" '[.[]
     | select(.id | startswith($prefix))
     | select((.item.metadata["onetaskgraph.template"].template // "") | endswith("templates/planning/planning.md.j2"))]
     | sort_by(.id) | reverse | .[].id' "$authoring"); then
-    read_failed "find the planning projects of $source_plan"
+    read_failed "find the planning projects of $plan"
 fi
 while IFS= read -r candidate; do
     [ -n "$candidate" ] || continue
     answer=$(answers_of project answers "$candidate") || exit 2
-    if jq -e --arg plan "$source_plan" '.plan == $plan and has("user_words")' >/dev/null <<<"$answer"; then
+    if jq -e --arg plan "$plan" '.plan == $plan and has("user_words")' >/dev/null <<<"$answer"; then
         brief=$(jq -c --arg id "$candidate" --slurpfile listed "$authoring" '{id: $id, user_words, manager_guidance,
             session: ([$listed[] | select(.id == $id) | .item.metadata["onepipeline.user_words"].session] | first)}' <<<"$answer") ||
             read_failed "read the brief answers $candidate records"

@@ -254,9 +254,9 @@ orchestrate *args:
 # characters a flow name takes, every other one a `-`; the project id keeps the slug and
 # timestamp. The project's `onepipeline.user_words` is `{session, quotes}`: the acting
 # launcher session `scripts/launcher-session.sh` resolves and each `user_words` quote in
-# order, which the engine's `start` verifies against that session's user turns in
-# oneharness's history before a planner is dispatched. A refused brief, or a process no
-# launcher session identifies, creates nothing.
+# order, which `plan check --verify-user-words` holds to that session's user turns in
+# oneharness's history before a planner is dispatched, since `start` reads no history. A
+# refused brief, or a process no launcher session identifies, creates nothing.
 [group("planning")]
 [doc("Draft, spike, check, review, document and copy a plan from a brief's answers, in one flow.")]
 plan brief destination="plans":
@@ -296,6 +296,8 @@ plan brief destination="plans":
         --no-interactive >&2
     rm -rf -- "$scratch" || echo "plan: could not remove its scratch directory $scratch; remove it by hand with rm -rf" >&2
     trap - EXIT
+    scripts/onepipeline.sh plan check "${plan%%:*}:$id" --require-rendered false --verify-user-words >&2 ||
+        { echo "plan: the planning project ${plan%%:*}:$id quotes words that are not among session $ONEPIPELINE_LAUNCHER_SESSION's user turns (the refusal above names each), so no planner was dispatched; quote the user's words exactly as they typed them in this session, then retry" >&2; exit 1; }
     exec scripts/onepipeline.sh flow run --name "${title//[^A-Za-z0-9._-]/-}-planning" -- scripts/onepipeline.sh start "${plan%%:*}:$id" \
         --launch-config config/onepipeline.workflows.yaml --dag-graph off --label kind=planning --group="$plan"
 
@@ -409,15 +411,18 @@ spikes plan:
 # `check` step: `onepipeline plan check`, whose load asks the onevcs it links whether each
 # release adoption can complete on this host — refusing a wait on a target
 # `config/onevcs.releases.yml` does not install (`uninstalled`) and a `published` adoption
-# naming no `consumes` behind a producer this host installs (`default-taken`). Then it runs
-# `scripts/plan-user-words-check.sh`, the launch's user-words check, as a second load given
-# only that check: the first is the bare form `scripts/onepipeline.sh` reads a spikes
-# project's rendered-only answer from, which a `--check` would hide. Exit 1 is a refusal.
+# naming no `consumes` behind a producer this host installs (`default-taken`). Then, as a
+# second load, `--verify-user-words` holds each quote of the plan's claim to the history of the
+# session it names, and `scripts/plan-user-words-check.sh` holds its records to the brief's
+# words: the first is the bare form `scripts/onepipeline.sh` reads a spikes project's
+# rendered-only answer from, which a `--check` would hide. Both are authoring's, run where the
+# plan is planned and before its review seals it; a board launch or review needs neither.
+# Exit 1 is a refusal.
 [group("planning")]
-[doc("Load a plan as its launch will, holding each release adoption to what this host installs and its records to its brief's words.")]
+[doc("Load an authored plan as its launch will, verifying its quotes and holding its records to its brief's words before review.")]
 check-plan plan:
     @scripts/plan-store.sh scripts/onepipeline.sh plan check {{ quote(plan) }}
-    @scripts/plan-store.sh scripts/onepipeline.sh plan check {{ quote(plan) }} --require-rendered false --check scripts/plan-user-words-check.sh
+    @scripts/plan-store.sh scripts/onepipeline.sh plan check {{ quote(plan) }} --require-rendered false --verify-user-words --check scripts/plan-user-words-check.sh
 
 # `just review-plan <source>:<project>` judges, with `graphs/planner.yaml`'s judge-only run,
 # every task and the project whose `plan-review` attestation is not valid under the current

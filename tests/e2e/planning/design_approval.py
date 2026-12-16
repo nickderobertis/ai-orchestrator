@@ -108,8 +108,8 @@ def rendered_item(
     project = f"{native}-{template}-template"
     answers = ""
     if template == "planning":
-        # The brief the planning run was launched with is the plan's own, which the launch's
-        # user-words check holds the description to, so it is rendered with those answers.
+        # The brief the planning run was launched with is the plan's own, which the planning
+        # flow's user-words check holds the description to, so it is rendered with those answers.
         brief = store_json(bench, "project", "answers", plan)
         answers = (
             "--var brief=brief.yaml --var checklist=C "

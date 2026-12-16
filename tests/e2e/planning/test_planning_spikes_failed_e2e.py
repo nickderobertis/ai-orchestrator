@@ -1,7 +1,9 @@
 """A spikes run that ends unsuccessfully finalizes nothing and stops the planning run.
 
-`just plan` drafts a plan whose one spike names an execution checkout nothing registered, so
-the spike cannot be dispatched and the spikes run — which nothing approves or attests — ends
+`just plan` drafts a plan whose one spike names a registered execution checkout whose
+directory is gone, so no session can be cloned for it and the spike cannot be dispatched — an
+alias this host never registered would not do, since the engine clones such a spike from its
+publication checkout instead — and the spikes run — which nothing approves or attests — ends
 without completing, its `finalize` never dispatched behind the spike. The planning run's
 `spikes` step then fails, and nothing after it runs: no check, review, design document or
 board copy.
@@ -65,7 +67,8 @@ def failed(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Ite
         **identity.environment,
     )
     native = f"plan-sf-{os.getpid()}"
-    drafting(bench_, native, spikes=(str(identity.publication), "no-checkout-registered-so"))
+    shutil.rmtree(identity.execution)
+    drafting(bench_, native, spikes=(str(identity.publication), identity.execution.name))
     out, err = tmp / "plan.out", tmp / "plan.err"
     with out.open("w") as stdout, err.open("w") as stderr:
         planning = subprocess.Popen(  # noqa: S603 - the copy's own recipe

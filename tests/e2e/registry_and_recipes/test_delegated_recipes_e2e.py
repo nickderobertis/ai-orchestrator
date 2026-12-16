@@ -201,7 +201,8 @@ DELEGATIONS = (
     Delegation("orchestrate", ("--adopt", "run-1"), f"{ENGINE} adopt run-1"),
     # The planning recipe that reaches one engine verb, through the launch wrapper: the
     # engine's own plan load, whose linked onevcs holds release waits to this host's
-    # installs, then the same load given only the user-words check, so the first keeps the
+    # installs, then the same load verifying the plan's quotes and given only the user-words
+    # check, both authoring's, so the first keeps the
     # bare form the wrapper reads a spikes project's rendered-only answer from. `just plan`,
     # `just finish-plan`, `just review-plan` and `just copy-plan` compose several library
     # verbs and are driven whole by `tests/e2e/planning/`.
@@ -211,7 +212,7 @@ DELEGATIONS = (
         f"{ENGINE} plan check authoring:probe",
         then=(
             f"{ENGINE} plan check authoring:probe --require-rendered false"
-            " --check scripts/plan-user-words-check.sh",
+            " --verify-user-words --check scripts/plan-user-words-check.sh",
         ),
     ),
     Delegation("channel-next", ("run-1",), f"{ENGINE} next run-1"),

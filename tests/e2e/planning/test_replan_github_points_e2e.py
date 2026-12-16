@@ -16,18 +16,15 @@ The workload has no task a live `add` created; importing one is
 
 The replan's steps run through the real recipes and the launch gate, in order: `just
 refresh-plan`, `just review-plan` (which refreshes first) after the replan edits 3 todo tasks,
-`just review-plan` again (a retried review step), `just copy-plan`, and the launch gate's two
-registered checks, `scripts/plan-attestation-check.sh` and `scripts/plan-user-words-check.sh`,
-over the board copy, each handed the plan the engine's loader loads as a launch hands it.
+`just review-plan` again (a retried review step), `just copy-plan`, and the launch gate's one
+registered check, `scripts/plan-attestation-check.sh`, over the board copy, handed the plan the
+engine's loader loads as a launch hands it — which, the design never approved here, also reads
+the design document's approval key and location for the question its refusal carries.
 Each step's requests and points are what the board recorded while it ran, every document
 priced by `REQUEST_PRICES`, an unpriced one failing the journey; the setup's requests are
 cleared before each step and never counted. One `budget_telemetry` part
 per step is recorded, its requests beside its points, for the planning project's `budgets`
 target to read.
-
-The user-words gate asks a record for its own stored answers before its origin only in a
-local source, as asking a board record is a GitHub request: its step runs behind a trace of
-every plan-store argv, which names `task answers` for no record of the `plans` source.
 
 Budget `replan-review-judge-calls` reads the same replan: the judge-only reviewer calls the
 doubled provider received during each of the two review steps, recorded as parts `review`
@@ -55,8 +52,6 @@ from drafting import design_commands
 from github_board import RequestCost, _GitHubFixture, _request_points, _serving_board
 from planning_bench import Bench, bench, judge_only_turns, just, run, store, store_json
 
-from orchestrator.root import REPO_ROOT
-
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("replan-points")]
 
 BUDGET = "replan-github-points"
@@ -69,7 +64,7 @@ RESOLVE = "scripts/onepipeline.sh template resolve"
 DONE, TODO, CANCELLED = 17, 9, 1
 NEWER_STATUSES, AMENDMENTS, STALE, EDITED = 4, 5, 3, 3
 #: Each measured step, in the order a replan takes them, as its telemetry part is labelled.
-STEPS = ("refresh", "review", "review again", "copy", "launch gate", "user-words gate")
+STEPS = ("refresh", "review", "review again", "copy", "launch gate")
 
 
 def _sh(bench_: Bench, script: str, seconds: float = 600) -> str:
@@ -213,27 +208,8 @@ def _loaded_plan(bench_: Bench, board: str) -> str:
     return loaded.read_text(encoding="utf-8")
 
 
-#: The variable the bench's traced plan store appends each argv it is run with to.
-STORE_TRACE_ENV = "REPLAN_STORE_TRACE"
-
-
-def _traced_store(bench_: Bench) -> None:
-    """Replace the bench copy's `onetaskgraph` link with the real binary behind a trace."""
-    link = bench_.checkout / STORE
-    link.unlink()
-    link.write_text(
-        "#!/bin/sh\n"
-        f'[ -z "${{{STORE_TRACE_ENV}:-}}" ] || printf \'%s\\n\' "$*" >>"${STORE_TRACE_ENV}"\n'
-        f'exec {shlex.quote(str(REPO_ROOT / STORE))} "$@"\n',
-        encoding="utf-8",
-    )
-    link.chmod(0o755)
-
-
 class Replan(NamedTuple):
     steps: list[Step]
-    #: Every plan-store argv the user-words gate step ran.
-    user_words_store: list[str]
     judged: list[str]
     #: The judge-only reviewer calls each review step spent, by its label.
     judge_calls: dict[str, int]
@@ -316,18 +292,6 @@ def replan(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Ite
                 lambda: run(bench_, "scripts/plan-attestation-check.sh", input_text=loaded),
             )
         )
-        # The launch gate's other registered check, over the same loaded plan, behind a
-        # trace of the plan-store invocations it makes.
-        _traced_store(bench_)
-        trace = tmp / "user-words-store.trace"
-        traced = bench_._replace(environment={**bench_.environment, STORE_TRACE_ENV: str(trace)})
-        steps.append(
-            _measured(
-                "user-words gate",
-                lambda: run(traced, "scripts/plan-user-words-check.sh", input_text=loaded),
-            )
-        )
-        user_words_store = trace.read_text(encoding="utf-8").splitlines()
         board_items_after = len(_listed(bench_, PLANS, board))
         gate = next(step.ran for step in steps if step.label == "launch gate")
         refusals = (
@@ -337,7 +301,6 @@ def replan(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Ite
         )
         yield Replan(
             steps,
-            user_words_store,
             judged,
             judge_calls,
             board_items_before,
@@ -360,17 +323,6 @@ def test_every_step_of_the_replan_runs_through_the_real_recipes(replan: Replan) 
     assert replan.board_items_after == replan.board_items_before
     # Only the design approval, which this journey never records, is refused at the gate.
     assert [reason for reason in replan.refusals if "plan-review" in reason] == [], replan.refusals
-
-
-def test_the_user_words_gate_asks_no_board_task_for_its_stored_answers(replan: Replan) -> None:
-    """Each open task of the board copy is read through its local original, found by its copy
-    link: `task answers` is run for each of those and for no record of `plans`."""
-    answered = [
-        line.split()[2] for line in replan.user_words_store if line.startswith("task answers ")
-    ]
-    assert len(answered) == TODO, replan.user_words_store
-    assert all(task.startswith("authoring:") for task in answered), answered
-    assert not [task for task in answered if task.startswith(f"{PLANS}:")], answered
 
 
 def test_the_review_judges_the_edited_tasks(replan: Replan) -> None:

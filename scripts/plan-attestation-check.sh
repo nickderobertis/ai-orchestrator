@@ -14,7 +14,10 @@
 #   * the project, for `plan-review`, under the same bar;
 #   * each registered output from `onepipeline plan outputs --kind plan-review --bar`,
 #     for plan-review bound by the engine to the current tasks and description;
-#   * the design-doc output for design-approval under its template_digest.
+#   * the design-doc output for design-approval under its template_digest, an unapproved one's
+#     refusal carrying the engine's optional `human_item`: the question whose Approve records
+#     the approval through the `design-approval` adapter (`scripts/design-approval.sh`), which
+#     a refused `start` raises once per document version and `plan check` never raises.
 #
 # The store decides each state (`valid`, `void` with its reason, `absent`); this script only
 # relays it. Any read that fails exits non-zero, which the engine reports as a check that
@@ -117,17 +120,56 @@ record "$lines"
 lines=$(jq -c '.outputs[] | {item: .id} + (([.attestations[] | select(.kind == "plan-review")][0] // {kind: "plan-review", state: "absent"}) | {kind, state, reason})' <<<"$listed") ||
     read_failed "read output reviews"
 record "$lines"
-lines=$(jq -c --argjson outputs "$listed" '.entries[]
+approvals=$(jq -c --argjson outputs "$listed" '.entries[]
     | select(.record == "document" and .kind == "design-approval")
     | select(.id as $id | any($outputs.outputs[]; .id == $id and .template == "design-doc"))
     | {item: .id, kind, state, reason}' <<<"$answer") ||
     read_failed "read the design document approvals"
-record "$lines"
+# An unapproved design document's refusal carries the question that approves it, which the
+# engine raises on a refused `start` and never on `plan check`: the engine's `HumanItemInput`,
+# bound to the key `onetaskgraph document approval snapshot` answers for the document as it
+# stands, approved through the configured `design-approval` adapter, which stays the authority
+# and refuses a key the content has moved past. Its owner is the launching session, so a
+# launch no session identifies carries none.
+# shellcheck source=scripts/launcher-session.sh
+. "$script_dir/launcher-session.sh"
+name=$(jq -r --arg plan "$plan" '.name // $plan | strings' <<<"$input") ||
+    read_failed "read the loaded plan's name"
+while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    document=$(jq -r '.item' <<<"$line") || read_failed "read an unapproved design document's id"
+    if [ "$(jq -r '.state' <<<"$line")" != valid ] && [ -n "${ONEPIPELINE_LAUNCHER_SESSION:-}" ]; then
+        snapshot=$(relay "$store" document approval snapshot "$document" --kind design-approval --bar "$template") || {
+            status=$?
+            echo "plan-attestation-check: could not read the approval key of $document; repair the store error above, then retry the launch" >&2
+            exit "$status"
+        }
+        line=$(jq -c --argjson snapshot "$snapshot" --argjson outputs "$listed" --arg plan "$plan" \
+            --arg name "$name" --arg session "$ONEPIPELINE_LAUNCHER_SESSION" '
+            ($snapshot.key | if type == "string" and . != "" then . else error("the snapshot names no key") end) as $key
+            | (.item as $id | [$outputs.outputs[] | select(.id == $id) | .url // .path | strings][0]) as $at
+            | . + {human_item: {schema_version: 1,
+                dedup_key: "design-approval:\(.item):\($key)",
+                kind: "question", priority: "medium",
+                title: "Is the design of \"\($name)\" approved?",
+                body: ((if $at then "[Read the design document](\($at))" else "Read the design document \(.item)" end)
+                    + " for \"\($name)\". Choose Approve if it is right as written; the launch of \($plan) is refused until it is approved."),
+                choices: [{id: "approve", title: "Approve", description: "The design is right as written, and the plan may run."}],
+                owner: {session: $session, run: null, plan: $plan},
+                block: {scope: "nothing"},
+                approval: {board_copy: .item, key: $key},
+                approval_action: {adapter: "design-approval", choice: "approve"}}}' <<<"$line") ||
+            read_failed "build the approval question of $document from the store's snapshot and record"
+    fi
+    record "$line"
+done <<<"$approvals"
 if [ -z "$found" ]; then
-    lines=$(jq -cn --arg plan "$plan" '{item: $plan, kind: "design-approval", state: "absent", reason: "the plan holds no design document rendered from onepipeline:design-doc"}') ||
+    lines=$(jq -cn --arg plan "$plan" '{item: $plan, kind: "design-approval", state: "absent", reason: "the plan holds no design document rendered from onepipeline:design-doc",
+        repair: "write its design document with just finish-plan <authoring plan> and copy it with just copy-plan, then launch again; there is nothing to approve until it exists"}') ||
         read_failed "record the absent design document"
     record "$lines"
 fi
 
-jq -s '{refusals: [.[] | select(.state != "valid") | {node: null, field: null,
-    reason: "\(.item): \(.kind) is \(.state)\(if .reason then " (\(.reason))" else "" end); \(if .kind == "plan-review" then "re-review it with just review-plan" else "have the user approve it by answering Approve on the design question of its planning run (the Action items page, or just human-items answer <item> --choice approve relaying their approval), after just finish-plan <authoring plan> raises a fresh one when the document or the design-doc template changed" end)"}]}' "$checks"
+jq -s --arg plan "$plan" '{refusals: [.[] | select(.state != "valid") | {node: null, field: null,
+    reason: "\(.item): \(.kind) is \(.state)\(if .reason then " (\(.reason))" else "" end); \(if .repair then .repair elif .kind == "plan-review" then "re-review it with just review-plan \($plan), which reviews a board copy on whichever host launches it" elif .human_item then "have the user answer Approve on the question this launch raises for it (the Action items page, or just human-items answer <item> --choice approve relaying their approval), then launch again" else "have the user approve it by answering Approve on a design question for its current content (the Action items page, or just human-items answer <item> --choice approve relaying their approval); a launch from a session this host identifies raises one" end)"}
+    + (if .human_item then {human_item} else {} end)]}' "$checks"

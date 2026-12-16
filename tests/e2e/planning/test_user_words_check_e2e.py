@@ -1,4 +1,4 @@
-"""`scripts/plan-user-words-check.sh` holds every plan to the user's words its brief recorded.
+"""`scripts/plan-user-words-check.sh` holds an authored plan to the user's words its brief recorded.
 
 Each plan here is rendered from one brief's answers as the doubled planner renders one: its
 description and two tasks through this host's `plan-description` and `plan-task` templates,
@@ -6,20 +6,23 @@ with the brief's `user_words` and `manager_guidance` as their answers. Beside it
 planning project `just plan` records for that brief, created from
 `templates/planning/planning.md.j2` with the brief template's own rendering and answers, the
 record `test_planning_without_spikes_e2e.py` shows the real recipe writing. The check is
-driven at all four places it runs:
+authoring's, run where the plan is planned and before its review seals it, and is driven at
+the three places it runs:
 
 * `just check-plan`;
 * the planning flow's `check` step and the finishing flow's, each the command its member of a
-  project rendered from that flow's template states, run as the engine runs it;
-* the launch gate, `just orchestrate`, under `config/onepipeline.launch.yaml`.
+  project rendered from that flow's template states, run as the engine runs it.
+
+`config/onepipeline.launch.yaml` registers it on no launch, which `tests/test_launch_config.py`
+holds and `test_board_launch_across_hosts_e2e.py` drives: a board launch reads neither stored
+answers nor history.
 
 Each accepts the plan, and each refuses, naming the record and the defect, every variant of
 it: an entry dropped from the description or from one task, one task's entries reordered,
 one quote or one context altered by one character, the guidance altered, and `user_words`
 or `manager_guidance` stripped from a record's stored answers. A `done` or `cancelled` task
 answering no words is accepted, and an open one refused. Two planning projects recording
-different answers hold the plan to the more recent. At the launch gate, a copy of the plan in
-a second source is held to the brief answers of the authoring plan it was copied from.
+different answers hold the plan to the more recent.
 
 Every record rendered from `plan-description` or `plan-task` is held to every rule, whichever
 version of the template it names. A plan whose description and open task are rendered under the
@@ -33,26 +36,12 @@ A `user_words` answer not of the brief template's shape — an entry carrying a 
 schema does not declare — is refused at every place the check runs, held to that schema by the
 plan store's `template validate --partial`.
 
-A record of a local source is asked for its own stored answers first, and held to them
-whatever its `onetaskgraph.origin` names; only one keeping none is read through that origin,
-or, where it names none, through the local record whose copy link names it. So a task and a
-description rendered in place, each naming as its origin a source no configuration holds (the
-`onepipeline-writeback:<hex>/<hex>` an engine write-back leaves on a task a live `add`
-created), are accepted on their own words and refused on their own altered ones, at `just
-check-plan`. A copy keeping no answers and naming its origin is refused when its original's
-task differs from its description, and the same copy with one task's origin naming such a
-source stops the check as one that could not run, naming the record it could not read and
-giving no verdict. A record of a source that is not local is never asked for its own answers
-while it names an origin, which `test_replan_github_points_e2e.py` holds on a board.
-
-A copy whose origin is withheld, of a plan drafted in a local source other than `authoring`,
-is read through that source's copy links, past a local source whose root does not exist yet:
-it is accepted, and refused when the original's task differs from its description. The plan
-store finds the original by its own metadata match on the copy link — `project list
---metadata onetaskgraph.copies/<copy's source>=<copy>`, and `task list --metadata` the same
-way for each task — which the bench's store records, never listing a source whole. A local
-source unreadable for any other reason, or a configuration the store cannot read, stops the
-check, naming what it could not read.
+Every record is held to its own stored answers, whatever its `onetaskgraph.origin` names: a
+task and a description rendered in place, each naming as its origin a source no configuration
+holds (the `onepipeline-writeback:<hex>/<hex>` an engine write-back leaves on a task a live
+`add` created), are accepted on their own words and refused on their own altered ones, at
+`just check-plan`. A configuration the store cannot read stops the check, naming what it could
+not read.
 
 The recipes, wrapper scripts, engine and plan store are real; only the paid model is doubled,
 as `planning_bench` doubles it.
@@ -68,7 +57,6 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
-import design_approval
 import pytest
 import user_turns
 import yaml
@@ -84,8 +72,7 @@ from drafting import (
     plan_title,
 )
 from example_records import said_in
-from planning_bench import BOARD, Bench, bench, just, local_source, run, store_json, store_setting
-from project_fixtures import attested_reviewed, designed
+from planning_bench import BOARD, Bench, bench, just, run, store_json, store_setting
 
 from orchestrator.root import REPO_ROOT
 
@@ -93,8 +80,8 @@ pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group(
 
 #: The refusal lines the check prints through the engine.
 CHECK = "scripts/plan-user-words-check.sh: "
-#: The four places the check runs.
-ENTRY_POINTS = ("check-plan", "planning-check", "finishing-check", "launch")
+#: The three places the check runs.
+ENTRY_POINTS = ("check-plan", "planning-check", "finishing-check")
 #: The planning stamps, oldest first, `just plan`'s `<native>-planning-<YYYYmmddHHMMSS>`.
 EARLIER, LATER = "20261129000001", "20261129000002"
 #: The answers of a second brief for the same plan, differing from `BRIEF_WORDS`.
@@ -103,8 +90,6 @@ OTHER_WORDS = [{"quote": "Give the service a readiness route instead."}]
 SESSION = "e2e-user-words-check"
 #: A shipped example plan, rendered under the current templates with its user's words.
 EXAMPLE = "examples:scheduler-research"
-#: The local source a plan drafted in `board` is copied into with its origin withheld.
-RELAY = "relay"
 #: The user-words check, as a launch config's `checks` registers it.
 CHECK_SCRIPT = "scripts/plan-user-words-check.sh"
 #: The origin an engine write-back leaves on a task a live `add` created, and on its project:
@@ -269,23 +254,6 @@ def _misshape(bench_: Bench, record: str) -> None:
 # llmlint: ignore-end[tests_mirror_real_usage]
 
 
-#: The variable the bench's traced plan store appends each argv it is run with to.
-STORE_TRACE_ENV = "USER_WORDS_STORE_TRACE"
-
-
-def _traced_store(bench_: Bench) -> None:
-    """Replace the bench copy's `onetaskgraph` link with the real binary behind a trace."""
-    link = bench_.checkout / ".venv" / "bin" / "onetaskgraph"
-    link.unlink()
-    link.write_text(
-        "#!/bin/sh\n"
-        f'[ -z "${{{STORE_TRACE_ENV}:-}}" ] || printf \'%s\\n\' "$*" >>"${STORE_TRACE_ENV}"\n'
-        f'exec {shlex.quote(str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph"))} "$@"\n',
-        encoding="utf-8",
-    )
-    link.chmod(0o755)
-
-
 def _step(bench_: Bench, project: str) -> list[str]:
     """The `check` member's command of the flow project ``project``, as rendered."""
     members = _listed(
@@ -319,7 +287,7 @@ class Checked(NamedTuple):
     at: dict[str, subprocess.CompletedProcess[str]]
 
 
-def _check(bench_: Bench, plan: str, planning: str, *, launch: bool = True) -> Checked:
+def _check(bench_: Bench, plan: str, planning: str) -> Checked:
     """``plan`` at every place the check runs, ``planning`` the planning project whose
     `check` step is run."""
     native = plan.split(":", 1)[1]
@@ -328,8 +296,6 @@ def _check(bench_: Bench, plan: str, planning: str, *, launch: bool = True) -> C
         "planning-check": run(bench_, *_step(bench_, planning), seconds=300),
         "finishing-check": run(bench_, *_step(bench_, _finishing(bench_, native)), seconds=300),
     }
-    if launch:
-        at["launch"] = just(bench_, "orchestrate", plan, "--dag-graph", "off", seconds=900)
     return Checked(plan, at)
 
 
@@ -396,8 +362,6 @@ class Journey(NamedTuple):
     open_task: Checked
     held_to_later: Checked
     later_matches: Checked
-    copy_differs: subprocess.CompletedProcess[str]
-    copy_matches: subprocess.CompletedProcess[str]
     #: Plans whose records are rendered under an older template version: answering no
     #: `user_words`, with one task's words altered, and with no claim on the description.
     older_stripped: Checked
@@ -406,86 +370,22 @@ class Journey(NamedTuple):
     older_altered_task: str
     older_unclaimed: Checked
     example_checked: subprocess.CompletedProcess[str]
-    relayed: subprocess.CompletedProcess[str]
-    relayed_differs: subprocess.CompletedProcess[str]
-    relayed_differs_task: str
-    #: Every plan-store argv the accepted relayed copy's check ran, and that copy's id.
-    relayed_trace: list[str]
-    relayed_copy: str
     #: Plans of `authoring` whose `route` task, or whose description, holds its own answers
     #: and names a write-back origin: by `(record, outcome)`, `task` or `project` and
     #: `matches` or `differs`, each through `just check-plan`, with the `route` task's id.
     own_answers: dict[tuple[str, str], Checked]
     own_answers_tasks: dict[tuple[str, str], str]
-    #: A copy naming its origins whose original's `route` differs from its description, and
-    #: the same copy once its `docs` task's origin names a write-back record.
-    named_differs: subprocess.CompletedProcess[str]
-    named_differs_task: str
-    unreadable_origin: subprocess.CompletedProcess[str]
-    unreadable_source: subprocess.CompletedProcess[str]
     unlisted_sources: subprocess.CompletedProcess[str]
     #: The same plans checked small and with one task's answers over 128 KiB: accepted, and
     #: with one task dropping an entry, by `(size, outcome)`.
     sized: dict[tuple[str, str], Checked]
 
 
-def _launchable_copy(bench_: Bench, plan: str) -> str:
-    """``plan`` copied into the `board` source, reviewed and with its design approved, as a
-    planning run leaves its board copy; answers the copy's id."""
-    native = plan.split(":", 1)[1]
-    copied = f"{BOARD}:{native}"
-    _sh(bench_, f"{STORE} project copy {plan} --to {BOARD} --no-interactive >/dev/null")
-    environment = {**bench_.environment}
-    rows = [
-        {
-            "task": str(one["item"]["title"]),
-            "delivers": node,
-            "depends_on": "none",
-            "location": str(one["item"]["location"]["path"]),
-        }
-        for node, one in _tasks(bench_, copied).items()
-    ]
-    designed(BOARD, native, rows, environment)
-    design_approval.approved_without_a_run(bench_, copied)
-    attested_reviewed(copied, environment)
-    return copied
-
-
-# llmlint: ignore-block[tests_mirror_real_usage] The store withholds a copy's origin only
-# on a copy to a public destination, which first screens every private source this checkout
-# configures, GitHub boards among them, that this offline bench cannot reach; so the origin
-# is removed from the private copy's stored metadata instead.
-# `tests/e2e/publish_and_landing/test_landing_closes_board_cards_e2e.py` launches a real
-# withheld-origin board copy of a `test-fixtures` plan through the same check end to end.
-def _relayed_copy(bench_: Bench, plan: str) -> str:
-    """``plan`` copied into the `relay` source with every copy's `onetaskgraph.origin`
-    withheld, as a public board withholds it; answers the copy's id."""
-    copied = json.loads(
-        _sh(bench_, f"{STORE} project copy {plan} --to {RELAY} --json --no-interactive")
-    )
-    for entry in copied["items"]:
-        record = str(entry["destination"])
-        kind = "project" if record.endswith(plan.split(":", 1)[1]) else "task"
-        shown = store_json(bench_, kind, "show", record)
-        path = Path(str(_listed(shown)[0]["item"]["location"]["path"]))
-        _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
-        header = yaml.safe_load(front)
-        assert header["metadata"].pop("onetaskgraph.origin", None) is not None, front
-        dumped = yaml.safe_dump(header, sort_keys=False, allow_unicode=True)
-        path.write_text(f"---\n{dumped}---\n{body}", encoding="utf-8")
-        metadata = _listed(store_json(bench_, kind, "show", record))[0]["item"]["metadata"]
-        assert "onetaskgraph.origin" not in metadata, metadata
-    return f"{RELAY}:{plan.split(':', 1)[1]}"
-
-
-# llmlint: ignore-end[tests_mirror_real_usage]
-
-
 # llmlint: ignore-block[tests_mirror_real_usage] The store refuses every write to
 # `onetaskgraph.origin`, and the one real producer of an origin naming the write-back's shadow
 # source is an engine write-back during a live run with a live `add`, which would launch agents
-# here; so the origin is written into the local record's stored metadata, as `_relayed_copy`
-# removes one, and the store's own `show` reads it back.
+# here; so the origin is written into the local record's stored metadata, and the store's own
+# `show` reads it back.
 def _writeback_origin(bench_: Bench, kind: str, record: str) -> str:
     """Give ``record`` the origin an engine write-back leaves, its answers and body left as
     they are; answers that origin."""
@@ -503,16 +403,6 @@ def _writeback_origin(bench_: Bench, kind: str, record: str) -> str:
 
 
 # llmlint: ignore-end[tests_mirror_real_usage]
-
-
-def _named_copy(bench_: Bench, plan: str) -> str:
-    """``plan`` copied into the `relay` source, every copy naming its origin and keeping no
-    stored answers, as the store copies to a private destination; answers the copy's id."""
-    _sh(bench_, f"{STORE} project copy {plan} --to {RELAY} --no-interactive >/dev/null")
-    copied = f"{RELAY}:{plan.split(':', 1)[1]}"
-    for one in _tasks(bench_, copied).values():
-        assert one["item"]["metadata"]["onetaskgraph.origin"], one
-    return copied
 
 
 #: The commit before `plan-task` and `plan-description` declared `user_words`, the commit that
@@ -602,7 +492,6 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         pytest.skip("just is not installed")
     tmp = tmp_path_factory.mktemp("user-words-check")
     bench_ = bench(tmp, oneharness_bin, SESSION, rendered_only_as_configured=True)
-    _traced_store(bench_)
     # The manager's user said every brief's words in the manager's session.
     # llmlint: ignore[tests_mirror_real_usage] A paid model alone types; this runs the real hook.
     user_turns.say(
@@ -612,15 +501,13 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         checkout=bench_.checkout,
         base=bench_.environment,
     )
-    (tmp / RELAY).mkdir()
-    bench_.environment.update(local_source(RELAY, tmp / RELAY))
 
     def planned(native: str) -> tuple[str, str]:
         planning = _record_brief(bench_, native, EARLIER, BRIEF_WORDS, BRIEF_GUIDANCE)
         return _draft(bench_, native, BRIEF_WORDS, BRIEF_GUIDANCE), planning
 
     plan, planning = planned("words-base")
-    base = _check(bench_, plan, planning, launch=False)
+    base = _check(bench_, plan, planning)
 
     variants, task_ids = {}, {}
     for variant in VARIANTS:
@@ -634,26 +521,18 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         task = str(_tasks(bench_, plan)[node]["id"])
         _strip(bench_, "task", task, "user_words")
         _sh(bench_, f"{STORE} task status set {task} {status} --no-interactive >/dev/null")
-    closed = _check(bench_, plan, planning, launch=False)
+    closed = _check(bench_, plan, planning)
     plan, planning = planned("words-open")
     _strip(bench_, "task", str(_tasks(bench_, plan)["route"]["id"]), "user_words")
-    open_task = _check(bench_, plan, planning, launch=False)
+    open_task = _check(bench_, plan, planning)
 
     plan, planning = planned("words-later-differs")
     _record_brief(bench_, "words-later-differs", LATER, OTHER_WORDS, BRIEF_GUIDANCE)
-    held_to_later = _check(bench_, plan, planning, launch=False)
+    held_to_later = _check(bench_, plan, planning)
     native = "words-later-matches"
     planning = _record_brief(bench_, native, EARLIER, OTHER_WORDS, BRIEF_GUIDANCE)
     _record_brief(bench_, native, LATER, BRIEF_WORDS, BRIEF_GUIDANCE)
-    later_matches = _check(
-        bench_, _draft(bench_, native, BRIEF_WORDS, BRIEF_GUIDANCE), planning, launch=False
-    )
-
-    copied = _launchable_copy(bench_, planned("words-copy-differs")[0])
-    _record_brief(bench_, "words-copy-differs", LATER, OTHER_WORDS, BRIEF_GUIDANCE)
-    copy_differs = just(bench_, "orchestrate", copied, "--dag-graph", "off", seconds=900)
-    copied = _launchable_copy(bench_, planned("words-copy-matches")[0])
-    copy_matches = just(bench_, "orchestrate", copied, "--dag-graph", "off", seconds=900)
+    later_matches = _check(bench_, _draft(bench_, native, BRIEF_WORDS, BRIEF_GUIDANCE), planning)
 
     # Records rendered under an older template version are held to every rule. A description
     # and an open task of the templates before `user_words`, answering none, are refused; so
@@ -686,23 +565,6 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         seconds=300,
     )
 
-    # A source whose root does not exist yet, named to be listed before `board`, which the
-    # check passes over on its way to the original; one whose root is a file, which stops it.
-    gone = local_source("a-gone", tmp / "a-gone-root")
-    relayed_plan = _relayed_copy(
-        bench_, _draft(bench_, "relayed", BRIEF_WORDS, BRIEF_GUIDANCE, BOARD)
-    )
-    trace = tmp / "relayed-store.trace"
-    relayed = _checked(bench_, relayed_plan, **gone, **{STORE_TRACE_ENV: str(trace)})
-    relayed_trace = trace.read_text(encoding="utf-8").splitlines()
-    original = _draft(bench_, "relayed-differs", BRIEF_WORDS, BRIEF_GUIDANCE, BOARD)
-    differs_task = _tasks(bench_, original)["route"]["id"]
-    _render_task(bench_, str(differs_task), BRIEF_WORDS[1:])
-    relayed_copy = _relayed_copy(bench_, original)
-    relayed_differs = _checked(bench_, relayed_copy, **gone)
-    copied_task = _tasks(bench_, relayed_copy)["route"]["id"]
-    (tmp / "a-file-root").write_text("", encoding="utf-8")
-    unreadable = _checked(bench_, relayed_copy, **local_source("a-broken", tmp / "a-file-root"))
     # A configuration the store cannot read fails the engine's own load before any check, so
     # the check is run as the engine runs a registered one, its plan on stdin.
     unlisted = run(
@@ -711,7 +573,7 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         ),
         "bash",
         "-c",
-        f"jq -n --arg project {shlex.quote(relayed_copy)} '{{project: $project}}' | {CHECK_SCRIPT}",
+        f"jq -n --arg project {shlex.quote(base.plan)} '{{project: $project}}' | {CHECK_SCRIPT}",
         seconds=300,
     )
 
@@ -731,14 +593,6 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
                 plan, {"check-plan": just(bench_, "check-plan", plan, seconds=300)}
             )
             own_answers_tasks[kind, outcome] = route
-    original = _draft(bench_, "named-differs", BRIEF_WORDS, BRIEF_GUIDANCE, BOARD)
-    _render_task(bench_, str(_tasks(bench_, original)["route"]["id"]), BRIEF_WORDS[1:])
-    named_copy = _named_copy(bench_, original)
-    named_differs = _checked(bench_, named_copy)
-    named_differs_task = str(_tasks(bench_, named_copy)["route"]["id"])
-    _writeback_origin(bench_, "task", str(_tasks(bench_, named_copy)["docs"]["id"]))
-    unreadable_origin = _checked(bench_, named_copy)
-
     sized: dict[tuple[str, str], Checked] = {}
     for size in ("small", "large"):
         for outcome in ("accepted", "refused"):
@@ -759,25 +613,14 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         open_task,
         held_to_later,
         later_matches,
-        copy_differs,
-        copy_matches,
         older_stripped,
         stripped_task,
         older_altered,
         altered_task,
         older_unclaimed,
         example_checked,
-        relayed,
-        relayed_differs,
-        str(copied_task),
-        relayed_trace,
-        relayed_plan,
         own_answers,
         own_answers_tasks,
-        named_differs,
-        named_differs_task,
-        unreadable_origin,
-        unreadable,
         unlisted,
         sized,
     )
@@ -791,19 +634,11 @@ def _accepted(done: subprocess.CompletedProcess[str]) -> None:
     assert not _refusals(done), done.stdout + done.stderr
 
 
-@pytest.mark.parametrize("where", ENTRY_POINTS[:3])
+@pytest.mark.parametrize("where", ENTRY_POINTS)
 def test_every_check_accepts_a_plan_rendered_from_exactly_its_briefs_answers(
     journey: Journey, where: str
 ) -> None:
     _accepted(journey.base.at[where])
-
-
-def test_the_launch_gate_accepts_a_copy_holding_its_authoring_briefs_words(
-    journey: Journey,
-) -> None:
-    """The copy keeps no stored answers, so its words are read through its origin, and its
-    launch starts and settles."""
-    _accepted(journey.copy_matches)
 
 
 @pytest.mark.parametrize("where", ENTRY_POINTS)
@@ -822,7 +657,7 @@ def test_every_check_refuses_each_variant_naming_its_record_and_defect(
     )
 
 
-@pytest.mark.parametrize("where", ENTRY_POINTS[:3])
+@pytest.mark.parametrize("where", ENTRY_POINTS)
 def test_a_closed_task_answering_no_words_is_accepted_and_an_open_one_refused(
     journey: Journey, where: str
 ) -> None:
@@ -832,7 +667,7 @@ def test_a_closed_task_answering_no_words_is_accepted_and_an_open_one_refused(
     assert [one for one in _refusals(refused) if "the task answers no user_words" in one]
 
 
-@pytest.mark.parametrize("where", ENTRY_POINTS[:3])
+@pytest.mark.parametrize("where", ENTRY_POINTS)
 def test_a_plan_is_held_to_its_most_recent_briefs_answers(journey: Journey, where: str) -> None:
     refused = journey.held_to_later.at[where]
     assert refused.returncode != 0, refused.stdout + refused.stderr
@@ -844,20 +679,6 @@ def test_a_plan_is_held_to_its_most_recent_briefs_answers(journey: Journey, wher
         and f"differ from the brief answers {later} records" in one
     ], refused.stdout + refused.stderr
     _accepted(journey.later_matches.at[where])
-
-
-def test_the_launch_gate_refuses_a_copy_whose_words_differ_from_its_authoring_brief(
-    journey: Journey,
-) -> None:
-    refused = journey.copy_differs
-    assert refused.returncode != 0, refused.stdout + refused.stderr
-    later = f"authoring:words-copy-differs-planning-{LATER}"
-    assert [
-        one
-        for one in _refusals(refused)
-        if one.startswith(f"{BOARD}:words-copy-differs: ")
-        and f"user_words differ from the brief answers {later} records" in one
-    ], refused.stdout + refused.stderr
 
 
 def test_a_plan_rendered_under_an_older_template_version_without_its_words_is_refused(
@@ -911,42 +732,6 @@ def test_a_shipped_example_rendered_with_its_words_passes_the_check(journey: Jou
     _accepted(journey.example_checked)
 
 
-def test_a_copy_with_its_origin_withheld_is_read_through_a_local_source_other_than_authoring(
-    journey: Journey,
-) -> None:
-    """The copy keeps no answers and names no origin; `board`'s copy links name it, past a
-    source whose root does not exist yet, and the original's answers hold its words."""
-    _accepted(journey.relayed)
-    refused = journey.relayed_differs
-    assert refused.returncode != 0, refused.stdout + refused.stderr
-    assert [
-        one
-        for one in _refusals(refused)
-        if one.startswith(f"{journey.relayed_differs_task}: ")
-        and "user_words differ from the description" in one
-    ], refused.stdout + refused.stderr
-
-
-def test_the_original_is_found_by_the_stores_metadata_match_on_its_copy_link(
-    journey: Journey,
-) -> None:
-    """The project and each task of the copy are found by their copy link, never by listing a
-    source's projects whole; and each `user_words` answer is held to the brief's schema by the
-    store's `template validate --partial`."""
-    trace = journey.relayed_trace
-    copy = journey.relayed_copy
-    match = f"--metadata onetaskgraph.copies/{RELAY}="
-    projects = [line for line in trace if line.startswith("project list ")]
-    assert [line for line in projects if f"{match}{copy} " in f"{line} "], trace
-    assert not [line for line in projects if "--source board" in line and match not in line]
-    tasks = [line for line in trace if line.startswith("task list ") and match in line]
-    copied = {one["id"] for one in _tasks(journey.bench, copy).values()}
-    assert {line.split(match, 1)[1].split()[0] for line in tasks} == copied, trace
-    validated = [line for line in trace if line.startswith("template validate ")]
-    assert validated and all("brief.md.j2" in one and "--partial" in one for one in validated)
-    assert not [line for line in trace if line.startswith("template render ")], trace
-
-
 #: How the engine reports a registered check that exited as one that could not run, and what
 #: this check says of the read that stopped it.
 NOT_RUN = "could not be run (exit 2): plan-user-words-check: "
@@ -977,47 +762,15 @@ def test_a_local_record_holding_its_own_answers_is_held_to_them_whatever_its_ori
         assert "onepipeline-writeback" not in done.stdout + done.stderr, done.stderr
 
 
-def test_a_copy_naming_its_origin_is_refused_when_its_originals_words_differ(
+def test_a_configuration_the_store_cannot_read_stops_the_check_naming_what_it_could_not_read(
     journey: Journey,
 ) -> None:
-    """The copy keeps no answers, so its `route` is held to the words its origin answers."""
-    refused = journey.named_differs
-    assert refused.returncode != 0, refused.stdout + refused.stderr
-    assert [
-        one
-        for one in _refusals(refused)
-        if one.startswith(f"{journey.named_differs_task}: ")
-        and "user_words differ from the description" in one
-    ], refused.stdout + refused.stderr
-
-
-def test_a_record_keeping_no_answers_whose_origin_cannot_be_read_stops_the_check(
-    journey: Journey,
-) -> None:
-    """The same copy, refused a moment before, once its `docs` task names a write-back origin:
-    the check exits as one that could not run, naming that origin, with no verdict."""
-    done = journey.unreadable_origin
+    """A configuration that cannot be read at all stops the check at its first read, which it
+    names as unchecked."""
+    done = journey.unlisted_sources
     said = done.stdout + done.stderr
     assert done.returncode != 0, said
-    (reported,) = _refusals(done)
-    assert reported.startswith(
-        f"{NOT_RUN}the plan store could not read the stored answers of {WRITEBACK_TASK} "
-    ), said
-    assert "user_words differ" not in said, said
-
-
-def test_a_local_source_unreadable_or_unlisted_stops_the_check_naming_what_it_could_not_read(
-    journey: Journey,
-) -> None:
-    """A source whose root is a file is named; a configuration that cannot be read at all
-    stops the check at its first read, which it names as unchecked."""
-    for done, named in (
-        (journey.unreadable_source, "a-broken"),
-        (journey.unlisted_sources, "was not checked; repair what it names"),
-    ):
-        said = done.stdout + done.stderr
-        assert done.returncode != 0, said
-        assert named in said, said
+    assert "was not checked; repair what it names" in said, said
 
 
 def test_a_plan_whose_answers_pass_the_argument_limit_is_judged_as_the_same_plan_small(

@@ -9,8 +9,10 @@ budgets:
   # plans source's cache enabled as this host runs it; importing a task a live add created is
   # not measured until the store can copy one back from a GitHub board. Evidence: refresh 5,
   # review 8 (its refresh, then a board copy's amendment read for each edited task), review
-  # again 5, copy 3, launch gate 5, user-words gate 3, for 29 points. A step reading the
-  # board once per task adds at least 27, so 35 refuses it (manager ruling a2).
+  # again 5, copy 4, launch gate 10 (5 of them the approval snapshot its refusal of the
+  # unapproved design carries as a question), for 32 points; a launch runs no user-words
+  # check. A step reading the board once per task adds at least 27, so 35 refuses it
+  # (manager ruling a2).
   - id: replan-github-points
     description: >-
       GitHub GraphQL points one replan of a typical board-copied plan spends on the plans

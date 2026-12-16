@@ -67,11 +67,24 @@ def kept(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Itera
             road.stopped(bench_)
 
 
+def _unbound(attested: object) -> object:
+    """``attested`` with each record's content digest, which binds it to one source, left out."""
+    assert isinstance(attested, dict), attested
+    return {
+        kind: {key: value for key, value in record.items() if "digest" not in key}
+        for kind, record in attested.items()
+    }
+
+
 def test_the_review_travels_to_the_board_and_the_engine_reads_it_valid(kept: Kept) -> None:
     # This helper counts the task/project framing; outputs have their own framing.
     assert len(kept.road.reviewed) == 3, kept.road.reviewed
-    for role in ("project", "route", "docs"):
+    for role in ("project", "route"):
         assert kept.road.copy_attested[role] == kept.road.source_attested[role], role
+    # A review of a task with dependencies is rebound on the copy to the board's own
+    # dependency graph (onetaskgraph's digest version 3), so its content digest is the
+    # board's while every other field travels unchanged.
+    assert _unbound(kept.road.copy_attested["docs"]) == _unbound(kept.road.source_attested["docs"])
     read = kept.road.engine_read
     assert read.returncode == 0, read.stdout + read.stderr
     assert "reviewed 0 records" in read.stdout, read.stdout

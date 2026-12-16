@@ -1424,6 +1424,24 @@ class _Board:
             }
         }
 
+    def remove_blocked_by(self, variables: dict[str, object]) -> dict[str, object]:
+        """Remove one issue's blocked-by edge, which is how a removed `deps` edge leaves."""
+        payload = variables.get("input")
+        if not isinstance(payload, dict):
+            raise ValueError("removeBlockedBy requires an input object")
+        issue = self._issue(payload.get("issueId"))
+        blocking = self._issue(payload.get("blockingIssueId"))
+        if blocking.content_id in issue.blocked_by:
+            issue.blocked_by.remove(blocking.content_id)
+        return {
+            "data": {
+                "removeBlockedBy": {
+                    "issue": {"id": issue.content_id},
+                    "blockingIssue": {"id": blocking.content_id},
+                }
+            }
+        }
+
     def create_issue(self, variables: dict[str, object]) -> dict[str, object]:
         payload = variables.get("input")
         if not isinstance(payload, dict):
@@ -2500,6 +2518,7 @@ class _Operation(StrEnum):
     VIEWER_LOGIN = "viewerLogin"
     ADD_SUB_ISSUE = "addSubIssue"
     ADD_BLOCKED_BY = "addBlockedBy"
+    REMOVE_BLOCKED_BY = "removeBlockedBy"
     UPDATE_ISSUE = "updateIssue"
     DELETE_ISSUE = "deleteIssue"
     ISSUE_COPY_DETAILS = "issueCopyDetails"
@@ -2622,6 +2641,7 @@ _OPERATIONS: dict[str, _Operation] = {
     "addComment(": _Operation.ADD_COMMENT,
     "addSubIssue(": _Operation.ADD_SUB_ISSUE,
     "addBlockedBy(": _Operation.ADD_BLOCKED_BY,
+    "removeBlockedBy(": _Operation.REMOVE_BLOCKED_BY,
     "updateIssue(": _Operation.UPDATE_ISSUE,
     "deleteIssue(": _Operation.DELETE_ISSUE,
 }
@@ -3194,6 +3214,8 @@ class _GitHubFixture(BaseHTTPRequestHandler):
                 return self.board.add_sub_issue(request.variables)
             case _Operation.ADD_BLOCKED_BY:
                 return self.board.add_blocked_by(request.variables)
+            case _Operation.REMOVE_BLOCKED_BY:
+                return self.board.remove_blocked_by(request.variables)
             case _Operation.DELETE_ISSUE:
                 return self.board.delete_issue(request.variables)
             case _Operation.ISSUE_COPY_DETAILS:
@@ -3914,6 +3936,7 @@ REQUEST_PRICES: dict[_Operation, DocumentPrice] = {
     _Operation.UPDATE_STATUS_OPTIONS: DocumentPrice("STATUS_OPTIONS_UPDATE", 1),
     _Operation.ADD_SUB_ISSUE: DocumentPrice("ADD_SUB_ISSUE", 1),
     _Operation.ADD_BLOCKED_BY: DocumentPrice("ADD_BLOCKED_BY", 1),
+    _Operation.REMOVE_BLOCKED_BY: DocumentPrice("REMOVE_BLOCKED_BY", 1),
     _Operation.DELETE_ISSUE: DocumentPrice("DELETE_ISSUE", 1),
     _Operation.COMMENTS: DocumentPrice("ISSUE_COMMENTS", 1),
     _Operation.ADD_COMMENT: DocumentPrice("ADD_COMMENT", 1),

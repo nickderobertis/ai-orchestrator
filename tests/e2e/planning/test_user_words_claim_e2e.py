@@ -4,13 +4,14 @@
 the planner copies it, unchanged, onto the description. `scripts/plan-user-words-check.sh`
 refuses a description rendered under the current `plan-description` that holds no claim, whose
 claimed quotes differ from its `user_words` answer's, or whose session differs from the
-planning project's; the engine's `plan check` and launch refuse a claim any of whose quotes is
-not among the named session's user turns in oneharness's history, whichever session launches.
+planning project's; the engine's `plan check --verify-user-words`, which `just check-plan` runs,
+refuses a claim any of whose quotes is not among the named session's user turns in oneharness's
+history, whichever session checks. Both are authoring's, run before the review seals the plan;
+a board launch re-verifies neither, which `test_board_launch_across_hosts_e2e.py` drives.
 
 Each plan is drafted as the doubled planner drafts one (`drafting.plan_commands`) beside the
-planning project `just plan` records, and is checked by `just check-plan` and by the launch
-gate, `just orchestrate` of its reviewed, design-approved board copy. The same plan is accepted
-by both once its words are recorded and its records agree — launched by the manager's session
+planning project `just plan` records, and is checked by `just check-plan`. The same plan is
+accepted once its words are recorded and its records agree — checked by the manager's session
 and by another session alike. The claim rules hold every description alike: one rendered under
 the `plan-description` from before it asked for the claim, read from this repository's history,
 whose claim's quotes or session differ from its planning project's, is refused as on a current
@@ -37,7 +38,6 @@ from test_user_words_check_e2e import (
     BEFORE_CLAIM,
     EARLIER,
     _checked,
-    _launchable_copy,
     _record_brief,
     _render_historical,
 )
@@ -91,34 +91,20 @@ def _plan(host: Bench, native: str, claimed: plan_words.UserWordsClaim | None) -
 
 
 class Gated(NamedTuple):
-    """One plan at `just check-plan` and at the launch gate of its board copy."""
+    """One plan at `just check-plan`, in the session that checks it."""
 
     plan: str
-    copy: str
     checked: subprocess.CompletedProcess[str]
-    launched: subprocess.CompletedProcess[str]
 
 
 def _gate(host: Bench, plan: str, **environment: str) -> Gated:
-    copied = _launchable_copy(host, plan)
-    launching = host._replace(environment={**host.environment, **environment})
-    return Gated(
-        plan,
-        copied,
-        just(host, "check-plan", plan, seconds=300),
-        just(launching, "orchestrate", copied, "--dag-graph", "off", seconds=900),
-    )
+    checking = host._replace(environment={**host.environment, **environment})
+    return Gated(plan, just(checking, "check-plan", plan, seconds=300))
 
 
 def _regate(host: Bench, gated: Gated) -> Gated:
-    """``gated``'s plan again: `just check-plan`, and its board copy launched again, which
-    the refused launch started no run of."""
-    return Gated(
-        gated.plan,
-        gated.copy,
-        just(host, "check-plan", gated.plan, seconds=300),
-        just(host, "orchestrate", gated.copy, "--dag-graph", "off", seconds=900),
-    )
+    """``gated``'s plan at `just check-plan` again."""
+    return Gated(gated.plan, just(host, "check-plan", gated.plan, seconds=300))
 
 
 def _in_a_dispatched_step(host: Bench, plan: str) -> subprocess.CompletedProcess[str]:
@@ -210,17 +196,13 @@ def _refused_by_check(done: subprocess.CompletedProcess[str], plan: str, defect:
     assert [line for line in lines if f"{plan}: " in line and defect in line], _said(done)
 
 
-@pytest.mark.parametrize("where", ["checked", "launched"])
-def test_a_claimed_quote_the_session_never_said_is_refused_naming_it(
-    journey: Journey, where: str
-) -> None:
-    done = getattr(journey.refused["unrecorded"], where)
+def test_a_claimed_quote_the_session_never_said_is_refused_naming_it(journey: Journey) -> None:
+    done = journey.refused["unrecorded"].checked
     assert done.returncode != 0, _said(done)
     assert str(WORDS[1]["quote"]) in _said(done), _said(done)
     assert SESSION in _said(done), _said(done)
 
 
-@pytest.mark.parametrize("where", ["checked", "launched"])
 @pytest.mark.parametrize(
     ("case", "defect"),
     [
@@ -230,20 +212,17 @@ def test_a_claimed_quote_the_session_never_said_is_refused_naming_it(
     ],
 )
 def test_a_description_whose_claim_disagrees_is_refused_naming_the_record(
-    journey: Journey, where: str, case: str, defect: str
+    journey: Journey, case: str, defect: str
 ) -> None:
     gated = journey.refused[case]
-    # Each gate names the record it read: the plan at `check-plan`, its board copy at launch.
-    named = gated.plan if where == "checked" else gated.copy
-    _refused_by_check(getattr(gated, where), named, defect)
+    _refused_by_check(gated.checked, gated.plan, defect)
 
 
-@pytest.mark.parametrize("where", ["checked", "launched"])
 def test_the_plan_is_accepted_once_its_words_are_recorded_and_its_records_agree(
-    journey: Journey, where: str
+    journey: Journey,
 ) -> None:
     for gated in (journey.accepted, journey.accepted_elsewhere):
-        done = getattr(gated, where)
+        done = gated.checked
         assert done.returncode == 0, _said(done)
         assert CHECK not in _said(done), _said(done)
 
