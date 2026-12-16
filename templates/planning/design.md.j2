@@ -14,13 +14,29 @@ variables:
     description: The manager's brief, as source material for the document's What and Why.
     type: text
     required: true
+  document:
+    description: >-
+      The qualified id of the plan's existing design document, which `just refresh-design`
+      names so the document is updated in place wherever it lives, a board copy's included;
+      blank for the planning road's own document.
+    type: text
+    default: ""
 ---
+{% if document -%}
+Refresh the design document a person reviews the plan `{{ plan }}` as — terse prose, complete
+interfaces — so it describes the plan as it now stands, by regenerating its existing project
+document `{{ document }}` in place:
+`onepipeline template resolve design-doc --json | onetaskgraph document render {{ document }} --template-loader - --answers <file> --no-interactive`,
+which keeps every stored image the new content still references; give `--asset` only for an
+image you changed. Change no task, the project or any other document.
+{%- else -%}
 Write the design document a person reviews the plan `{{ plan }}` as — terse prose, complete
 interfaces — and store it as the project document `{{ native }}-design` of
 `{{ plan }}`, rendered from the `design-doc` template:
 `onepipeline template resolve design-doc --json | onetaskgraph document create ... --template-loader - --answers <file> --no-interactive`
 for a new document, `onetaskgraph document render <id> --template-loader - --answers <file>`
-for one that exists. `onetaskgraph template variables --template-loader -` over the same
+for one that exists.
+{%- endif %} `onetaskgraph template variables --template-loader -` over the same
 resolution lists the answers it takes; the guidance comments in its chain say how to write
 each.
 
@@ -55,6 +71,6 @@ work's impact, never quote it or attribute it:
 
 ## Acceptance criteria
 
-- The document is stored as the project document `{{ native }}-design` of `{{ plan }}`, rendered from the `design-doc` template with `onepipeline:design-doc` provenance, answering every variable it lists in the shape each describes.
+- The document is stored as the project document `{{ document or native ~ "-design" }}` of `{{ plan }}`, rendered from the `design-doc` template with `onepipeline:design-doc` provenance, answering every variable it lists in the shape each describes.
 - Its `graph` answer is what `onetaskgraph project graph {{ plan }} --format json --group-by orchestrator.unit` prints, and every image it references is an asset of the document.
 - The dispatch reports where the store put the document.

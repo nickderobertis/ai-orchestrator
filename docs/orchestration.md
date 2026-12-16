@@ -351,8 +351,11 @@ step run it, so whatever reviews or launches a plan reads the statuses it brough
 
 `just finish-plan <source>:<project> [destination]` launches
 [`templates/planning/finishing.md.j2`](../templates/planning/finishing.md.j2), the same road
-from `check` onward, over a plan already drafted or edited since, its design document written
-from the plan's own description. Each titles its project `<plan title> planning` or `<plan title>
+from `check` onward, over a plan already drafted or edited since and not yet launched, its
+design document written from the plan's own description; a plan launched before is updated
+through its run instead, and its design document refreshed on demand with `just
+refresh-design <source>:<project>`
+([Updating a plan after its first launch](repo-lifecycle.md#updating-a-plan-after-its-first-launch)). Each titles its project `<plan title> planning` or `<plan title>
 finishing`, so the run ids the engine mints from those titles open with the plan's subject,
 and names its flow the same with every character a flow name refuses as `-`; the project ids
 keep the slug and timestamp. Each step's task and command are the template's; nothing in
@@ -572,7 +575,12 @@ loaded task that is not `done`, not `cancelled` and not a member project's, and 
 `plan-review` under the planner's current bar; every registered output for `plan-review`,
 from `onepipeline plan outputs <plan> --kind plan-review --bar <bar> --json`; and the
 output whose template is `design-doc` for `design-approval` under its `template_digest` —
-`absent` when the plan holds no design document. Each refusal names the
+`absent` when the plan holds no design document — unless the project's metadata holds
+`onepipeline.driver`, whatever its value, which says the engine launched it before: an
+update after the first launch asks for no approval
+([Updating a plan after its first launch](repo-lifecycle.md#updating-a-plan-after-its-first-launch)).
+The metadata is read first, with `onetaskgraph project show`, and a read that fails refuses
+the launch. Each refusal names the
 record, its kind, the state and reason, and the repair. The engine alone binds output
 reviews to the plan's tasks and description: changing either voids those reviews with
 `plan-changed` until reviewed again. The repair is `just review-plan`, or the
@@ -2408,9 +2416,9 @@ A launch leaves a board plan's withdrawn tasks (closed as not planned) out of th
 executable graph and refuses a dependency on one, and a launch continuing a finished plan
 closes a withdrawn node's open draft and deletes its branch. Re-copying a plan with `just
 copy-plan` writes each `authoring` task's status onto its existing board task and creates
-the tasks the board lacks; `just refresh-plan`, which `just finish-plan` runs first, gives
+the tasks the board lacks; `just refresh-plan`, which `just review-plan` runs first, gives
 each `authoring` task its board task's status, so a node is withdrawn on the board copy
-([Updating a finished plan's drafts](repo-lifecycle.md#updating-a-finished-plans-drafts)).
+([Updating a plan after its first launch](repo-lifecycle.md#updating-a-plan-after-its-first-launch)).
 
 ### Live graph edits
 
@@ -3355,7 +3363,7 @@ sidebar groups a plan's runs and its kind filter tells them apart:
 | Launch | `kind` | Group |
 | --- | --- | --- |
 | `just orchestrate` | `main` | none named: the engine groups a launch from a board copy through the copy's origin, and any other by its own project |
-| `just plan` and `just finish-plan` | `planning` | the plan's own project, named with `--group=<plan>`, so the planning project is not drawn as a project of its own; `just finish-plan` given a board copy names the `authoring` plan the copy records as its origin, the group a main run launched from that copy resolves to |
+| `just plan`, `just finish-plan` and `just refresh-design` | `planning` | the plan's own project, named with `--group=<plan>`, so the planning project is not drawn as a project of its own; `just finish-plan` or `just refresh-design` given a board copy names the `authoring` plan the copy records as its origin, the group a main run launched from that copy resolves to |
 | a planning run's spikes run | `spikes` | none named: the plan's `<plan>-spikes` project, the group the success hook's discard selects the spike branches by |
 | `just follow-ups`, `just follow-ups-answer-comments`, `just groom` and each feedback or shard plan | `follow-ups` | none named: the engine groups each by its own project |
 

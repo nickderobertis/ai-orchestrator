@@ -1886,6 +1886,7 @@ BOARD_RECIPES = (
     BoardRecipe("review-plan-records", ("plans:example",)),
     BoardRecipe("copy-plan", ("authoring:example",)),
     BoardRecipe("finish-plan", ("plans:example",)),
+    BoardRecipe("refresh-design", ("plans:example",)),
 )
 
 

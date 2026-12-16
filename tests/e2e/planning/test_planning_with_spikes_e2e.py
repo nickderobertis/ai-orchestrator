@@ -20,8 +20,9 @@ One sequence on one bench (`planning_bench`), every step through the real recipe
    planning run's design question, whose adapter records it.
 3. Three more launch-gate cases on that copy: its description edited after review, the
    planner graph's judge configuration changed so the bar moves, and its design document
-   edited after approval. Each is refused naming the record and its reason, and accepted
-   once the review or approval is recorded again.
+   edited after the plan's first launch. Each is refused naming the record and its reason,
+   and accepted once the review is recorded again; the launched plan's design asks for no
+   approval again.
 4. Every launch the gate accepts in 2 and 3 ends with a failed node — every worker turn lost
    at the doubled provider — so the failure hook runs, no success branch fires, and the
    spike branch is still preserved after them. The plan's next launch succeeds, and its
@@ -550,8 +551,8 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         'acceptance_criteria=["Operators can poll the route."]',
         f"graph={graphed.stdout.strip()}",
     )
+    # The plan has launched, so the edited design needs its review renewed and no approval.
     design_edited = just(bench_, "orchestrate", copy, "--dag-graph", "off")
-    design_approval.approved_without_a_run(bench_, copy)
     assert just(bench_, "review-plan", copy).returncode == 0
     failed = _launch(bench_, copy, losing)
     failed_log = _hook_log(bench_, failed.run, "failure") + _hook_log(bench_, failed.run, "success")
@@ -788,9 +789,11 @@ def test_a_moved_bar_is_refused_until_the_plan_is_re_reviewed(sequence: Sequence
     _accepted(sequence.bar_reviewed)
 
 
-def test_an_edited_design_document_is_refused_until_it_is_re_approved(sequence: Sequence) -> None:
-    _refused(sequence.design_edited, "design-approval is void")
-    assert "plan-review is void" in sequence.design_edited.stderr
+def test_a_launched_plans_edited_design_is_refused_until_it_is_re_reviewed_not_re_approved(
+    sequence: Sequence,
+) -> None:
+    _refused(sequence.design_edited, "plan-review is void")
+    assert "design-approval" not in sequence.design_edited.stderr
     _accepted(sequence.failed)
 
 

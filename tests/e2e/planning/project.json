@@ -16,6 +16,7 @@
     "support-fake-backend",
     "support-fake-codex",
     "support-fake-codex-untrusted-directory",
+    "support-fake-gh",
     "support-follow-up-variables",
     "support-github-board",
     "support-harness-indirections",

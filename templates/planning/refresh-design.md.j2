@@ -1,0 +1,53 @@
+---
+onetaskgraph_template: 1
+description: >-
+  The design document of a plan, refreshed on demand and nothing else: the design writer
+  regenerates the plan's existing design document in place, and the output review renews that
+  document's review. No task is rewritten, nothing is copied and no approval is asked.
+  `just refresh-design <plan>` creates it and launches it in one flow.
+variables:
+  plan:
+    description: The qualified id of the plan whose design document is refreshed, an `authoring` plan or a board copy.
+    type: text
+    required: true
+  native:
+    description: The plan project's native id, the part of `plan` after its source.
+    type: text
+    required: true
+  document:
+    description: The qualified id of the plan's one design document, which is updated in place.
+    type: text
+    required: true
+  brief_text:
+    description: What the plan was briefed to do, for the design document's What and Why; the plan's own description.
+    type: text
+    required: true
+  destination:
+    description: The configured source whose copy of a task the output review reads its amendment from.
+    type: text
+    default: plans
+members:
+  - id: "{{ native }}-design-refresh"
+    title: "Refresh the design document of {{ plan }}"
+    template: {file: design.md.j2}
+    answers:
+      plan: "{{ plan }}"
+      native: "{{ native }}"
+      brief_text: "{{ brief_text }}"
+      document: "{{ document }}"
+    metadata:
+      onepipeline.id: design
+      onepipeline.persona: ../personas/design-doc.yaml
+      onepipeline.agent_graph: graphs/design-doc.yaml
+  - id: "{{ native }}-design-refresh-review-outputs"
+    title: "Review the refreshed design document of {{ plan }}"
+    template: {file: step.md.j2}
+    answers:
+      description: "`just review-plan-records` reviews what lacks a valid review — the refreshed design document — preserving every valid task and project review."
+    depends_on: ["{{ native }}-design-refresh"]
+    metadata:
+      onepipeline.id: review-outputs
+      onepipeline.kind: command
+      onepipeline.command: [just, review-plan-records, "{{ plan }}", "{{ destination }}", all]
+---
+The design refresh of `{{ plan }}`: its design document `{{ document }}` regenerated in place, then reviewed.

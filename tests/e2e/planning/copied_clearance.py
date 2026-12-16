@@ -329,7 +329,7 @@ def _recipe(bench: Bench, *arguments: str) -> None:
     assert done.returncode == 0, f"just {' '.join(arguments)}\n{done.stdout}{done.stderr}"
 
 
-def _approved(
+def approved_on_question(
     bench: Bench,
     plan: QualifiedId,
     native: str,
@@ -338,7 +338,8 @@ def _approved(
 ) -> None:
     """Answer Approve on ``template``'s design question for ``plan``'s copy, and see the run
     released: the person answers on the planning template, a manager relays the user's chat
-    approval on the finishing one."""
+    approval on the finishing one. ``native`` names the approval run's projects, so a plan
+    approved more than once gives each approval its own."""
     waiting = design_approval.launched(bench, plan, native, template, destination)
     approve = {
         "planning": design_approval.approved_by_person,
@@ -387,7 +388,7 @@ def kept(bench: Bench, native: str, destination: str) -> Kept:
     source_attested, copy_attested = attestations(bench, source), attestations(bench, copy)
     engine_read = just(bench, "review-plan-records", copy.project, destination)
     unapproved = launched(bench, copy.project)
-    _approved(bench, plan, native, destination, "planning")
+    approved_on_question(bench, plan, native, destination, "planning")
     approved = attestations(bench, copy)
     assert copied(bench, plan, destination) == copy
     recopied = attestations(bench, copy)
@@ -433,7 +434,7 @@ def edited(bench: Bench, native: str, destination: str) -> Edited:
     designed(bench, native)
     _recipe(bench, "review-plan", plan, destination)
     copy = copied(bench, plan, destination)
-    _approved(bench, plan, native, destination, "planning")
+    approved_on_question(bench, plan, native, destination, "planning")
     source = records(bench, plan)
 
     task_edited(bench, source.route)
@@ -450,7 +451,7 @@ def edited(bench: Bench, native: str, destination: str) -> Edited:
     design_refused = launched(bench, copy.project)
     _recipe(bench, "review-plan", plan, destination)
     assert copied(bench, plan, destination) == copy
-    _approved(bench, plan, native, destination, "finishing")
+    approved_on_question(bench, plan, native, destination, "finishing")
     launch = launched(bench, copy.project)
     return Edited(
         copy,

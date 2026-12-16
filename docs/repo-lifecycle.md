@@ -318,8 +318,8 @@ The adoption after that moves the engine to 0.124.0 and the read API to 0.95.0, 
 it, with onevcs to 0.70.0 and oneagentgraph to 0.14.0, the releases the engine links; the
 pinned oneharness 0.33.0's `session context` reports whether a session's conversation can be
 resumed and how large its context is: a relaunch now reworks a finished plan's changed drafts
-in place, its worker continuing its earlier conversation, as [Updating a finished plan's
-drafts](#updating-a-finished-plans-drafts) says.
+in place, its worker continuing its earlier conversation, as [Updating a plan after its first
+launch](#updating-a-plan-after-its-first-launch) says.
 The adoption after that moves the engine to 0.124.1, which retitles a node that has no change
 request on record and resolves a run's recorded public id in its read commands.
 The adoption after that moves the read API to 0.95.2, which links that engine and opens a
@@ -2105,26 +2105,53 @@ then publishes with drafting. A restack its publication refused follows the
 retry-on-the-same-branch rules, and a driver adopting a run whose restack died restacks
 it afresh. `node-restack-started` and `node-restacked` journal each.
 
-### Updating a finished plan's drafts
+### Updating a plan after its first launch
 
-While a run is live, `rework` is how a draft is reworked. Once a plan's run has ended with
-nodes left as unlanded drafts, those drafts are updated **through the plan they came from,
-never through a new plan**, so each piece of work keeps one plan, one branch and one change
-request for its whole life:
+A plan's design document is approved once, before the plan's first launch. **From then on
+an update takes the same path whether its run is live or has ended**, so each piece of work
+keeps one plan, one branch and one change request for its whole life, and no update writes a
+design document or asks for an approval. The launch gate, `scripts/plan-attestation-check.sh`,
+knows a launched plan by its project's `onepipeline.driver` metadata, which the engine writes
+at the first launch and keeps whatever its value — a live claim, or `null` or a released one
+once nothing drives the plan — so a later launch of that project is held to the reviews of its
+tasks, description and outputs and to no design approval. A plan never launched is held, as
+before, to the user's approval of its design document as it now stands, and a read the gate
+cannot make refuses the launch.
 
-1. **Change a node** by regenerating its task in the plan's `authoring` copy from its
-   template (`onetaskgraph task render`), never by editing its body. **Add a node** by
-   creating its task in the same `authoring` project.
-2. **Withdraw a node on the plan's board copy**, by setting its task's status to
-   `cancelled` there (`just plans task status set <board task id> cancelled`, or closing
-   its issue as not planned), never only in the `authoring` copy. `just finish-plan` starts
-   with `just refresh-plan`, which gives every `authoring` task its board task's status, so
-   a withdrawal made only in `authoring` is reverted before anything copies it; one made on
-   the board is carried into `authoring` by that refresh and kept by the copy after it. An
-   added task needs nothing more: the copy creates it on the board copy.
-3. **Rerun the plan's tail** with `just finish-plan <source>:<project>`, which reviews what
-   changed, rewrites the design document and copies the plan onto its existing board copy.
-4. **Launch the same plan again** with `just orchestrate` on its board copy.
+1. **Edit the run** with `just channel-reply <run>`: `rework` a draft, `add` a node,
+   `amend` a node's criteria, `retry` or `requeue` one. `add`, `amend`, `retry` and a
+   `requeue` carrying a task are judged by the plan-edit hook as they are during the run, and
+   a rework as the engine judges one then. A rework continues its draft's branch and change
+   request and restacks the drafts above it
+   ([Reworking a draft](#reworking-a-draft-and-the-restack-above-it)); an `add` runs as new
+   work, stacked on a draft it depends on, or as a follow-on on a fresh branch when what it
+   depends on has landed.
+2. **Drive it.** A live run's driver applies the edit. A run this host holds with nothing
+   driving it, such as one that ended, is driven again with `just orchestrate --adopt
+   <run>`, which dispatches the work the edits made eligible.
+3. **Refresh the design document only on demand**, with `just refresh-design <plan>`: it
+   regenerates the plan's one design document in place, a board copy's included, keeping its
+   images, and renews that document's review. It rewrites no task, copies nothing and asks no
+   approval, so after the first launch it never holds work back; before it, the launch still
+   waits for the user's approval of the refreshed document.
+
+**A fresh launch is the recovery when this host holds no record of the run.** Change the
+plan as a manager changes a task, in its `authoring` copy, then `just review-plan` and `just
+copy-plan` onto its existing board copy, or edit and `just review-plan` the board copy
+itself; then `just orchestrate <board copy>`. Only the changed work is reviewed, and the
+launch continues the plan as described below. `just copy-plan` leaves the board copy's
+`onepipeline.driver` in place, since the `authoring` copy holds no run-written key.
+
+**Withdraw a node on the board copy**, by setting its task's status to `cancelled` there
+(`just plans task status set <board task id> cancelled`, or closing its issue as not
+planned), never only in the `authoring` copy, which `just refresh-plan` overwrites with the
+board's statuses. Until the engine takes a withdrawal as an edit, the relaunch is what closes
+the withdrawn node's draft: `just review-plan <board copy>` renews the reviews the withdrawal
+voided, and `just orchestrate <board copy>` closes the draft. A node a retained unlanded draft
+is stacked on is refused withdrawal until that draft is withdrawn too.
+
+`just finish-plan` is the planning road before a plan's first launch, never an update after
+it.
 
 <!-- llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] The task adopting engine 0.124.0 requires this section to state the relaunch's behaviour in plain words and to cite the engine's own contract paragraph for its exact names rather than reconcile them here; that paragraph is the one source, every behaviour below is proven by onepipeline's own `tests/e2e/redo.rs`, and no field name or stderr line is restated for a gate to hold. -->
 The relaunch is a new run of the same project. The engine's own statement of it, and the

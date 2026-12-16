@@ -54,7 +54,8 @@ resume_compact_above_tokens: 250000
 # design-doc output a valid `design-approval` under its template digest, read with
 # `onetaskgraph document attestation check`; the check document names the project. An
 # unapproved design document's refusal carries the question that approves it, which a refused
-# launch raises. The user's words are checked where the plan is authored, by `just check-plan`,
+# launch raises; a project whose metadata holds `onepipeline.driver` was launched before and is
+# asked for no approval. The user's words are checked where the plan is authored, by `just check-plan`,
 # and sealed by its review, so a launch reads neither authoring answers nor session history.
 checks:
   - [scripts/plan-attestation-check.sh]

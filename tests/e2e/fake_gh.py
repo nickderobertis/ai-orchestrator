@@ -521,7 +521,7 @@ def _scripted_poll(*, draft: bool) -> list[CheckRun]:
 
 
 #: The reason phrase `gh api --include` prints beside each status this host answers with.
-HTTP_REASONS = {200: "OK", 404: "Not Found"}
+HTTP_REASONS = {200: "OK", 201: "Created", 404: "Not Found"}
 
 
 def _rest(argv: list[str], body: object, *, status: int = 200) -> int:
@@ -577,12 +577,19 @@ def _rest_pulls(argv: list[str], path: str, call: Call) -> int:
 
 
 def _rest_pull(argv: list[str], number: str, call: Call) -> int:
-    """`GET /repos/{r}/pulls/{n}`, merging what the host armed once it may, as `pr view` does."""
+    """`GET /repos/{r}/pulls/{n}`, merging what the host armed once it may, as `pr view` does.
+
+    A `PATCH` setting `state=closed` closes it unmerged and answers the closed record.
+    """
     path = records(_state(), call.repository) / f"pr-{number}.json"
     if not path.exists():
         return _rest(argv, {"message": "Not Found"}, status=404)
     # `cast` for the same reason as in `_remembered`: `hold` wrote this file.
     record = cast(Change, json.loads(path.read_text(encoding="utf-8")))
+    if "PATCH" in argv and _field(argv, "state") == "closed":
+        return _rest(
+            argv, _pull(close(_state(), call.repository, number=int(number)), call.repository)
+        )
     if record["armed"] and record["state"] == "OPEN" and (_state() / MERGE_PERMIT).exists():
         record = _merge_now(path, record, call.repository)
     return _rest(argv, _pull(record, call.repository))
@@ -904,6 +911,11 @@ def main(argv: list[str]) -> int:
             # GitHub's own 404 for a branch with no classic protection, which is an answer.
             sys.stderr.write("gh: Branch not protected (HTTP 404)\n")
             return 1
+        case ["api", path, "--method", "POST", *_] if re.fullmatch(
+            rf"repos/{re.escape(call.repository)}/issues/\d+/comments", path
+        ):
+            # A comment on a change request, which no journey reads back but from the call log.
+            return _rest(argv, {"body": _field(argv, "body")}, status=201)
         case ["api", path, *_] if "/actions/runs?" in path:
             sys.stdout.write('{"total_count": 0, "workflow_runs": []}\n')
             return 0

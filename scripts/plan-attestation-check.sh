@@ -17,7 +17,10 @@
 #   * the design-doc output for design-approval under its template_digest, an unapproved one's
 #     refusal carrying the engine's optional `human_item`: the question whose Approve records
 #     the approval through the `design-approval` adapter (`scripts/design-approval.sh`), which
-#     a refused `start` raises once per document version and `plan check` never raises.
+#     a refused `start` raises once per document version and `plan check` never raises —
+#     skipped when the project's metadata holds `onepipeline.driver`, whatever its value,
+#     the record of a prior launch (docs/repo-lifecycle.md, "Updating a plan after its first
+#     launch").
 #
 # The store decides each state (`valid`, `void` with its reason, `absent`); this script only
 # relays it. Any read that fails exits non-zero, which the engine reports as a check that
@@ -70,6 +73,18 @@ record() {
     exit 2
 }
 
+# Whether the engine has launched this project before, read first so that a read that fails
+# refuses the launch rather than passing it without the approval check.
+if shown=$(relay "$store" project show "$plan"); then
+    :
+else
+    status=$?
+    echo "plan-attestation-check: could not read $plan's metadata to tell whether it has been launched before; repair the store error above, then retry the launch" >&2
+    exit "$status"
+fi
+launched=$(jq -er 'select((.errors // []) == []) | .items | select(type == "array" and length == 1) | .[0].item.metadata
+    | select(type == "object") | has("onepipeline.driver") | tostring' <<<"$shown") ||
+    read_failed "read whether $plan has been launched before from its project metadata"
 # The engine owns output registration and binds reviews to the current plan.
 if listed=$("$script_dir/onepipeline.sh" plan outputs "$plan" --kind plan-review --bar "$bar" --json); then
     :
@@ -87,17 +102,22 @@ jq -e '.outputs | type == "array" and all(.[]; (.id | type == "string" and test(
     read_failed "read $plan's registered outputs"
 found=$(jq -c '.outputs[] | select(.template == "design-doc")' <<<"$listed") ||
     read_failed "find the design document in the outputs"
-if resolved=$("$script_dir/onepipeline.sh" template resolve design-doc --json); then
-    :
-else
-    status=$?
-    echo "plan-attestation-check: could not resolve design-doc; restore its registered template as the error above names, then retry the launch" >&2
-    exit "$status"
+# A project launched before is checked for its reviews alone: no design approval is required.
+approval=()
+if [ "$launched" = false ]; then
+    if resolved=$("$script_dir/onepipeline.sh" template resolve design-doc --json); then
+        :
+    else
+        status=$?
+        echo "plan-attestation-check: could not resolve design-doc; restore its registered template as the error above names, then retry the launch" >&2
+        exit "$status"
+    fi
+    template=$(jq -er '.digest | strings | select(length > 0)' <<<"$resolved") ||
+        read_failed "read the design document template's digest"
+    approval=(--require "design-approval=$template")
 fi
-template=$(jq -er '.digest | strings | select(length > 0)' <<<"$resolved") ||
-    read_failed "read the design document template's digest"
 if answer=$(relay "$store" project attestation check-all "$plan" \
-    --require "plan-review=$bar" --require "design-approval=$template" \
+    --require "plan-review=$bar" "${approval[@]}" \
     --metadata onetaskgraph.template/template=onepipeline:design-doc \
     --not-status "done" --not-status "cancelled" --state void --state absent); then
     :
@@ -163,7 +183,7 @@ while IFS= read -r line; do
     fi
     record "$line"
 done <<<"$approvals"
-if [ -z "$found" ]; then
+if [ -z "$found" ] && [ "$launched" = false ]; then
     lines=$(jq -cn --arg plan "$plan" '{item: $plan, kind: "design-approval", state: "absent", reason: "the plan holds no design document rendered from onepipeline:design-doc",
         repair: "write its design document with just finish-plan <authoring plan> and copy it with just copy-plan, then launch again; there is nothing to approve until it exists"}') ||
         read_failed "record the absent design document"

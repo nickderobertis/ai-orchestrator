@@ -141,6 +141,7 @@ RECIPES = (
     "plan",
     "refresh-plan",
     "finish-plan",
+    "refresh-design",
     "spikes",
     "check-plan",
     "review-plan",

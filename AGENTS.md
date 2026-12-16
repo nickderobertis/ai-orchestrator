@@ -362,12 +362,11 @@ them reach you; `manager` names the session role and is never a command.
    `authoring` copy: `onetaskgraph task answers <id>` prints what it was answered, and
    `onepipeline template resolve plan-task --json | onetaskgraph task render <qualified
    id> --template-loader - --var NAME=VALUE --no-interactive` (or `--answers FILE`)
-   regenerates it in place; then `just finish-plan` and the launch.
+   regenerates it in place; then `just finish-plan` and the first launch.
    <!-- llmlint: ignore-end[agents_md_durable_and_terse, determinism_vs_judgment] -->
 
    <!-- llmlint: ignore[no_redundant_instruction_pointers] Its task requires this line point at the full statement. -->
-   **A finished plan's drafts are updated by editing and relaunching that plan, never a new one** ([in full](docs/repo-lifecycle.md#updating-a-finished-plans-drafts));
-   a live run takes `rework`.
+   **A launched plan is edited through its run, live or ended, never `finish-plan`** ([in full](docs/repo-lifecycle.md#updating-a-plan-after-its-first-launch)).
 5. **Pick or create personas.** Prefer precise task prose over encoding subtask detail
    in a new persona; there is no test-only persona, so a node closing a coverage gap
    uses `engineer`. A node's bare `persona` is a name resolved against the roles built
@@ -845,11 +844,11 @@ library verbs it calls; the host-install rules are onevcs's, from `config/onevcs
 - `scripts/render-diagram.sh` — renders a diagram SVG with mmdc and pyftsubset; its `design-doc-dag-*` budgets stay.
 - `scripts/budget-design-doc-summary.sh` — the root `design-doc-budget-summary-length` budget's measurement.
 - `scripts/review-plan-item.sh` — the plan-edit hook `onepipeline plan review` drives: `oneagentgraph run --judge-only --output`, whose `judge-verdict` envelope it reads, `onetaskgraph task show` for a board copy's amendment, and `onevcs resolve` for each changed repository's checkout.
-- `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline plan outputs` (`--kind`, `--bar`), `onepipeline template resolve`, `onetaskgraph project attestation check-all` (`--require`, `--metadata`, `--not-status`, `--state`) and `document approval snapshot`.
+- `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline plan outputs` (`--kind`, `--bar`), `onepipeline template resolve`, `onetaskgraph project show`, `attestation check-all` (`--require`, `--metadata`, `--not-status`, `--state`) and `document approval snapshot`.
 - `scripts/plan-user-words-check.sh` — `onetaskgraph sources list`, `project show`, `project answers`, `project list`, `task list`, `task answers` and `template validate --partial`.
 - `scripts/design-approval.sh` — the `design-approval` adapter: `onepipeline template resolve`, `onetaskgraph document approval record` and `undo`.
 - `scripts/run-ended.sh` — its spike-discard lines: `onepipeline status` and `onepipeline unpublished --project --discard`.
-- `justfile` — the recipes `plan`, `refresh-plan`, `finish-plan`, `spikes`, `check-plan`, `review-plan`, `review-plan-records` and `copy-plan`: `onetaskgraph project create`, `project show`, `project copy`, `task list`, `task update-many`, `task deps`, `task update`, `document list --metadata`, `document approval snapshot` and `template render`, `oneagentgraph run --judge-only` (`--bar-fingerprint`), `llmlint rules`, and `onepipeline flow run`, `start`, `plan check`, `plan review`, `plan writeback-keys`, `template resolve`, `adopt`, `watch` and `status`, and `scripts/plan-user-words-check.sh`.
+- `justfile` — the recipes `plan`, `refresh-plan`, `finish-plan`, `refresh-design`, `spikes`, `check-plan`, `review-plan`, `review-plan-records` and `copy-plan`: `onetaskgraph project create`, `project show`, `project copy`, `task list`, `task update-many`, `task deps`, `task update`, `document list --metadata`, `document approval snapshot` and `template render`, `oneagentgraph run --judge-only` (`--bar-fingerprint`), `llmlint rules`, and `onepipeline flow run`, `start`, `plan check`, `plan review`, `plan writeback-keys`, `template resolve`, `adopt`, `watch` and `status`, and `scripts/plan-user-words-check.sh`.
 
 Nothing else under `orchestrator/` or `scripts/` serves planning, and
 `tests/tree_scans/test_planning_ownership.py` holds it.

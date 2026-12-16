@@ -337,7 +337,8 @@ refresh-plan plan destination="plans":
         "${strip[@]}" --no-interactive >&2
 
 # `just finish-plan <source>:<project> [destination]` runs the planning road from `refresh`
-# onward over a plan already drafted, or edited since: `templates/planning/finishing.md.j2`,
+# onward over a plan already drafted, or edited since, before its first launch — a launched
+# plan is updated through its run, never here: `templates/planning/finishing.md.j2`,
 # created in `authoring` and launched in its own flow under the board credential, since the
 # plan it finishes may be a board copy; its design document is written from the plan's own
 # description. Project and flow are named as `just plan` names them, from the plan's stored
@@ -369,6 +370,43 @@ finish-plan plan destination="plans":
         --var "brief_text=$brief_text" \
         --no-interactive >&2
     exec scripts/plan-store.sh scripts/onepipeline.sh flow run --name "${title//[^A-Za-z0-9._-]/-}-finishing" -- scripts/onepipeline.sh start "authoring:$id" \
+        --launch-config config/onepipeline.workflows.yaml --dag-graph off --label kind=planning --group="$group"
+
+# `just refresh-design <source>:<project> [destination]` regenerates a plan's one design
+# document in place (docs/repo-lifecycle.md, "Updating a plan after its first launch"):
+# `templates/planning/refresh-design.md.j2`, created in `authoring` and launched in its own
+# flow under the board credential, as `finish-plan`'s is, its design writer the same
+# `templates/planning/design.md.j2` task and `graphs/design-doc.yaml` graph, told the
+# document's id so a board copy's is updated where it lives and its assets are kept, and its
+# output review renewing that document's review. Exit 2 is a plan the store cannot show, or
+# one holding no design document or several.
+[group("planning")]
+[doc("Regenerate a plan's design document in place, without rewriting its tasks or asking for approval, in one flow.")]
+refresh-design plan destination="plans":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    plan={{ quote(plan) }}
+    native=${plan#*:}
+    shown=$(scripts/plan-store.sh .venv/bin/onetaskgraph project show "$plan" --json --no-interactive) && brief_text=$(jq -er '.items[0].item.content // ""' <<<"$shown") ||
+        { echo "refresh-design: $plan could not be read from the plan store (its diagnostic is above); name a plan the store holds, then retry" >&2; exit 2; }
+    title=$(jq -r '.items[0].item.title // ""' <<<"$shown")
+    [ -n "$title" ] || { echo "refresh-design: $plan has no title in the plan store; give it the brief's title, whose first words name what the work changes, then retry" >&2; exit 2; }
+    listed=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
+        --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive) ||
+        { echo "refresh-design: the design documents of $plan could not be listed (the plan store's diagnostic is above); repair what it names, then retry" >&2; exit 2; }
+    document=$(jq -er --arg plan "$plan" '.items | if length == 1 then .[0].id
+        else error("refresh-design: \($plan) holds \(length) design documents rendered from onepipeline:design-doc, not one; write its first with just finish-plan, or remove all but the current one with the plan store, then retry") end' <<<"$listed") ||
+        exit 2
+    # Grouped as `finish-plan` groups its run: into the plan's canonical project.
+    group=$(jq -r '.items[0].item.metadata["onetaskgraph.origin"] // empty' <<<"$shown")
+    group=${group:-$plan}
+    id="${native//[^A-Za-z0-9._-]/-}-design-$(date +%Y%m%d%H%M%S)"
+    scripts/plan-store.sh .venv/bin/onetaskgraph project create authoring --id "$id" --title "$title design" \
+        --template templates/planning/refresh-design.md.j2 --metadata onepipeline.schema_version=3 \
+        --var "plan=$plan" --var "native=$native" --var "document=$document" --var destination={{ quote(destination) }} \
+        --var "brief_text=$brief_text" \
+        --no-interactive >&2
+    exec scripts/plan-store.sh scripts/onepipeline.sh flow run --name "${title//[^A-Za-z0-9._-]/-}-design" -- scripts/onepipeline.sh start "authoring:$id" \
         --launch-config config/onepipeline.workflows.yaml --dag-graph off --label kind=planning --group="$group"
 
 # `just spikes <source>:<plan>` is the planning and finishing runs' `spikes` step: it starts
