@@ -10,6 +10,7 @@
   "implicitDependencies": [
     "support-conftest",
     "support-published-tools",
+    "support-served-dag-ui",
     "support-served-recipe",
     "support-waits"
   ],

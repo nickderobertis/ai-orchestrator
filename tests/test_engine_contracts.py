@@ -958,7 +958,7 @@ SHUTDOWN_SEMANTICS = (
         re.compile(
             r"The one push in this crate that passes `--no-verify`.*?"
             r"pub fn push_preserving\(.*?\"--no-verify\",\s*remote,\s*"
-            r'&format!\("refs/heads/\{branch\}:refs/heads/\{branch\}"\)',
+            r'&format!\("\{\}:refs/heads/\{branch\}",\s*commit\.as_str\(\)\)',
             re.DOTALL,
         ),
         (
@@ -2807,41 +2807,150 @@ def _published_schema(name: str) -> dict[str, object]:
     return schema
 
 
-def _events_schema_version(ref: str) -> str:
-    """The `version` onepipeline's `schemas/events.json` declares at the tag `ref`."""
+def _events_schema(ref: str) -> dict[str, object]:
+    """The published event document at one release, rather than its version alone."""
     read = subprocess.run(
         ["git", "-C", str(_checkout(ONEPIPELINE)), "show", f"{ref}:schemas/events.json"],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert read.returncode == 0, (
-        f"the onepipeline checkout cannot show schemas/events.json at {ref}: {read.stderr.strip()}"
+    assert read.returncode == 0, read.stderr
+    document = json.loads(read.stdout)
+    assert isinstance(document, dict)
+    return document
+
+
+def _additive_schema(reader: object, writer: object) -> bool:
+    """Keep every known constraint; admit only optional properties and definitions."""
+    match reader, writer:
+        case dict() as reader, dict() as writer:
+            if set(reader) != set(writer):
+                return False
+            for key, old in reader.items():
+                new = writer[key]
+                if key in {"properties", "$defs", "definitions"}:
+                    if not isinstance(old, dict) or not isinstance(new, dict):
+                        return False
+                    if not set(old) <= set(new):
+                        return False
+                    if key == "properties":
+                        required = writer.get("required", [])
+                        if not isinstance(required, list) or (set(new) - set(old)) & set(required):
+                            return False
+                    if not all(_additive_schema(value, new[name]) for name, value in old.items()):
+                        return False
+                elif not _additive_schema(old, new):
+                    return False
+            return True
+        case list() as reader, list() as writer:
+            return len(reader) == len(writer) and all(
+                _additive_schema(old, new) for old, new in zip(reader, writer, strict=True)
+            )
+        case _:
+            return reader == writer
+
+
+def _readable_events(reader: dict[str, object], writer: dict[str, object]) -> bool:
+    """Unequal versions require a newer, additive document within one major version.
+
+    The two documents must name the same event schemas: a schema the reader does not
+    know is an event kind it has never been shown to serve, not an optional property,
+    so it waits for a read API release linking the pinned engine.
+    """
+    old_version, new_version = str(reader["version"]), str(writer["version"])
+    if old_version == new_version:
+        return True
+    old_parts = tuple(int(part) for part in old_version.split("."))
+    new_parts = tuple(int(part) for part in new_version.split("."))
+    if old_parts[0] != new_parts[0] or new_parts <= old_parts:
+        return False
+    old_schemas, new_schemas = reader["schemas"], writer["schemas"]
+    assert isinstance(old_schemas, list) and isinstance(new_schemas, list)
+    old = {entry["id"]: entry["schema"] for entry in old_schemas}
+    new = {entry["id"]: entry["schema"] for entry in new_schemas}
+    return set(old) == set(new) and all(
+        _additive_schema(schema, new[name]) for name, schema in old.items()
     )
-    version = json.loads(read.stdout).get("version")
-    assert isinstance(version, str), f"schemas/events.json at {ref} declares no string version"
-    return version
 
 
 def test_a_declared_ui_engine_divergence_reads_one_events_schema() -> None:
-    """The reader's engine and the dispatching engine publish one events schema.
+    """Different event versions must preserve every schema the reader understands.
 
-    `DECLARED_UI_ENGINE_DIVERGENCE` admits a read API linking another engine than the one
-    `config/onepipeline.version` pins only because that reader still parses every record the
-    dispatching engine writes, which holds while both releases publish the same
-    `schemas/events.json` version. That premise is read here at both tags rather than
-    restated, so a pair whose events schemas moved apart fails instead of standing.
+    The installed read API also serves actual takeover records in the launch journey;
+    optional schema additions alone cannot establish runtime decoding compatibility.
     """
     if DECLARED_UI_ENGINE_DIVERGENCE is None:
         return
-    linked = _events_schema_version(f"v{DECLARED_UI_ENGINE_DIVERGENCE.linked}")
-    pinned = _events_schema_version(f"v{DECLARED_UI_ENGINE_DIVERGENCE.pinned}")
-    assert linked == pinned, (
+    linked = _events_schema(f"v{DECLARED_UI_ENGINE_DIVERGENCE.linked}")
+    pinned = _events_schema(f"v{DECLARED_UI_ENGINE_DIVERGENCE.pinned}")
+    assert _readable_events(linked, pinned), (
         f"the read API's engine v{DECLARED_UI_ENGINE_DIVERGENCE.linked} publishes events "
-        f"schema {linked} while the pinned engine v{DECLARED_UI_ENGINE_DIVERGENCE.pinned} "
-        f"publishes {pinned}, so the declared divergence's premise no longer holds: adopt a "
-        "read API linking the pinned engine"
+        f"schema {linked['version']} while the pinned engine "
+        f"v{DECLARED_UI_ENGINE_DIVERGENCE.pinned} publishes {pinned['version']}, "
+        "so the declared divergence's premise no longer holds — a removed, retyped or "
+        "newly required property, a new major version, or a new event kind the reader "
+        "does not know: adopt a read API linking the pinned engine"
     )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "optional-property",
+        "definition",
+        "removed-property",
+        "required-property",
+        "changed-type",
+        "changed-major",
+        "removed-definition",
+        "removed-schema",
+        "added-schema",
+        "older-version",
+    ],
+)
+def test_event_divergence_accepts_only_additive_documents(change: str) -> None:
+    """A version bump cannot hide loss or tighter constraints behind optional additions."""
+    reader: dict[str, object] = {
+        "version": "2.15.0",
+        "schemas": [
+            {
+                "id": "event@1",
+                "schema": {
+                    "type": "object",
+                    "properties": {"run": {"type": "string"}},
+                    "required": ["run"],
+                    "$defs": {"Known": {"type": "string"}},
+                },
+            }
+        ],
+    }
+    writer = json.loads(json.dumps(reader))
+    writer["version"] = "2.16.0"
+    schema = writer["schemas"][0]["schema"]
+    match change:
+        case "optional-property":
+            schema["properties"]["released"] = {"type": "boolean"}
+        case "definition":
+            schema["$defs"]["New"] = {"type": "integer"}
+        case "removed-property":
+            del schema["properties"]["run"]
+        case "required-property":
+            schema["properties"]["released"] = {"type": "boolean"}
+            schema["required"].append("released")
+        case "changed-type":
+            schema["properties"]["run"]["type"] = "integer"
+        case "changed-major":
+            writer["version"] = "3.0.0"
+        case "removed-definition":
+            del schema["$defs"]["Known"]
+        case "removed-schema":
+            writer["schemas"] = []
+        case "added-schema":
+            writer["schemas"].append({"id": "taken-over@1", "schema": {"type": "object"}})
+        case "older-version":
+            writer["version"] = "2.14.0"
+    assert _readable_events(reader, writer) is (change in {"optional-property", "definition"})
 
 
 @pytest.mark.parametrize("kind", ["edit-committed", "edit-rejected"])

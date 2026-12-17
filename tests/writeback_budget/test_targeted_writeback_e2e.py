@@ -30,6 +30,10 @@ CLI and byte for byte off disk, and the run's own `writeback-projections.jsonl` 
 * a `requeue` stating a new task for the parked node reaches its one item as one targeted
   update that writes the new body, and nothing else is rewritten.
 
+After a failed write, the first subsequent attempt reads project ownership exactly
+once before writing again. Every other targeted attempt avoids that exceptional read;
+it prevents a replaced driver from writing over its successor.
+
 On onepipeline 0.51.0, the release before this one, the first projection is `whole` /
 `first` and every line is at schema version 3, so the journey fails at its first read of
 the record: "a projection record is malformed".
@@ -288,12 +292,22 @@ def test_a_settlement_is_one_targeted_update_and_a_failure_carries_only_what_had
     after_failure = [
         attempt for attempt in quiet_projections(driven)[len(recorded) :] if attempt.items
     ]
-    _targeted_only(after_failure)
+    assert after_failure[0].outcome == "failed", after_failure
+    _targeted_only(after_failure[:1])
+    following = after_failure[1:]
+    assert following, after_failure
+    assert [attempt.calls.get("project-show", 0) for attempt in following] == [
+        1,
+        *([0] * (len(following) - 1)),
+    ], following
+    assert (following[0].scope, following[0].whole_because) == ("members", None), following[0]
+    assert set(following[0].calls) - {"project-show"} <= TARGETED_CALLS, following[0]
+    _targeted_only(following[1:])
     for attempt in after_failure:
         assert set(attempt.items) <= {REMOVED_NODE, EDITED_NODE}, (
             f"an attempt after the failure carried a lineage that had landed: {attempt}"
         )
-        assert set(attempt.calls) <= {"task-update"}, attempt
+        assert set(attempt.calls) - {"project-show"} <= {"task-update"}, attempt
     succeeded = [attempt for attempt in after_failure if attempt.outcome == "projected"]
     assert succeeded and any(REMOVED_NODE in attempt.items for attempt in succeeded), (
         f"what the failure lost never landed: {after_failure}"

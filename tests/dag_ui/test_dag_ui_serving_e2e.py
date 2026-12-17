@@ -21,27 +21,28 @@ so the probe that used to hold this tier to needing none has no client left to h
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import re
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Iterator
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, NewType
 
 import pytest
 from published_tools import PUBLISHED_TOOLS
-from served_recipe import serve, stop
+from served_dag_ui import (
+    LauncherSession,
+    Served,
+    await_ready,
+    free_port,
+    the_recipe,
+)
 from waits import timeout as e2e_timeout
 
 from orchestrator import npm_installs
@@ -74,12 +75,6 @@ INSTALLED_BUNDLE = REPO_ROOT / "node_modules" / "onepipeline-ui"
 #: apart is what stops a conversation id being handed to a route that wants a run.
 RunId = NewType("RunId", str)
 ConversationId = NewType("ConversationId", str)
-#: A launching session, which is what the API acts as and what a run's ownership is
-#: compared against. Named apart from the two above for the same reason they are named
-#: apart from each other: every ownership assertion here turns on not confusing the
-#: session a server acts as with the session a run recorded, and both are bare strings
-#: on the wire.
-LauncherSession = NewType("LauncherSession", str)
 TIMELINE_RUNS = REPO_ROOT / "tests" / "fixtures" / "timeline-runs"
 #: The graph runs those recorded runs' graphs made, each with the graph document it
 #: launched. The reader derives a session's `agent_role` from the members a run's recorded
@@ -109,7 +104,6 @@ GRAPH_RUNS = {
 }
 #: The schema `oneagentgraph` writes a graph run's `record.json` under.
 GRAPH_RECORD_SCHEMA = 3
-GRAPH_STATE_ENV = "ONEAGENTGRAPH_STATE_DIR"
 #: The smallest recorded run still exhibiting the whole per-node tier — a node, its
 #: worker dispatch, and its gate run — which is what makes a 60KB fixture enough.
 RECORDED_RUN = RunId("orchestrator-gate-fix-findings-2")
@@ -189,9 +183,6 @@ TIMELINE_SCHEMA_VERSION = 19
 #: paragraph.
 TELEMETRY_SCHEMA_VERSION = 33
 
-#: The variable `scripts/launcher-session.sh` resolves the acting session into, and
-#: `scripts/telemetry-server.sh` renders as the server's `--session`.
-LAUNCHER_SESSION_ENV = "ONEPIPELINE_LAUNCHER_SESSION"
 #: The session the ownership journeys act as. Not any run's recorded launcher, which
 #: is the whole point: what is asserted is the refusal a *stranger* meets.
 STRANGER_SESSION = LauncherSession("dag-ui-serving-e2e-stranger")
@@ -201,132 +192,12 @@ FIRST_PROJECT = "plans:dag-ui-grouping-first"
 SECOND_PROJECT = "plans:dag-ui-grouping-second"
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
-
-
-class Answer(NamedTuple):
-    """One HTTP answer, in the three fields every assertion here reads off it.
-
-    A named triple rather than a bare tuple: these are read positionally in a dozen
-    places, and `status, body, kind` in the wrong order is a passing test.
-    """
-
-    status: int
-    body: bytes
-    content_type: str
-
-
-@dataclass
-class Served:
-    """The one origin this recipe started: the view, its data, and its liveness."""
-
-    base: str
-
-    def get(self, path: str) -> Answer:
-        request = urllib.request.Request(f"{self.base}{path}")
-        return self._answer(request)
-
-    def post(self, path: str, payload: dict[str, object]) -> Answer:
-        """One mutation, as the session the server was started under.
-
-        On the served origin for the same reason every read here is: it is the only
-        one the bundle asks on, so a mutation asserted anywhere else would prove
-        nothing about the arrangement an operator acts through.
-        """
-        request = urllib.request.Request(
-            f"{self.base}{path}",
-            data=json.dumps(payload).encode(),
-            headers={"content-type": "application/json"},
-            method="POST",
-        )
-        return self._answer(request)
-
-    def delete(self, path: str) -> int:
-        """Retire what ``path`` names, answering only the status: the route has no body."""
-        return self._answer(urllib.request.Request(f"{self.base}{path}", method="DELETE")).status
-
-    def _answer(self, request: urllib.request.Request) -> Answer:
-        try:
-            with urllib.request.urlopen(request, timeout=e2e_timeout(10)) as response:
-                return Answer(response.status, response.read(), response.headers.get_content_type())
-        except urllib.error.HTTPError as refused:
-            return Answer(refused.code, refused.read(), refused.headers.get_content_type())
-
-
-def _await_ready(url: str, process: subprocess.Popen[str], what: str) -> None:
-    """Wait on the fact that ``url`` answers, rather than on a duration.
-
-    A server that has not bound yet refuses every connection, which is a failure with
-    nothing to do with what any journey here is measuring.
-    """
-    deadline = time.monotonic() + e2e_timeout(60)
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            pytest.fail(f"{what} exited early: {process.communicate()[1]}")
-        try:
-            with urllib.request.urlopen(url, timeout=2):
-                return
-        except urllib.error.HTTPError:
-            return
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
-            time.sleep(0.1)
-    pytest.fail(f"{what} never answered")
-
-
-@contextlib.contextmanager
-def _the_recipe(
-    runs_root: Path,
-    graph_records: Path | None = None,
-    acting_session: LauncherSession | None = None,
-) -> Iterator[Served]:
-    """`just dag-ui`, for real, and nothing else started beside it.
-
-    That there is nothing else is half of what these journeys are about: the recipe
-    is the published `onepipeline-api serve --ui`, so the view and its data come out
-    of one process on one port. The port is chosen per test rather than taken from
-    `config/read-api.address`, because a suite that bound the one documented address
-    could not run twice at once; that the unflagged recipe binds the address that file
-    names is asserted off the recipe's own rendering instead.
-    """
-    port = _free_port()
-    # The acting session is given the way an operator's shell gives it — through the
-    # harness variable `scripts/launcher-session.sh` reads — rather than by spelling
-    # `--session` here, because what this journey is about is the recipe deriving it.
-    # `ONEPIPELINE_LAUNCHER_SESSION` is dropped first: this suite runs inside a
-    # dispatch that exports one, and an inherited value would make every ownership
-    # assertion below a statement about whoever launched the suite.
-    serving = {
-        **os.environ,
-        GRAPH_STATE_ENV: str(graph_records or runs_root.parent / "graph-records"),
-    }
-    serving.pop(LAUNCHER_SESSION_ENV, None)
-    serving.pop("CLAUDE_CODE_SESSION_ID", None)
-    serving.pop("CLAUDE_SESSION_ID", None)
-    serving.pop("CODEX_THREAD_ID", None)
-    serving.pop("CODEX_SESSION_ID", None)
-    if acting_session is not None:
-        serving["CLAUDE_CODE_SESSION_ID"] = acting_session
-    recipe = serve(
-        ["just", "dag-ui", "--runs-root", str(runs_root), "--bind", f"127.0.0.1:{port}"],
-        serving,
-    )
-    base = f"http://127.0.0.1:{port}"
-    try:
-        _await_ready(f"{base}/healthz", recipe, "the DAG Observatory")
-        yield Served(base=base)
-    finally:
-        stop(recipe)
-
-
 @pytest.fixture
 def served(tmp_path: Path) -> Iterator[Served]:
     """The recipe over an empty runs root, which is what connectivity needs."""
     runs_root = tmp_path / "runs"
     runs_root.mkdir()
-    with _the_recipe(runs_root) as served:
+    with the_recipe(runs_root) as served:
         yield served
 
 
@@ -341,7 +212,7 @@ def served_recorded(tmp_path: Path) -> Iterator[Served]:
     runs_root = tmp_path / "runs"
     shutil.copytree(TIMELINE_RUNS, runs_root)
     graph_records = _graph_records(tmp_path / "graph-records")
-    with _the_recipe(runs_root, graph_records) as served:
+    with the_recipe(runs_root, graph_records) as served:
         yield served
 
 
@@ -392,7 +263,7 @@ def served_grouped(tmp_path: Path) -> Iterator[Grouped]:
     shutil.copytree(TIMELINE_RUNS, runs_root)
     placed = _grouped_runs_root(runs_root)
     graph_records = _graph_records(tmp_path / "graph-records")
-    with _the_recipe(runs_root, graph_records, acting_session=STRANGER_SESSION) as served:
+    with the_recipe(runs_root, graph_records, acting_session=STRANGER_SESSION) as served:
         yield Grouped(served, placed)
 
 
@@ -417,7 +288,7 @@ def served_unattributed(tmp_path: Path) -> Iterator[Served]:
     runs_root = tmp_path / "runs"
     shutil.copytree(TIMELINE_RUNS, runs_root)
     graph_records = _graph_records(tmp_path / "graph-records")
-    with _the_recipe(runs_root, graph_records, acting_session=None) as served:
+    with the_recipe(runs_root, graph_records, acting_session=None) as served:
         yield served
 
 
@@ -427,7 +298,7 @@ def served_as_owner(tmp_path: Path) -> Iterator[Served]:
     runs_root = tmp_path / "runs"
     shutil.copytree(TIMELINE_RUNS, runs_root)
     graph_records = _graph_records(tmp_path / "graph-records")
-    with _the_recipe(
+    with the_recipe(
         runs_root,
         graph_records,
         acting_session=_recorded_launcher_session(SETTLED_RUN),
@@ -516,7 +387,7 @@ def _graph_records(root: Path) -> Path:
 # llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
 
 
-def test_the_recipe_serves_the_published_bundle(served: Served) -> None:
+def testthe_recipe_serves_the_published_bundle(served: Served) -> None:
     """The view an operator opens is the adopted release's, out of the binary itself.
 
     Held to the npm half of the same release, which nothing here serves: that is what
@@ -1064,7 +935,7 @@ def test_an_unattributed_server_owns_nothing_and_says_so_to_the_view(
     reports no run. The second is the dangerous one, because from a browser it reads as
     a host with nothing to supervise rather than as a server that cannot say who it is.
 
-    `_the_recipe` clears every variable the acting-session ladder reads, so this is a
+    `the_recipe` clears every variable the acting-session ladder reads, so this is a
     real unattributed start and not one this journey merely asked for.
     """
     status, body, _ = served_unattributed.post(f"/api/v2/runs/{SETTLED_RUN}/stop", {})
@@ -1083,7 +954,7 @@ def test_an_unattributed_server_owns_nothing_and_says_so_to_the_view(
     )
 
 
-def test_the_recipe_hands_the_api_the_acting_session_so_an_owner_is_recognised(
+def testthe_recipe_hands_the_api_the_acting_session_so_an_owner_is_recognised(
     served_as_owner: Served,
 ) -> None:
     """The other half of the refusal above, and the one that proves the handoff.
@@ -1378,7 +1249,7 @@ def test_installed_command_becomes_the_native_process(
         program.chmod(0o755)
         args = ["flow", "run", "--", str(program)]
     else:
-        port = _free_port()
+        port = free_port()
         args = ["serve", "--runs-root", str(tmp_path), "--bind", f"127.0.0.1:{port}"]
     with subprocess.Popen(
         [str(command), *args],
@@ -1395,7 +1266,7 @@ def test_installed_command_becomes_the_native_process(
                     assert time.monotonic() < until, "the flow program never started"
                     time.sleep(0.01)
             else:
-                _await_ready(f"http://127.0.0.1:{port}/healthz", process, "the read API")
+                await_ready(f"http://127.0.0.1:{port}/healthz", process, "the read API")
             assert Path(f"/proc/{process.pid}/exe").resolve() == native
         finally:
             os.killpg(process.pid, signal.SIGTERM)

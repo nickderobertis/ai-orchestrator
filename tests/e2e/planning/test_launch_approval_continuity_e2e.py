@@ -13,10 +13,11 @@ launch is `just orchestrate` over the board copy, as a manager launches a plan:
   while its worker runs, so the claim stays as a dead driver leaves it.
 * **Later launches are held to reviews alone.** The launch over that dead driver's claim,
   taking it over as the engine asks, runs with no approval question raised, and its driver
-  releases the key to `null` as it exits. Then the design document changes in `authoring`
-  and is reviewed and copied — `just copy-plan` of an `authoring` copy holding no run-written
-  key, which leaves the board's key in place — the design-doc template changes, and the
-  bench's session history is emptied; the launch over the released key runs with no approval
+  retains its identity with `released: true` as it exits. Then the design document changes
+  in `authoring` and is reviewed and copied — `just copy-plan` of an `authoring` copy
+  holding no run-written key, which leaves the board's key in place — the design-doc
+  template changes, and the bench's session history is emptied; the launch over the
+  released key runs with no approval
   question raised. A task added on the board without a review, and
   a done task's body edited there, are still refused for the reviews they void, and for nothing
   about the design.
@@ -215,7 +216,8 @@ def _released(bench_: Bench, copy: Records) -> Any:
 
     def released() -> bool:
         held.append(project_metadata(bench_, copy.project).get(DRIVER, ABSENT))
-        return held[-1] is None
+        claim = held[-1]
+        return isinstance(claim, dict) and claim.get("released") is True
 
     until(
         "the driver's claim released",
@@ -334,9 +336,13 @@ def test_a_later_launch_runs_without_an_approval_whatever_the_key_holds(
     assert continuing.questions_after == continuing.questions_before, said(result)
 
 
-def test_a_run_releases_its_key_to_null_rather_than_removing_it(walked: Road) -> None:
-    """The `changed` journey launches over the `null` the taken-over run itself left."""
-    assert walked.driver_after_claimed is None, walked.driver_after_claimed
+def test_a_run_releases_its_key_while_retaining_its_last_driver(walked: Road) -> None:
+    """The later launch sees a released identity that still proves supersession."""
+    claim = walked.driver_after_claimed
+    assert isinstance(claim, dict), claim
+    assert claim["record_version"] == 1 and claim["released"] is True, claim
+    assert claim["run"] == walked.claimed.launch.run, claim
+    assert claim["host"] and claim["claimed_at"], claim
 
 
 def test_a_later_launch_is_still_held_to_the_review_of_changed_work(walked: Road) -> None:

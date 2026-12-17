@@ -50,7 +50,7 @@ requires-dist = [
     { name = "onejudge", specifier = "==0.29.1" },
     { name = "onemessagebus-cli", specifier = "==0.11.2" },
     { name = "onetaskgraph-sdk", specifier = "==0.20.3" },
-    { name = "onevcs-cli", specifier = "==0.73.7" },
+    { name = "onevcs-cli", specifier = "==0.73.8" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "skilltest-sdk", specifier = "==0.17.1" },
 ]
@@ -532,13 +532,13 @@ wheels = [
 
 [[package]]
 name = "onevcs-cli"
-version = "0.73.7"
+version = "0.73.8"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5a/a4/542643e44cc750203775a147a7370017982503649d3f127abc5f4d10679b/onevcs_cli-0.73.7-py3-none-macosx_11_0_arm64.whl", hash = "sha256:7e25dcdcb267db34286958e00808bafd3d4a04ac59ca261c2c026c01bb2aad60", size = 6346472, upload-time = "2026-12-13T17:53:14.176Z" },
-    { url = "https://files.pythonhosted.org/packages/80/46/13fa986f4ae50f4918cca3d3f4315148fc8647f2e242cb8ce31350d8c771/onevcs_cli-0.73.7-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:61ea0f4a33260a0b3bd24b5ba2671ad181628eed6f2aa498be451a0853de3621", size = 6499947, upload-time = "2026-12-13T17:53:16.056Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/b6/a8d68fc6e838bf01a00e95106eb144b440fa40022eaf5e120ba7451f5b8f/onevcs_cli-0.73.7-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:bb2b214bb9f463e73df74935198c6553c4cbad789aebe6252fd520da2dc9da0d", size = 6971922, upload-time = "2026-12-13T17:53:18.371Z" },
-    { url = "https://files.pythonhosted.org/packages/ae/18/2ba2de072280143a43428e61351216ae0094f33b65170016e34d059c90dd/onevcs_cli-0.73.7-py3-none-win_amd64.whl", hash = "sha256:485a50eadb6e1edb34c8b90f2cc7e5958ce519549ef48470ec1fa7ff75d373f8", size = 7374955, upload-time = "2026-12-13T17:53:20.533Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/b2/5cff717cacc0003d05817f4364239e0d70dd976598c339141262617d44fc/onevcs_cli-0.73.8-py3-none-macosx_11_0_arm64.whl", hash = "sha256:ccff2599b885bcf3fea430011350c676739cb2e5406ce4cb4d35dae264d22974", size = 6354845, upload-time = "2026-12-16T23:07:34.475Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/f6/8bda4dbb22669a51581618e5cdccf406c2165572c63d54bac02dd0fb06f6/onevcs_cli-0.73.8-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:14218b823a30552761888f5f85475cc244d7ef1eb352417dcd51781046c8b894", size = 6505233, upload-time = "2026-12-16T23:07:36.404Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/4d/d8332536b3b6f8bef72aca0134f20e3b2e371c905b161644afa7e3033db2/onevcs_cli-0.73.8-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:a1b3ed92cf25e51964fbd5888c6d416eeec4038d60323507670f04fddf760563", size = 6979957, upload-time = "2026-12-16T23:07:38.308Z" },
+    { url = "https://files.pythonhosted.org/packages/fa/10/0260be72cb699b57f8bbc8a933c5804c2a3e1358d919a9114fe852e88489/onevcs_cli-0.73.8-py3-none-win_amd64.whl", hash = "sha256:68a147c862ec134e9f996612c6d24b2ba1003edb794ea08dd9d0d15e4a65c4cd", size = 7386327, upload-time = "2026-12-16T23:07:39.947Z" },
 ]
 
 [[package]]

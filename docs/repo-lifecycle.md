@@ -13,12 +13,12 @@ onejudge dispatch mechanics are in [onejudge-integration.md](./onejudge-integrat
 Everything below about engine behaviour was read out of the engines' own source
 rather than remembered, and the load-bearing part of it — [the outcome
 vocabulary](#the-outcome-vocabulary-is-closed-and-it-is-this) — is reconciled against
-that source on every `just check` rather than restated: **`onepipeline` v0.138.0**
-(`config/onepipeline.version`) and **`onevcs` 0.73.7**, read from the SBOM the installed engine's npm platform package ships. That is the copy a dispatched lifecycle node publishes through
+that source on every `just check` rather than restated: **`onepipeline` v0.139.0**
+(`config/onepipeline.version`) and **`onevcs` 0.73.8**, read from the SBOM the installed engine's npm platform package ships. That is the copy a dispatched lifecycle node publishes through
 and the copy `just publish-branch`, `just repo-recover` and `just integrate` land
 through, since all three run the engine's own landing verbs, each supervised as its
 manager's work. The other manager verbs — `just recoverable`, `just work-status` — run
-the `onevcs` CLI `config/onevcs.version` pins, 0.73.7, matching the linked copy.
+the `onevcs` CLI `config/onevcs.version` pins, 0.73.8, matching the linked copy.
 `tests/test_linked_libraries.py` holds that CLI to the engine's linked library, and the
 UI to the same engine. Read a version with the tool beside it: each pin
 governs a different artifact. Re-read the source before trusting a claim here against
@@ -429,8 +429,12 @@ and the host CLI stays at 0.73.5; the store schema is version 7 at both 0.73.7 a
 0.73.5, so this adoption migrates no shared registry.
 The adoption after that moves the read API alone to 0.101.0, linking engine 0.135.1, whose
 navigation draws a plan's planning runs under the plan's one project row and whose
-project page lists the plan's registered outputs. The dispatching engine is 0.138.0,
-whose events schema version 0.135.1 shares; `tests/test_linked_libraries.py` declares the gap.
+project page lists the plan's registered outputs. The dispatching engine is 0.139.0,
+whose events schema 2.16.0 adds only optional properties to the reader engine's
+2.15.0. The divergence gate preserves every known schema and constraint, and the
+takeover journey serves the new records through the installed API. The browser
+drives no run and writes no driver claim. A read API release linking the pinned
+engine retires this gap; `tests/test_linked_libraries.py` declares it.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
@@ -1243,7 +1247,7 @@ gate-skipping switch to inherit. The `Node` schema is `deny_unknown_fields`, so
 `recorded_gate`, `verify_cmd`, `skip_verify`, and `no_identity_gate` are not
 "accepted and ignored" — a plan carrying any of them is **refused while it loads**. `verify_via_ci` was the one
 survivor and is no longer even that: it is not a field of `Node` on onepipeline
-v0.138.0 and is refused **by its own name**, at every schema version and on a live
+v0.139.0 and is refused **by its own name**, at every schema version and on a live
 edit's `add` alike, because a plan's author has to act on the field rather than on
 a version number. The refusal says where what it asked for went, which is the whole
 of the change: nothing ever read the flag, and the host's own required checks are
@@ -2278,6 +2282,52 @@ driven elsewhere refused:`, naming `--take-over` and, when the claim is this hos
 adoption. `--take-over` passes it. The claim is **best-effort**: two launches on
 different hosts at the same moment are not prevented.
 
+For host loss, the recovery command is **`just orchestrate <plan> --take-over`**.
+Takeover keeps the plan's reviews in force and does not ask for design approval again
+once the plan has launched.
+The ordinary refusal names owner, since time and the exact command. Stop old drivers
+and update the engine on every machine before takeover, without downgrading active
+plans: the stored driver change in onepipeline 0.139.0 requires a breaking pre-1.0 minor.
+
+Finished work and verified open/merged origin delivery take precedence over stale
+board state. Evidence is checked in order: board change URL, surviving branch landing
+evidence, then an exceptional merged lookup only at takeover when no URL is recorded
+and the branch is absent or its history cannot prove landing. Successful no-match
+continues a surviving branch or permits restart if absent; an unanswered lookup leaves only that task
+undecided with what to check, so unrelated tasks can proceed. The rare hosting read
+adds no budget or cache. Extra commits after a verified delivery are kept and reported,
+never delivered alone. Other hosts are never queried as GitHub and leave their task
+undecided. Unfinished work continues from the commits on its origin
+branch; an absent branch restarts from the task base, naming the task, old host and
+transcript where its earlier work may still be found. Questions, answers and drafts
+are not transferred. There is no bounded loss promise: work reaches origin when ready
+to publish or at existing orderly shutdown, never periodically during work.
+
+Takeover waits once more for an abandoned publication fence, printing the bound,
+then checks origin before another delivery. Publication without a change request,
+as in this repository, leaves the task undecided when landing cannot be proved,
+naming repository, base and title for a person to check. An old driver without
+takeover leases is never timed out; its diagnostic explains the action needed.
+An unreadable publication record refuses before writes and names its clearing command.
+An unregistered repository refuses before ownership changes: register it and repeat
+the command. Unpushed taking-host commits are kept and continued; diverged copies
+leave only that task undecided.
+
+Launch and closeout repair status against settlements in batches, correcting only
+cards beside engine-finished tasks. A person's done or cancelled card is left alone;
+a failed task marked done still runs at the next launch. A write
+already admitted may arrive late and a later launch repairs it. `just status` and
+`just results` expose recorded settlement truth. A returning host detects replacement
+even after the successor releases its claim: the last driver remains recorded, and
+the replaced host must take over again to continue, retaining extra work without publishing
+it over the successor's delivery. This fixes unscreened newer commits being uploaded,
+old leftovers being published after successor release, and old statuses overwriting
+finished tasks.
+
+There are four added batched boundary engine operations per run (two reads and up to
+two corrections), no per-task cost, and one exceptional ownership read per suspension
+or write-failure event. These count engine operations, not hosted requests or latency.
+
 ### Diff-derived PR descriptions
 
 <!-- llmlint: ignore[changed_behavior_has_e2e] Every behaviour this section describes past the graph run belongs to `onepipeline` and `onevcs` — when drafting is invoked, what the plan's own `body` bypasses, and what a publication does when a draft cannot start — and each is proven in its repository. This suite doubles the published CLIs at the recipe boundary precisely because driving one for real would open a pull request on a real repository. What this repository owns is the graph and its response contract, and `tests/e2e/launch_monitor_observer/test_orchestrate_launch_e2e.py` drives that for real: the launch record's `pr_author_graph`, a drafting turn answering `{body}`, and a non-conforming answer being re-prompted. -->
@@ -2416,7 +2466,7 @@ warn on the node — `onepipeline: node '<id>': … so it publishes with no body
 publish with no body at all. There is no deterministic body it falls back to and no
 retry of the graph run.
 
-**It is not silent either, on the adopted onepipeline 0.138.0.** Where a drafting
+**It is not silent either, on the adopted onepipeline 0.139.0.** Where a drafting
 dispatch was *configured and attempted* and produced no body, the run records a
 `body-not-drafted` event against the node carrying `ending` and `detail`, and the
 same `detail` lands on the node's own settlement — after the publication's reason
@@ -2492,8 +2542,8 @@ goes when the session does.
 
 **A pause pushes nothing and opens nothing.** The conclusion is unchanged and the
 reason it used to rest on is gone: both engines now have a draft change request —
-`onevcs` 0.73.7 answers `PublishOutcome::ChangeDraft`, *"change request open as a draft
-… which cannot land while it is one"*, and `onepipeline` v0.138.0 settles the node that
+`onevcs` 0.73.8 answers `PublishOutcome::ChangeDraft`, *"change request open as a draft
+… which cannot land while it is one"*, and `onepipeline` v0.139.0 settles the node that
 made one `complete-but-draft` where a release is awaited — so "no notion of one" is no
 longer why. A draft is a **publication** outcome, reached once the last step has settled and
 the publication starts, because a release the node adopted early has not happened yet,
@@ -3248,7 +3298,7 @@ exist.
 **The cost analysis that used to follow this section has been removed rather than
 corrected.** It measured a Python lifecycle implementation that no longer exists —
 `run_repo_task`, `MAX_AUTOMATIC_STEP_RESUMES`, `terminate_process_group`, and every
-journey it named are absent from `onepipeline` v0.138.0 — so every number in it was a
+journey it named are absent from `onepipeline` v0.139.0 — so every number in it was a
 measurement of something else. The one part of it that still holds is the shape:
 **read a journey's price as its number of dispatches times the price of one**, since
 the clone, the worktree, the commit and the push are not the cost and never were.
