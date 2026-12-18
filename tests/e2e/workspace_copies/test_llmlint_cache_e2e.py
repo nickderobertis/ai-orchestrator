@@ -230,6 +230,7 @@ def copy(tmp_path: Path) -> Copy:
                 "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
                 "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
                 "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+                "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
                 "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
                 "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
             )
@@ -408,6 +409,7 @@ IDENTITY_DIRECTORIES = {
     "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR": Identity("claude", "CLAUDE_CONFIG_DIR", ".claude-alt"),
     "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR": Identity("claude", "CLAUDE_CONFIG_DIR", ".claude-alt2"),
     "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR": Identity("claude", "CLAUDE_CONFIG_DIR", ".claude-alt3"),
+    "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR": Identity("claude", "CLAUDE_CONFIG_DIR", ".claude-alt4"),
     "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR": Identity(
         "claude", "CLAUDE_CONFIG_DIR", ".claude-primary-backup"
     ),

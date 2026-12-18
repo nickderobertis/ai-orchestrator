@@ -2,7 +2,7 @@
 # supervises the work and scores the transcript. Referenced by
 # `config/onejudge.base.yaml`'s `provider.judge_config`.
 #
-# The seven identities are stated once in `oneharness.identities.toml` and the
+# The eight identities are stated once in `oneharness.identities.toml` and the
 # dispatched side's `XDG_RUNTIME_DIR` repoint in `oneharness.dispatch.toml`. What is
 # this role's own: its chain order, its labels, and the cheaper model tier its Claude
 # identities run on.
@@ -40,6 +40,7 @@ harnesses = [
     "claude-code:alternate",
     "claude-code:alternate2",
     "claude-code:alternate3",
+    "claude-code:alternate4",
     "claude-code:primary-backup",
     "claude-code:primary",
 ]
@@ -126,6 +127,21 @@ unset_env = [
     "HELLOPATIENT_LINEAR_API_KEY",
 ]
 
+[harness.claude-code.variant.alternate4]
+model = "claude-sonnet-5"
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "GH_PROJECTS_TOKEN",
+    "HELLOPATIENT_LINEAR_API_KEY",
+]
+
 [harness.claude-code.variant.primary-backup]
 model = "claude-sonnet-5"
 unset_env = [
@@ -197,6 +213,7 @@ unset_env = [
     "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
     "CODEX_API_KEY",
@@ -238,6 +255,7 @@ unset_env = [
     "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
     "CODEX_API_KEY",

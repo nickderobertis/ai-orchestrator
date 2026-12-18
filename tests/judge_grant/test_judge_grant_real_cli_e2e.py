@@ -124,6 +124,7 @@ HOME_VARIABLE = {
     "claude-code:alternate": "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
     "claude-code:alternate2": "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
     "claude-code:alternate3": "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "claude-code:alternate4": "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
     "claude-code:primary-backup": "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
     "claude-code:primary": "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
 }

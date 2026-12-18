@@ -58,6 +58,7 @@ harnesses = [
     "claude-code:alternate",
     "claude-code:alternate2",
     "claude-code:alternate3",
+    "claude-code:alternate4",
     "claude-code:primary-backup",
     "claude-code:primary",
 ]
@@ -128,6 +129,19 @@ unset_env = [
 ]
 
 [harness.claude-code.variant.alternate3]
+model = "claude-sonnet-5"
+unset_env = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+    "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+]
+
+[harness.claude-code.variant.alternate4]
 model = "claude-sonnet-5"
 unset_env = [
     "ANTHROPIC_API_KEY",

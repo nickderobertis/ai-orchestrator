@@ -58,11 +58,13 @@ CLAUDE_INDIRECTIONS = (
     "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
 )
 NEW_INDIRECTIONS = (
     "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+    "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
     "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
 )
@@ -72,6 +74,7 @@ DEFAULT_LEAVES = {
     "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR": ".claude-alt",
     "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR": ".claude-alt2",
     "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR": ".claude-alt3",
+    "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR": ".claude-alt4",
     "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR": ".claude-primary-backup",
     "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR": ".claude",
 }
@@ -183,7 +186,7 @@ def _existing_host(
 ) -> Host:
     """A `HOME` holding the logged-in directories named, and an environment exporting none.
 
-    Built from nothing, so none of the five indirections, no `XDG_CONFIG_HOME`, and no
+    Built from nothing, so none of the six indirections, no `XDG_CONFIG_HOME`, and no
     `ONEHARNESS_*` override the suite's own process carries can reach the entry point.
     """
     home = tmp_path / "home"
@@ -354,10 +357,18 @@ def test_a_never_logged_in_primary_backup_falls_through_as_auth_where_nothing_fi
 # the refusal and continue the chain.
 # llmlint: ignore-block[e2e_not_mocked, tests_mirror_real_usage] see the reason directly above
 @pytest.mark.parametrize("state", ["absent", "empty"])
-def test_a_never_logged_in_third_alternate_falls_through_as_auth(
-    tmp_path: Path, state: str
+@pytest.mark.parametrize(
+    ("identity", "leaf"),
+    [
+        ("claude-code:alternate3", ".claude-alt3"),
+        ("claude-code:alternate4", ".claude-alt4"),
+    ],
+    ids=["alternate3", "alternate4"],
+)
+def test_a_never_logged_in_later_alternate_falls_through_as_auth(
+    tmp_path: Path, identity: str, leaf: str, state: str
 ) -> None:
-    """A host that never logged the third alternate in loses nothing, in either state it can be in.
+    """A host that never logged a later alternate in loses nothing, in either state it can be in.
 
     The double refuses a config directory holding no login, as claude-code does, so the
     empty directory is classified from the provider's own refusal, and the absent one by the
@@ -370,9 +381,9 @@ def test_a_never_logged_in_third_alternate_falls_through_as_auth(
     provider.chmod(0o755)
     host = _existing_host(tmp_path, front, logged_in=(".claude",))
     (host.home / ".claude" / "login").write_text("signed in", encoding="utf-8")
-    third = host.home / ".claude-alt3"
+    directory = host.home / leaf
     if state == "empty":
-        third.mkdir()
+        directory.mkdir()
 
     turn = _run(
         [
@@ -383,7 +394,7 @@ def test_a_never_logged_in_third_alternate_falls_through_as_auth(
             'exec oneharness run --config "$0" "$@"',
             str(LLMLINT_CONFIG),
             "--harness",
-            "claude-code:alternate3,claude-code:primary",
+            f"{identity},claude-code:primary",
             "--mode",
             "read-only",
             "--prompt",
@@ -396,14 +407,14 @@ def test_a_never_logged_in_third_alternate_falls_through_as_auth(
     assert turn.returncode == 0, turn.stderr
     fallback = json.loads(turn.stdout)["fallback"]
     assert [(skipped["harness"], skipped["reason"]) for skipped in fallback["fell_through"]] == [
-        ("claude-code:alternate3", "auth")
+        (identity, "auth")
     ], fallback
     assert fallback["ran"] == "claude-code:primary", fallback
     handed = [entry["environment"]["CLAUDE_CONFIG_DIR"] for entry in _recorded(host)]
     assert handed[-1] == str(host.home / ".claude"), handed
     if state == "empty":
-        assert handed[0] == str(third), handed
-    assert third.exists() is (state == "empty"), "the turn changed whether the directory exists"
+        assert handed[0] == str(directory), handed
+    assert directory.exists() is (state == "empty"), "the turn changed whether the directory exists"
 
 
 # llmlint: ignore-end[e2e_not_mocked, tests_mirror_real_usage]
@@ -552,6 +563,7 @@ def test_on_an_existing_host_every_entry_point_hands_off_with_every_indirection_
     assert "Claude config" not in completed.stderr, completed.stderr
     assert not (host.home / ".claude-primary-backup").exists()
     assert not (host.home / ".claude-alt3").exists()
+    assert not (host.home / ".claude-alt4").exists()
 
 
 class RefusedIdentitiesFile(NamedTuple):

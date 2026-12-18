@@ -153,7 +153,7 @@ def test_a_sealed_role_runs_only_on_the_twins_of_its_own_harnesses_and_models(
 
     assert unsealed["domain"]["value"] is None
     assert unsealed["domain_replacements"] == []
-    assert len(originals) == 7
+    assert len(originals) == 8
     assert not set(originals) & set(TWINS)
 
 

@@ -957,7 +957,7 @@ def test_persist_session_env_writes_worker_sandbox_environment_once(tmp_path: Pa
     assert f"{tmp_path}/.local/node/bin" in lines[0]
 
 
-@pytest.mark.parametrize("identity_directory", [".claude-alt2", ".claude-alt3"])
+@pytest.mark.parametrize("identity_directory", [".claude-alt2", ".claude-alt3", ".claude-alt4"])
 def test_persist_session_env_creates_the_first_sessions_absent_parent(
     tmp_path: Path, identity_directory: str
 ) -> None:

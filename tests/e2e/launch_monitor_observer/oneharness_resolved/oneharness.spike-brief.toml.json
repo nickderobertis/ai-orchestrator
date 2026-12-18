@@ -441,6 +441,52 @@
             ]
           }
         },
+        "alternate4": {
+          "allowed_tools": {
+            "value": null
+          },
+          "args": {
+            "value": null
+          },
+          "billing": {
+            "value": "subscription"
+          },
+          "bin": {
+            "value": null
+          },
+          "cleared_domains": {
+            "value": null
+          },
+          "env": {},
+          "env_file": {
+            "value": null
+          },
+          "env_from": {
+            "CLAUDE_CONFIG_DIR": {
+              "value": "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR"
+            }
+          },
+          "model": {
+            "value": "claude-opus-5-5"
+          },
+          "reasoning": {
+            "value": null
+          },
+          "unset_env": {
+            "value": [
+              "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
+              "CODEX_API_KEY",
+              "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",
+              "ORCHESTRATOR_PHI_OPENAI_API_KEY",
+              "ANTHROPIC_AUTH_TOKEN",
+              "CLAUDE_CODE_OAUTH_TOKEN",
+              "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+              "GH_PROJECTS_TOKEN",
+              "<organization-linear-key>"
+            ]
+          }
+        },
         "api-key": {
           "allowed_tools": {
             "value": [
@@ -509,6 +555,7 @@
               "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
               "CODEX_API_KEY",
@@ -587,6 +634,7 @@
               "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
               "CODEX_API_KEY",
@@ -883,6 +931,7 @@
               "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR",
+              "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR",
               "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR",
               "CODEX_API_KEY",

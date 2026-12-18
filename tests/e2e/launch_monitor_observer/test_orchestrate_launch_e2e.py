@@ -524,7 +524,7 @@ def routed_persona_run(
     tmp_path = tmp_path_factory.mktemp("routed-persona")
     environment = _environment(tmp_path, oneharness_bin)
     # Each side's real routing, copied with the parents it extends: a role config states
-    # its chain and inherits the seven identities, and `extends` resolves against the
+    # its chain and inherits the eight identities, and `extends` resolves against the
     # directory of the file declaring it, so a copy on its own resolves nothing.
     worker_config = copied_with_its_parents(
         REPO_ROOT / "oneharness.toml", tmp_path, name="worker.toml"
@@ -4448,9 +4448,9 @@ def test_the_guard_hands_a_variant_on_to_the_stand_in_its_journey_already_declar
 
     `ONEHARNESS_BIN_*` keys on a harness **id** and reaches no variant, so a journey that
     scripted its provider is scripted for the first candidate of a chain and for none of
-    the rest. Every chain here names six. Without this the guard would refuse the second
-    candidate onwards, and a journey whose subject is something else entirely would fail
-    on a provider it had already stood in for.
+    the rest. Every chain here but the spike brief's names eight. Without this the guard
+    would refuse the second candidate onwards, and a journey whose subject is something else
+    entirely would fail on a provider it had already stood in for.
 
     Only a stand-in inside this repository's tests is ever handed a turn — the check that
     keeps this from being a hole in the guard rather than a door through it.
