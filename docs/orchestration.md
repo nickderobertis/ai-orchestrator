@@ -386,10 +386,12 @@ them, `review-outputs` uses `all` and must pass before `copy` or the approval qu
 A registered output (`design-doc`, `spike-brief` or `spike-report`, each marked
 `plan_output: true` in `templates/templates.yaml`) is laid out as
 `documents/<document native id>.md`, with front matter `id` and `title` over its stored
-body. The same planner panel judges it for describing the current plan, never against a
-task's bar, with open and delivered tasks, description, graph and code checkouts as context.
-`brief` is the manager's input and is not registered. An unknown review scope exits 2,
-naming `all` and `records`.
+body, and each image the store holds as a file for it is copied beside it as
+`documents/<name>`, where the body's `./<name>` resolves, and named to the judge; an output
+whose image cannot be laid out is not judged (exit 2, naming it). The same planner panel
+judges it for describing the current plan, never against a task's bar, with open and
+delivered tasks, description, graph and code checkouts as context. `brief` is the manager's
+input and is not registered. An unknown review scope exits 2, naming `all` and `records`.
 
 **The review is an attestation the plan store keeps, and the engine drives it.** `just
 review-plan <source>:<project> [destination]` refreshes the plan, then runs `just

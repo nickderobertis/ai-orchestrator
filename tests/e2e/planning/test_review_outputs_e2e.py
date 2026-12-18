@@ -5,8 +5,14 @@ The planning bench doubles only paid models; the engine, hook and store run unmo
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shlex
+import subprocess
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
 
 import design_approval
 import pytest
@@ -20,6 +26,7 @@ from drafting import (
     drafting,
     fixed_words_commands,
     plan_commands,
+    png,
     spike_work_commands,
     words_record,
 )
@@ -28,6 +35,7 @@ from planning_bench import (
     BOARD,
     Bench,
     bench,
+    code,
     judge_inputs,
     just,
     mark,
@@ -40,6 +48,23 @@ from scratch_identity import seeded
 pytestmark = pytest.mark.usefixtures("module_tmpdir")
 RULE = "plan_describes_only_its_current_version"
 OLD = "Superseded layout from the earlier plan version."
+#: The images the illustrated report embeds, by the name its body links each with.
+IMAGES = {"before.png": png(1), "after.png": png(2)}
+#: The framing of every registered output after the plan-review bar's own, whole.
+OUTPUT_FRAMING = (
+    "This is one registered output of the plan: its design document, spike brief or a spike "
+    "report. Judge it for describing the plan as it now stands under the plan-review bar, never "
+    "against a task's bar. The other artifacts are the open tasks under tasks/, delivered tasks "
+    "under delivered/, the description under projects/ and graph.json, whose edges run from "
+    "dependency to dependent. Its subject is the registered output {output}, titled '{title}', "
+    "laid out as {path} under the review directory, its front matter's id naming it: that file "
+    "alone is the subject of this verdict, and every artifact named beside it is context, whose "
+    "defects and merits are not this subject's. These directories, also named beside it as "
+    "artifacts, are the current code of the repositories this plan changes, each at its "
+    "publication checkout; open them under the plan-review bar, to find what that code already "
+    "provides, or could provide more simply or by reuse, for anything the plan builds or adds: "
+    "{checkout}."
+)
 
 
 def sh(host: Bench, script: str) -> str:
@@ -91,6 +116,79 @@ def document_commands(native: str) -> list[str]:
         "--var spike=spike-health --var branch=measurement --var harness=run "
         "--var method=Measure --var 'candidates=[]' --var 'findings=[]' --no-interactive",
     ]
+
+
+def illustrated_report_commands(host: Bench, native: str) -> list[str]:
+    """The visual spike's report command, storing ``IMAGES`` with the report."""
+    root = host.tmp / f"images-{native}"
+    root.mkdir()
+    for name, content in IMAGES.items():
+        (root / name).write_bytes(content)
+    given = " ".join(f"--asset {shlex.quote(str(root / name))}" for name in IMAGES)
+    changes = [
+        {
+            "name": "Badge",
+            "description": "The badge turns blue.",
+            "before": "before.png",
+            "after": "after.png",
+        }
+    ]
+    return [
+        f"scripts/onepipeline.sh template resolve spike-report --json | {STORE} document create "
+        f"authoring --project authoring:{native} --id {native}-spike-visual-report "
+        "--title 'Visual report' --template-loader - --var spike=spike-visual "
+        "--var branch=captures --var harness=run --var method=Capture --var 'candidates=[]' "
+        f"--var 'findings=[]' --var {shlex.quote('visual_changes=' + json.dumps(changes))} "
+        f"{given} --no-interactive"
+    ]
+
+
+def hook(host: Bench, document: str, body: str) -> subprocess.CompletedProcess[str]:
+    """The real hook over one registered output, its document in the engine's shape."""
+    request = {
+        "plan": "authoring:output-review",
+        "op": "review",
+        "node": None,
+        "record": {"kind": "document", "id": document},
+        "task": {"title": "One output", "body": body},
+        "context": {
+            "project": {
+                "id": "authoring:output-review",
+                "title": "Plan",
+                "body": "Current plan",
+                "metadata": {},
+            },
+            "tasks": [],
+            "edges": [],
+        },
+    }
+    return run(host, "scripts/review-plan-item.sh", input_text=json.dumps(request))
+
+
+@contextmanager
+def observed_store(host: Bench, answered: str = "cat") -> Iterator[Callable[[], list[str]]]:
+    """Record each call the hook makes of the copy's plan store, every one answered by the real
+    store; ``answered`` is the shell the hook's answers pass through on their way to it."""
+    command = host.checkout / ".venv/bin/onetaskgraph"
+    real = command.readlink()
+    log = host.tmp / "hook-store-calls"
+    log.write_text("", encoding="utf-8")
+    command.unlink()
+    command.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$(ps -o args= -p "$PPID")" in *review-plan-item.sh*) ;; '
+        f'*) exec {shlex.quote(str(real))} "$@" ;; esac\n'
+        f'printf "%s\\n" "$*" >> {shlex.quote(str(log))}\n'
+        f'{shlex.quote(str(real))} "$@" | {{ {answered}; }}\n'
+        'exit "${PIPESTATUS[0]}"\n',
+        encoding="utf-8",
+    )
+    command.chmod(0o755)
+    try:
+        yield lambda: log.read_text(encoding="utf-8").splitlines()
+    finally:
+        command.unlink()
+        command.symlink_to(real)
 
 
 # llmlint: ignore-block[expensive_tests_stay_behind_their_own_edge] These journeys copy the
@@ -327,27 +425,168 @@ def test_spike_outputs_are_written_before_the_planning_flow_reviews_them(host: B
 @pytest.mark.parametrize("native", ["", ".", "..", "../escape", "back\\slash", "null\x00byte"])
 def test_document_ids_cannot_leave_the_review_directory(host: Bench, native: str) -> None:
     before = len(judge_inputs(host))
-    request = {
-        "plan": "authoring:output-review",
-        "op": "review",
-        "node": None,
-        "record": {"kind": "document", "id": f"authoring:{native}"},
-        "task": {"title": "Unsafe document", "body": "An output."},
-        "context": {
-            "project": {
-                "id": "authoring:output-review",
-                "title": "Plan",
-                "body": "Current plan",
-                "metadata": {},
-            },
-            "tasks": [],
-            "edges": [],
-        },
-    }
-    done = run(host, "scripts/review-plan-item.sh", input_text=json.dumps(request))
+    done = hook(host, f"authoring:{native}", "An output.")
     assert done.returncode == 2, done.stdout + done.stderr
     assert "nothing was judged" in done.stderr
     assert len(judge_inputs(host)) == before
+
+
+def test_an_outputs_images_are_openable_where_its_body_links_them(host: Bench) -> None:
+    native = "illustrated"
+    plan = f"authoring:{native}"
+    report = f"{plan}-spike-visual-report"
+    coded = code(host, "service")
+    host = coded.bench
+    words = words_record(host, native)
+    sh(
+        host,
+        "\n".join(
+            [
+                *fixed_words_commands(words, host.environment["CLAUDE_CODE_SESSION_ID"]),
+                *plan_commands(native, words),
+                *document_commands(native),
+                *illustrated_report_commands(host, native),
+            ]
+        ),
+    )
+    tasks = store_json(host, "task", "list", "--source", "authoring", "--project", plan)["items"]
+    repo = shlex.quote("onepipeline.repo=" + json.dumps(coded.names["service"]))
+    sh(host, f"{STORE} task update {tasks[0]['id']} --metadata {repo} --no-interactive")
+    with observed_store(host) as asked:
+        turns = review(host, plan)
+        lookups = [line for line in asked() if line.startswith("document ")]
+    assert lookups == [f"document show {report} --json --no-interactive"]
+    judged = document_turns(turns)
+    assert len(judged) == 3
+
+    (pictured,) = [one for one in judged if f"the registered output {report}," in one["prompt"]]
+    shown = store_json(host, "document", "show", report)
+    links = re.findall(r"\]\(\./([^)]+)\)", shown["items"][0]["item"]["content"])
+    assert sorted(links) == sorted(IMAGES)
+    (folder,) = {
+        (Path(pictured["cwd"]) / target).parent
+        for one in turns
+        for target in one["read"]
+        if target.endswith(f"documents/{report.split(':', 1)[1]}.md")
+        and one["cwd"] == pictured["cwd"]
+    }
+    for name in links:
+        laid_out = str(folder / name)
+        assert pictured["digests"][laid_out] == hashlib.sha256(IMAGES[name]).hexdigest()
+        assert laid_out in pictured["named"]
+    assert pictured["named"][-len(links) - 1] == coded.checkouts["service"], pictured["named"]
+    assert not any(report in why and "plan-review" in why for why in gate(host, plan))
+
+    for output in (f"{plan}_brief", f"{plan}-report"):
+        (turn,) = [one for one in judged if f"the registered output {output}," in one["prompt"]]
+        path = f"documents/{output.split(':', 1)[1]}.md"
+        item = store_json(host, "document", "show", output)["items"][0]["item"]
+        front = json.dumps({"id": output, "title": item["title"]}, separators=(",", ":"))
+        laid_out_text = {
+            text
+            for one in turns
+            if one["cwd"] == turn["cwd"]
+            for target, text in one["read"].items()
+            if target.endswith(path)
+        }
+        assert laid_out_text == {f"---\n{front}\n---\n{item['content'].rstrip()}\n"}
+        framing = OUTPUT_FRAMING.format(
+            output=output, title=item["title"], path=path, checkout=coded.checkouts["service"]
+        )
+        assert framing in turn["prompt"], turn["prompt"]
+        scratch = Path(turn["cwd"])
+        (description,) = [name for name in turn["named"] if "/projects/" in name]
+        assert sorted(turn["named"]) == sorted(
+            [
+                *(name for name in turn["named"] if Path(name).parent == scratch / "tasks"),
+                str(scratch / "delivered"),
+                description,
+                str(scratch / "graph.json"),
+                coded.checkouts["service"],
+            ]
+        )
+        assert len(turn["named"]) == len(tasks) + 4
+
+
+def illustrated_document(host: Bench, native: str) -> tuple[str, str]:
+    """A stored document of its own project embedding one image: its id and body."""
+    root = host.tmp / native
+    root.mkdir()
+    (root / "shot.png").write_bytes(png(5))
+    body = "The page.\n\n![The page](./shot.png)\n"
+    (root / "body.md").write_text(body, encoding="utf-8")
+    sh(
+        host,
+        f"{STORE} project create authoring --id {native} --title Images "
+        f"--template {root / 'body.md'} --no-interactive\n"
+        f"{STORE} document create authoring --project authoring:{native} --id {native}-report "
+        f"--title Report --body-file {root / 'body.md'} --asset {root / 'shot.png'} "
+        "--no-interactive",
+    )
+    return f"authoring:{native}-report", body
+
+
+def stored_image(host: Bench, document: str) -> Path:
+    return Path(store_json(host, "document", "show", document)["assets"][0]["path"])
+
+
+@pytest.mark.parametrize("when", ["before the store lists it", "once the store has listed it"])
+def test_an_image_that_cannot_be_read_is_judged_by_nothing(host: Bench, when: str) -> None:
+    document, body = illustrated_document(host, f"unreadable-{when.split()[0]}")
+    image = stored_image(host, document)
+    before = len(judge_inputs(host))
+    if when.startswith("before"):
+        image.chmod(0)
+        done = hook(host, document, body)
+    else:
+        with observed_store(host, f"cat; rm -f {shlex.quote(str(image))}"):
+            done = hook(host, document, body)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "shot.png" in done.stderr and document in done.stderr, done.stderr
+    assert "nothing was judged" in done.stderr
+    assert len(judge_inputs(host)) == before
+
+
+def test_a_document_the_store_does_not_hold_is_judged_by_nothing(host: Bench) -> None:
+    before = len(judge_inputs(host))
+    done = hook(host, "authoring:never-stored", "![The page](./shot.png)")
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "could not show the document authoring:never-stored" in done.stderr
+    assert len(judge_inputs(host)) == before
+
+
+@pytest.mark.parametrize("name", ["../escape.png", "back\\slash.png", "..", ""])
+def test_an_image_name_cannot_leave_the_review_directory(host: Bench, name: str) -> None:
+    document, body = illustrated_document(host, f"unsafe-{len(name)}")
+    before = len(judge_inputs(host))
+    # llmlint: ignore[e2e_not_mocked, tests_mirror_real_usage] No real source lists such a name, so the real store's answer is edited to carry one; the hook reading it is the real one.  # noqa: E501 - a directive is one line
+    with observed_store(host, f"jq {shlex.quote('.assets[0].name = ' + json.dumps(name))}"):
+        done = hook(host, document, body)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert json.dumps(name) in done.stderr and document in done.stderr, done.stderr
+    assert len(judge_inputs(host)) == before
+
+
+def test_a_store_answer_of_another_shape_is_judged_by_nothing(host: Bench) -> None:
+    document, body = illustrated_document(host, "misshapen")
+    before = len(judge_inputs(host))
+    # llmlint: ignore[e2e_not_mocked, tests_mirror_real_usage] The pinned store always states a path, so its real answer is edited to lack one; the hook reading it is the real one.  # noqa: E501 - a directive is one line
+    with observed_store(host, "jq 'del(.assets[0].path)'"):
+        done = hook(host, document, body)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert document in done.stderr and "config/onetaskgraph.version" in done.stderr, done.stderr
+    assert len(judge_inputs(host)) == before
+
+
+def test_an_image_served_at_a_url_is_not_laid_out(host: Bench) -> None:
+    document, body = illustrated_document(host, "served")
+    before = len(judge_inputs(host))
+    # llmlint: ignore[e2e_not_mocked, tests_mirror_real_usage] A tracker's source alone answers a null path; the real store's answer is edited to one rather than standing a tracker up, and the hook reading it is the real one.  # noqa: E501 - a directive is one line
+    with observed_store(host, "jq '.assets[0].path = null'"):
+        done = hook(host, document, body)
+    assert done.returncode == 0, done.stdout + done.stderr
+    (turn,) = document_turns(judge_inputs(host)[before:])
+    assert not any(name.endswith(".png") for name in turn["named"]), turn["named"]
 
 
 # llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge]

@@ -44,10 +44,8 @@ import os
 import re
 import shlex
 import shutil
-import struct
 import subprocess
 import time
-import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -65,6 +63,7 @@ from drafting import (
     brief,
     drafting,
     finalize_commands,
+    png,
     spike_what,
     spikes_answer,
 )
@@ -124,32 +123,13 @@ DOCS_WITH_BLUE = "Do docs, showing the blue badge."
 DOCS_REWORDED = "Do docs, showing the blue badge and its legend."
 
 
-def _png(seed: int) -> bytes:
-    """A small, valid PNG whose pixels ``seed`` decides."""
-    rows = b"".join(
-        b"\x00" + bytes((seed * 37 + x * 13 + y * 7) % 256 for x in range(16)) for y in range(16)
-    )
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        crc = struct.pack(">I", zlib.crc32(kind + data))
-        return struct.pack(">I", len(data)) + kind + data + crc
-
-    header = struct.pack(">IIBBBBB", 16, 16, 8, 0, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(rows))
-        + chunk(b"IEND", b"")
-    )
-
-
 def _images(root: Path, entries: tuple[Entry, ...], seed: int) -> list[Path]:
     """Each entry's image, written under ``root`` with its own pixels."""
     root.mkdir(parents=True)
     written = []
     for offset, entry in enumerate(entries):
         path = root / entry.image
-        path.write_bytes(_png(seed + offset))
+        path.write_bytes(png(seed + offset))
         written.append(path)
     return written
 

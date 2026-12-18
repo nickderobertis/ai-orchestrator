@@ -27,14 +27,15 @@ the tree:
   verb except where its entry says why.
 * **The review hook reads its plan from the engine.** `scripts/review-plan-item.sh`, the
   plan-edit hook `onepipeline plan review` drives, invokes the plan store for nothing but the
-  board-copy amendment's `task show` and the engine for nothing at all: every store and engine
-  invocation it makes, however the binary is spelled — by path, by name, through a variable
-  or a wrapper naming it — is found and held to that, so its plan context is the hook
-  document's alone. Of `onevcs` it calls `resolve` alone, which answers the checkout of each
-  repository the document names, so a judge reads that code. And no tracked script or
-  recipe parses a judge's `failed its bar` stderr, filters documents on the design-doc
-  template with jq, or renders the brief template to validate an answer: the judge's
-  `judge-verdict` envelope, `document list --metadata` and `template validate` are those.
+  board-copy amendment's `task show` and a registered output's images, by `document show`,
+  and the engine for nothing at all: every store and engine invocation it makes, however the
+  binary is spelled — by path, by name, through a variable or a wrapper naming it — is found
+  and held to that, so its plan context is the hook document's alone. Of `onevcs` it calls
+  `resolve` alone, which answers the checkout of each repository the document names, so a
+  judge reads that code. And no tracked script or recipe parses a judge's `failed its bar`
+  stderr, filters documents on the design-doc template with jq, or renders the brief template
+  to validate an answer: the judge's `judge-verdict` envelope, `document list --metadata` and
+  `template validate` are those.
 * **`AGENTS.md` says so.** It names each residue file with what it computes and each
   wrapper with the verbs it calls, every verb named being one its file calls, and it no
   longer says a correction to a node a review cleared is checked deterministically only.
@@ -619,8 +620,9 @@ HOOK_FORBIDDEN = frozenset(
         "onepipeline plan writeback-keys",
     }
 )
-#: The one plan-store call the hook keeps: the board copy's amendment.
-HOOK_STORE_ADMITTED = frozenset({"onetaskgraph task show"})
+#: The plan-store calls the hook keeps, for what its document does not carry: the board
+#: copy's amendment, and a registered output's images.
+HOOK_STORE_ADMITTED = frozenset({"onetaskgraph task show", "onetaskgraph document show"})
 #: The one `onevcs` call the hook makes: each repository the plan changes, to its checkout.
 HOOK_ONEVCS_ADMITTED = frozenset({"onevcs resolve"})
 #: A shell word: a quoted string or a run of non-space characters.
@@ -711,10 +713,10 @@ def test_the_hook_scan_finds_a_call_however_the_binary_is_spelled(snippet: str, 
 
 def test_the_review_hook_reads_its_plan_from_the_hook_document_alone() -> None:
     invoked = hook_invocations(_code("scripts/review-plan-item.sh"))
-    assert "oneagentgraph run" in invoked and "onetaskgraph task show" in invoked, invoked
+    assert {"oneagentgraph run", *HOOK_STORE_ADMITTED} <= invoked, invoked
     assert {one for one in invoked if one.startswith("onevcs")} == HOOK_ONEVCS_ADMITTED, invoked
     named = _bullets()["scripts/review-plan-item.sh"]
-    assert all(f"`{verb}" in named for verb in HOOK_ONEVCS_ADMITTED), named
+    assert all(f"`{verb}" in named for verb in HOOK_ONEVCS_ADMITTED | HOOK_STORE_ADMITTED), named
     forbidden = sorted(invoked & HOOK_FORBIDDEN)
     assert not forbidden, f"scripts/review-plan-item.sh still calls {forbidden}"
     store = sorted(
@@ -724,7 +726,7 @@ def test_the_review_hook_reads_its_plan_from_the_hook_document_alone() -> None:
     )
     assert not store, (
         "scripts/review-plan-item.sh calls the plan store or the engine beyond the board copy's "
-        f"`task show`: {store}"
+        f"`task show` and a registered output's `document show`: {store}"
     )
 
 

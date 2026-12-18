@@ -25,7 +25,8 @@ turn ran (`cwd`), whether git placed that directory in a work tree (`repository`
 while it exists, since a review removes its scratch directory when it ends — and whether
 the turn was refused (`refused`). A reviewer turn's record also holds each artifact its prompt
 names to read directly (`named`) and, read while the turn runs, the content of each file
-among them or listed under a named directory (`artifacts`): a review removes what it laid out
+among them or listed under a named directory (`artifacts`), beside the SHA-256 of its exact
+bytes (`digests`), since that content is lossy text for an image: a review removes what it laid out
 when it ends, so only the provider can say what a judge would have found there.
 
 Keep this deterministic and stdlib-only — this file *is* the provider binary.
@@ -33,11 +34,12 @@ Keep this deterministic and stdlib-only — this file *is* the provider binary.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
 from pathlib import Path
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
 
 HERE = Path(__file__).resolve().parent
 FAKE_CODEX = HERE.parent / "fake_codex.py"
@@ -74,6 +76,8 @@ class JudgeInput(TypedDict):
     #: Each file among `named`, or listed under a named directory, as it held when the
     #: launch was made.
     artifacts: dict[str, str]
+    #: The SHA-256 of each of those files' bytes, which `artifacts` holds as lossy text.
+    digests: dict[str, str]
 
 
 #: `{rule name: text}`: refuse that rule wherever the batch's targets carry that text; a value
@@ -118,23 +122,32 @@ ARTIFACT_SECTION = "ARTIFACTS TO READ DIRECTLY"
 DIRECTORY = " (directory; "
 
 
-def _artifacts(prompt: str | None) -> tuple[list[str], dict[str, str]]:
+class Artifacts(NamedTuple):
+    """What a prompt names to read directly, as `JudgeInput`'s fields of the same names."""
+
+    named: list[str]
+    artifacts: dict[str, str]
+    digests: dict[str, str]
+
+
+def _artifacts(prompt: str | None) -> Artifacts:
     """The artifacts ``prompt`` names to read directly, and each file's content among them."""
+    found = Artifacts([], {}, {})
     if prompt is None or ARTIFACT_SECTION not in prompt:
-        return [], {}
-    named: list[str] = []
-    files: dict[str, str] = {}
+        return found
     for line in prompt.split(ARTIFACT_SECTION, 1)[1].splitlines()[2:]:
         if not line.startswith("  "):
             break
         top = line.startswith("  - ")
         path = line.strip().removeprefix("- ").split(DIRECTORY, 1)[0]
         if top:
-            named.append(path)
+            found.named.append(path)
         if Path(path).is_file():
             # A named repository checkout lists binary files too, such as git's own.
-            files[path] = Path(path).read_text(encoding="utf-8", errors="replace")
-    return named, files
+            content = Path(path).read_bytes()
+            found.artifacts[path] = content.decode("utf-8", errors="replace")
+            found.digests[path] = hashlib.sha256(content).hexdigest()
+    return found
 
 
 def _verdict(prompt: str, batch: fake_codex.Batch, read: dict[str, str]) -> str:
@@ -184,7 +197,7 @@ def main() -> int:
     batch = fake_codex.llmlint_batch(prompt)
     refused = untrusted.refused(argv)
     read = _read(batch, argv) if batch is not None and not refused else {}
-    named, artifacts = _artifacts(prompt) if batch is None else ([], {})
+    found = _artifacts(prompt if batch is None else None)
     if log := os.environ.get(LOG_ENV):
         with open(log, "a", encoding="utf-8") as stream:
             where = untrusted.working_directory(argv)
@@ -196,8 +209,9 @@ def main() -> int:
                 cwd=str(where),
                 repository=untrusted.inside_a_repository(where),
                 refused=refused,
-                named=named,
-                artifacts=artifacts,
+                named=found.named,
+                artifacts=found.artifacts,
+                digests=found.digests,
             )
             stream.write(json.dumps(record) + "\n")
     if refused:

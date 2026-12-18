@@ -16,7 +16,9 @@
 #       description, its front matter's `tasks` listing every task, and `graph.json` from
 #       `context.edges` — each a front matter of the record's title, `depends_on` and
 #       metadata as the document gives them, over its body. Registered outputs are laid out
-#       at documents/<native id>.md, with id and title front matter over task.body.
+#       at documents/<native id>.md, with id and title front matter over task.body, and each
+#       image the store holds as a file for one whose body contains `./` beside it at
+#       documents/<name>, where the body's `./<name>` resolves, named as an artifact too.
 #       A withdrawn task is not in `context`, so it is not laid out.
 #       The record judged is the one `record` names: a task's laid-out file, named as
 #       artifacts each other open task's file, `delivered/`, the description and
@@ -52,6 +54,12 @@
 # exactly, refused at exit 2 when it holds no such key; with no destination named every copy
 # is read, and the one amendment text they hold is the amendment, a copy holding none never
 # disagreeing, while two distinct texts refuse at exit 2 naming the copies.
+#
+# The hook document carries no images, so a registered output whose body contains `./` is read
+# with `onetaskgraph document show` for its `assets`: each one's `path` is copied unchanged,
+# and one whose `path` is `null` is linked by URL, so it is not laid out. A document the store
+# cannot show, or an image that cannot be copied, is not judged. These two reads are all this
+# hook asks the store.
 #
 # The verdict is read from the judge run's `judge-verdict` envelope (`--output json`). A
 # refusal's first stdout line names the judged record and the first finding, and its stderr
@@ -293,6 +301,28 @@ board_amendment() {
     printf '%s' "$amendment"
 }
 
+# The images of the document under review that the store holds as files, a name line then a path
+# line each. A name is one path component, refused before anything is written under it.
+document_images() {
+    local shown unsafe
+    shown=$("$store" document show "$record" --json --no-interactive) || {
+        echo "review-plan-item: the plan store could not show the document $record to read its images (its diagnostic is above), so nothing was judged; repair what it names, then retry" >&2
+        exit 2
+    }
+    if ! jq -e --arg record "$record" '(.errors // []) == [] and (.items | length) == 1 and .items[0].id == $record
+            and ((.assets // []) | type == "array" and all(type == "object" and (.name | type == "string") and has("path")
+                and (.path | . == null or (type == "string" and test("^[^\n]+$")))))' >/dev/null <<<"$shown" 2>/dev/null; then
+        echo "review-plan-item: the plan store answered 'document show $record --json' with something other than that one record, no errors, and assets each holding a text name and a path that is text or null, so nothing was judged; check that the onetaskgraph config/onetaskgraph.version pins is installed, then retry" >&2
+        exit 2
+    fi
+    unsafe=$(jq -c '[.assets // [] | .[].name | select(. == "" or . == "." or . == ".." or test("[/\\\\[:cntrl:]]"))]' <<<"$shown") || exit 2
+    if [ "$unsafe" != "[]" ]; then
+        echo "review-plan-item: the plan store names images of $record $unsafe, which are not one path component each, so nothing was judged; store each under a bare file name, then retry" >&2
+        exit 2
+    fi
+    jq -r '.assets // [] | .[] | select(.path != null) | .name, .path' <<<"$shown"
+}
+
 # What every task's judge is named to open beside the task it judges: each other open task, the
 # delivered tasks, the description and the graph.
 plan_artifacts() {
@@ -306,6 +336,7 @@ plan_artifacts() {
 # The judged file, its framing and artifacts, the subject a task's framing names, and the
 # title a refusal names.
 artifacts=()
+images=()
 subject=""
 if [ -n "$edited" ]; then
     judged=$(native_file "$edited" "$scratch/tasks") || exit 2
@@ -318,9 +349,20 @@ if [ -n "$edited" ]; then
     mapfile -t artifacts < <(plan_artifacts "$judged")
 elif [ "$kind" = document ]; then
     judged="$scratch/documents/${record#*:}.md"
+    listed=""
+    if jq -e '.task.body | contains("./")' "$document" >/dev/null; then
+        listed=$(document_images) || exit 2
+    fi
     composed=$(jq -r '"---\n" + ({id: .record.id, title: .task.title} | tojson) + "\n---\n" + .task.body' "$document") ||
         scratch_failed "$judged"
     printf '%s\n' "$composed" >"$judged" || scratch_failed "$judged"
+    while IFS= read -r name && IFS= read -r path; do
+        cp -- "$path" "$scratch/documents/$name" || {
+            echo "review-plan-item: could not copy the image $name of $record from $path into the review directory (the reason is above), so nothing was judged; make that file readable and leave free space under ${TMPDIR:-/tmp}, then retry" >&2
+            exit 2
+        }
+        images+=(--artifact "$scratch/documents/$name")
+    done <<<"$listed"
     title=$(read_doc .task.title)
     subject="the registered output $record"
     task="This is one registered output of the plan: its design document, spike brief or a spike report. Judge it for describing the plan as it now stands under the plan-review bar, never against a task's bar. The other artifacts are the open tasks under tasks/, delivered tasks under delivered/, the description under projects/ and graph.json, whose edges run from dependency to dependent."
@@ -362,7 +404,7 @@ title=$(tr -s '[:space:]' ' ' <<<"$title" | sed 's/^ //; s/ $//')
 events="$scratch/judge-events.jsonl"
 status=0
 "${judge[@]}" --persona "$plan_reviewer" --task "$task$read_code" --dir "$scratch" --input "$judged" \
-    "${artifacts[@]}" ${code[@]+"${code[@]}"} --output json >"$events" 2>"$scratch/judge.err" || status=$?
+    "${artifacts[@]}" ${code[@]+"${code[@]}"} ${images[@]+"${images[@]}"} --output json >"$events" 2>"$scratch/judge.err" || status=$?
 verdict=$(jq -c 'select(.kind == "judge-verdict") | .payload' "$events" 2>/dev/null) || verdict=""
 if [ "$(jq -s length <<<"$verdict" 2>/dev/null)" != 1 ]; then
     cat -- "$scratch/judge.err" >&2 || :

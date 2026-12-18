@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import shlex
+import struct
+import zlib
 from pathlib import Path
 from typing import NamedTuple
 
@@ -37,6 +39,25 @@ RESOLVE = "scripts/onepipeline.sh template resolve"
 def plan_title(native: str) -> str:
     """The title of `authoring:<native>`: its brief's `title`, which the draft titles it with."""
     return f"Health route {native}"
+
+
+def png(seed: int) -> bytes:
+    """A small, valid PNG whose pixels ``seed`` decides."""
+    rows = b"".join(
+        b"\x00" + bytes((seed * 37 + x * 13 + y * 7) % 256 for x in range(16)) for y in range(16)
+    )
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        crc = struct.pack(">I", zlib.crc32(kind + data))
+        return struct.pack(">I", len(data)) + kind + data + crc
+
+    header = struct.pack(">IIBBBBB", 16, 16, 8, 0, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
 
 
 def draft_member(native: str) -> str:
