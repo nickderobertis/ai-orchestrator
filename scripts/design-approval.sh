@@ -6,7 +6,8 @@
 #     design-approval --bar <digest> --label Design`, the bar being the design-doc template's digest as
 #     `onepipeline template resolve design-doc --json` states it, which is what the launch
 #     check (`scripts/plan-attestation-check.sh`) checks the approval under, and `Design`
-#     the noun a GitHub Projects or Linear copy's one approval comment names;
+#     the noun the copy's one approval comment names, kept on the document's issue on GitHub
+#     Projects and on the document's project on Linear;
 #   * `scripts/design-approval.sh undo` — `onetaskgraph document approval undo --kind
 #     design-approval`.
 #

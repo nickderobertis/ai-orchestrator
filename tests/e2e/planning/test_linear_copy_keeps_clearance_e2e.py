@@ -48,9 +48,10 @@ class Kept(NamedTuple):
     road: road.Kept
     #: Every record the wire stored other than as it was sent, by its native id.
     rewritten: frozenset[str]
-    #: The body of every comment Linear holds on the design document's copy, once the road
+    #: The body of every comment Linear holds on the design document's project, once the road
     #: has launched.
-    design_comments: list[str]
+    project_comments: list[str]
+    design_url: str
     contents: dict[str, RecordContents]
 
 
@@ -73,7 +74,13 @@ def kept(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Itera
                 "project" if role == "project" else "document" if role == "design" else "task"
             ]
         }
-        yield Kept(travelled, rewritten, hosted.board.document_comments(native), contents)
+        yield Kept(
+            travelled,
+            rewritten,
+            hosted.board.document_project_comments(native),
+            str(road.item(hosted.bench, "document", travelled.copy.design)["url"]),
+            contents,
+        )
 
 
 @pytest.fixture(scope="module")
@@ -183,13 +190,11 @@ def test_an_edited_design_alone_needs_approval_again_before_the_launch(
 
 
 def test_the_copy_carries_one_approval_comment_naming_its_approver(kept: Kept) -> None:
-    """The approval is one comment on the Linear document, its one visible line naming the
-    approver; the re-copy and the launch added none."""
+    """Linear refuses a comment thread on the document, so the approval is one comment on its
+    project, linking the document and naming the approver; the re-copy and the launch added none."""
     approval = kept.road.approved["design"]
     assert isinstance(approval, dict), approval
     approver = road.approver(approval[APPROVAL])
-    (comment,) = [
-        one for one in kept.design_comments if approver in "\n".join(road.visible_lines(one))
-    ]
-    (line,) = road.visible_lines(comment)
+    (comment,) = kept.project_comments
+    line = road.linear_approval_line(comment, kept.design_url)
     assert "Design" in line and approver in line, (line, approver, comment)

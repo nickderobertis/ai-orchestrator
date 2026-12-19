@@ -222,6 +222,103 @@ def test_an_aliased_batch_is_answered_per_alias_and_a_refused_one_lands_nothing(
         assert [entry["written"] for entry in board.requests()[len(entries) :]] == [None, None]
 
 
+def test_a_document_thread_is_refused_and_its_approval_is_a_project_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Linear's refusal of a new thread on a document, quoted text or not, and the installed
+    CLI's whole approval against it: recorded, approved again, read and undone on the project."""
+    source = onetaskgraph_user_layer.ORGANIZATION_PLANS
+    layer = onetaskgraph_user_layer.example()
+    layer["sources"] = {source: layer["sources"][source]}
+    monkeypatch.setenv(
+        "XDG_CONFIG_HOME", str(onetaskgraph_user_layer.installed(tmp_path / "config", layer))
+    )
+    with linear_board() as board:
+        for key, value in board.environment(source).items():
+            monkeypatch.setenv(key, value)
+
+        def cli(*args: str, input: str | None = None, exits: tuple[int, ...] = (0,)) -> Any:
+            result = subprocess.run(
+                [str(ONETASKGRAPH_BIN), "--json", *args, "--no-interactive"],
+                cwd=REPO_ROOT,
+                env=os.environ.copy(),
+                input=input,
+                text=True,
+                capture_output=True,
+                timeout=60,
+            )
+            assert result.returncode in exits, result.stderr + result.stdout
+            return json.loads(result.stdout)
+
+        body = tmp_path / "body.md"
+        body.write_text("What the approver reads.")
+        cli(
+            *("project", "create", source, "--id", "plan"),
+            *("--title", "Approved plan", "--body-file", str(body)),
+        )
+        project = board.projects()[0]["id"]
+        for title in ("Approved design", "Sibling design"):
+            cli(
+                *("document", "create", source, "--project", project, "--id", title.split()[0]),
+                *("--title", title, "--body-file", str(body)),
+            )
+        approved, sibling = (f"{source}:{held['id']}" for held in board.documents())
+        native = approved.removeprefix(f"{source}:")
+
+        def thread(**fields: str) -> Any:
+            request = urllib.request.Request(
+                board.endpoint,
+                data=json.dumps(
+                    {
+                        "query": "mutation($input:CommentCreateInput!)"
+                        "{ commentCreate(input:$input){success} }",
+                        "variables": {"input": {"body": "approved", **fields}},
+                    }
+                ).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return json.load(response)
+
+        content = board.documents()[0]["documentContentId"]
+        for quoted in ({}, {"quotedText": "What the approver reads."}):
+            answer = thread(documentContentId=content, **quoted)
+            assert "data" not in answer, answer
+            (error,) = answer["errors"]
+            assert error["message"] == "comment thread on document content without a highlight"
+            assert error["extensions"]["code"] == "INPUT_ERROR", error
+        (error,) = thread(projectId="no-such-project")["errors"]
+        assert error["message"] == "Entity not found: Project"
+        assert board.document_project_comments(native) == []
+
+        bar = ("--kind", "design-approval", "--bar", "bar-1")
+
+        def recorded(actor: str) -> str:
+            key = cli("document", "approval", "snapshot", approved, *bar)
+            asked = json.dumps({**key, "actor": actor, "on_behalf_of": None})
+            record = ("document", "approval", "record", *bar, "--label", "Design")
+            assert cli(*record, input=asked) == key
+            return asked
+
+        def state(document: str) -> str:
+            # The check exits 3 for an attestation that is absent or void.
+            checked = cli("document", "attestation", "check", document, *bar, exits=(0, 3))
+            return str(checked["state"])
+
+        recorded("user:first-approver")
+        (first,) = board.document_project_comments(native)
+        assert "first-approver" in first and board.documents()[0]["url"] in first, first
+        assert (state(approved), state(sibling)) == ("valid", "absent")
+
+        asked = recorded("user:second-approver")
+        (second,) = board.document_project_comments(native)
+        assert "second-approver" in second and "first-approver" not in second, second
+
+        cli("document", "approval", "undo", "--kind", "design-approval", input=asked)
+        assert board.document_project_comments(native) == []
+        assert state(approved) == "absent"
+
+
 @pytest.mark.parametrize(
     "kind,field", [("issue", "title"), ("project", "name"), ("document", "title")]
 )

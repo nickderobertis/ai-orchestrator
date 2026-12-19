@@ -237,6 +237,14 @@ def visible_lines(comment: str) -> list[str]:
     return [line.strip() for line in hidden.splitlines() if line.strip()]
 
 
+def linear_approval_line(comment: str, document_url: str) -> str:
+    """The approval's one visible line in ``comment``, which the store keeps on the Linear
+    document's project beneath a line linking the document at ``document_url``."""
+    linked, approval = visible_lines(comment)
+    assert f"({document_url})" in linked, (linked, document_url)
+    return approval
+
+
 def approver(record: dict[str, Any]) -> str:
     """The name an approval comment's visible line gives: the person the approval was given on
     behalf of where a manager relayed it, else the person who gave it, without the label's

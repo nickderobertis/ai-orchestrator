@@ -350,7 +350,15 @@ def _connection(nodes: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 # llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] The source is onetaskgraph's Linear crate, whose constants its own live journey re-takes against real Linear on every credentialed run; this wire reproduces that answer as it does `MEASURED_REWRITES`, and no check here may reach a Linear workspace.  # noqa: E501 - a directive is one line
-class IdConflict(ValueError):
+class Refused(ValueError):
+    """A refusal Linear answers under HTTP 200, its error carrying ``extensions``."""
+
+    def __init__(self, message: str, extensions: Mapping[str, str | int | bool]) -> None:
+        super().__init__(message)
+        self.extensions = dict(extensions)
+
+
+class IdConflict(Refused):
     """Linear's refusal of a create under an id a record already holds.
 
     Linear answers it under HTTP 200, as ``conflict on insert of <Kind>`` with a
@@ -360,10 +368,33 @@ class IdConflict(ValueError):
 
     def __init__(self, kind: str, native: str) -> None:
         name = kind[0].upper() + kind[1:]
-        super().__init__(f"conflict on insert of {name}")
-        self.extensions = {
-            "userPresentableMessage": f"Entity {name} with id {native} already exists."
-        }
+        super().__init__(
+            f"conflict on insert of {name}",
+            {"userPresentableMessage": f"Entity {name} with id {native} already exists."},
+        )
+
+
+class DocumentThreadRefused(Refused):
+    """Linear's refusal of every new comment thread on a document, whatever text it quotes.
+
+    As onetaskgraph's spike `spike-linear-comments` recorded real Linear answering one, and as
+    its own loopback holds it (`LINEAR_DOCUMENT_THREAD_REFUSED`).
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            "comment thread on document content without a highlight",
+            {
+                "code": "INPUT_ERROR",
+                "statusCode": 400,
+                "type": "invalid input",
+                "userError": True,
+                "userPresentableMessage": (
+                    "New comment threads on documents and descriptions must highlight text. "
+                    "Reply to an existing thread instead."
+                ),
+            },
+        )
 
 
 # llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
@@ -452,10 +483,10 @@ class Document(Record):
 @dataclass(kw_only=True)
 class Comment(Record):
     body: str = ""
-    #: The issue the comment is on, or None for one on a document's content record.
+    #: The issue the comment is on, or None for one on a project.
     issue_id: NativeId | None = None
-    #: The document content record the comment is on, as Linear hangs a document's comments.
-    document_content_id: str | None = None
+    #: The project the comment is on, or None for one on an issue.
+    project_id: NativeId | None = None
 
 
 #: The id of the user the source's own key signs in as: the `viewer` the wire answers and the
@@ -464,8 +495,15 @@ VIEWER_ID = "synthetic-user"
 
 
 def document_content_id(document: NativeId) -> str:
-    """The id of the content record Linear hangs ``document``'s comments off."""
+    """The id of ``document``'s content record, which a comment thread on it would name."""
     return f"content-{document}"
+
+
+def document_address(document: Document) -> str:
+    """``document``'s web address: its title, then the slug id a rename leaves alone."""
+    title = re.sub(r"[^a-z0-9]+", "-", document.title.lower()).strip("-")
+    slug = re.sub(r"[^a-z0-9]", "", document.id.lower())[-12:]
+    return f"https://linear.app/synthetic/document/{title}-{slug}"
 
 
 @dataclass(kw_only=True)
@@ -625,26 +663,23 @@ class LinearBoard:
                 )
                 kind, relations = "project", self._project_relations
             case Document():
-                content = document_content_id(item.id)
                 held.update(
+                    url=document_address(item),
                     title=item.title,
                     content=item.content,
                     project=_reference(item.project_id),
-                    documentContentId=content,
-                    comments=_connection(
-                        [
-                            self._wire(comment)
-                            for comment in self._comments.values()
-                            if comment.document_content_id == content
-                        ]
-                    ),
+                    documentContentId=document_content_id(item.id),
+                    # Empty because no thread can be started on a document.
+                    comments=_connection([]),
                 )
                 return held
             case Comment():
                 held.update(
                     body=item.body,
                     issue=_reference(item.issue_id),
-                    documentContentId=item.document_content_id,
+                    documentContentId=None,
+                    project=_reference(item.project_id),
+                    projectId=item.project_id,
                     user={"id": VIEWER_ID, "displayName": "Synthetic Person"},
                 )
                 return held
@@ -693,14 +728,18 @@ class LinearBoard:
     def documents(self) -> list[dict[str, Any]]:
         return self._observations(self._documents)
 
-    def document_comments(self, document: str) -> list[str]:
-        """The body of every comment on the document ``document``'s content record."""
-        content = document_content_id(NativeId(document))
-        return [
-            comment.body
-            for comment in self._comments.values()
-            if comment.document_content_id == content
-        ]
+    def document_project_comments(self, document: str) -> list[str]:
+        """The body of every comment on the project ``document`` is filed in, oldest first.
+
+        That project is where the plan store keeps a document's approval comment.
+        """
+        with self._lock:
+            project = self._documents[NativeId(document)].project_id
+            if project is None:
+                raise ValueError(f"document {document} is filed in no project")
+            return [
+                comment.body for comment in self._comments.values() if comment.project_id == project
+            ]
 
     def requests(self) -> list[dict[str, Any]]:
         """GraphQL operations and asset HTTP methods, whose variables name their path."""
@@ -865,9 +904,12 @@ class LinearBoard:
                 comment = self._comments.get(native)
                 if comment is None:
                     if "documentContentId" in fields:
-                        comment = Comment(
-                            id=native, document_content_id=_text(fields, "documentContentId")
-                        )
+                        raise DocumentThreadRefused
+                    if "projectId" in fields:
+                        project_id = NativeId(_text(fields, "projectId"))
+                        if project_id not in self._projects:
+                            raise ValueError("Entity not found: Project")
+                        comment = Comment(id=native, project_id=project_id)
                     else:
                         comment = Comment(id=native, issue_id=NativeId(_text(fields, "issueId")))
                     self._comments[native] = comment
@@ -967,7 +1009,7 @@ class LinearBoard:
                 answer[f"a{at}"] = self._answered(
                     root, named or root, own, client, f"a{at}", mutation
                 )[root]
-            except (IdConflict, ValueError, KeyError, StopIteration) as refused:
+            except (ValueError, KeyError, StopIteration) as refused:
                 if held is not None:
                     # Nothing of a refused mutation document landed, its earlier aliases included.
                     self._restore(held)
@@ -1034,6 +1076,29 @@ class LinearBoard:
                         self._listed([self._wire(item) for item in self._projects.values()])
                     ),
                     **resolution,
+                }
+            case "comments" if "projectId" in variables:
+                # The store's read of a project's comments writes its filter into the document and
+                # sends the project alone. Newest first, as Linear lists such a connection.
+                project = _text(variables, "projectId")
+                return {
+                    operation: _connection(
+                        self._listed(
+                            [
+                                self._wire(comment)
+                                for comment in reversed(self._comments.values())
+                                if comment.project_id == project
+                            ]
+                        )
+                    )
+                }
+            case "document" if "document" in variables:
+                # The store's read of one comment beside the document it asks about: two roots.
+                document = self._documents.get(NativeId(_text(variables, "document")))
+                held = self._comments.get(NativeId(_text(variables, "id")))
+                return {
+                    "document": self._wire(document) if document else None,
+                    "comment": self._wire(held) if held else None,
                 }
             case "viewer":
                 return {operation: {"id": VIEWER_ID}}
@@ -1284,13 +1349,13 @@ def linear_board(*, rewrites: Sequence[Rewrite] = MEASURED_REWRITES) -> Iterator
                         _client(int(self.client_address[1]), board.port),
                     )
                 }
-            except IdConflict as refused_id:
+            except Refused as refusal:
                 answer = {
                     "errors": [
                         {
-                            "message": str(refused_id),
-                            "extensions": refused_id.extensions,
-                            **_alias_path(refused_id),
+                            "message": str(refusal),
+                            "extensions": refusal.extensions,
+                            **_alias_path(refusal),
                         }
                     ]
                 }

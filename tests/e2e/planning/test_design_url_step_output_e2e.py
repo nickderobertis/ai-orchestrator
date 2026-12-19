@@ -211,7 +211,7 @@ class Answer(NamedTuple):
     nodes: dict[str, str]
     #: Every item the run had raised by then.
     raised: list[approval.Question]
-    #: The body of every comment the tracker holds on the copy after it.
+    #: The body of every comment the tracker keeps for the copy after it.
     comments: list[str]
 
 
@@ -235,7 +235,8 @@ class Journey(NamedTuple):
     reapproved: Answer
 
 
-#: The body of every comment the tracker holds on one copy, by its qualified id.
+#: The body of every comment the tracker keeps for one copy, by its qualified id: on its issue
+#: on GitHub, on its project on Linear.
 Comments = Callable[[str], list[str]]
 
 
@@ -382,7 +383,7 @@ def journey(
                 hosted.bench,
                 tmp,
                 destination,
-                lambda copy: board.document_comments(copy.split(":", 1)[1]),
+                lambda copy: board.document_project_comments(copy.split(":", 1)[1]),
             )
         return
     home = onetaskgraph_user_layer.installed(tmp / "config-home", {"sources": {}})
@@ -468,11 +469,14 @@ def test_an_approval_of_content_that_moved_records_nothing_and_asks_again(
     assert replacement["approval"]["key"] != stale.item["approval"]["key"], replacement
 
 
-def _one_approval_comment(answer: Answer) -> str:
-    """The copy's one comment after ``answer``: the approval, whose one visible line names the
+def _one_approval_comment(journey: Journey, answer: Answer) -> str:
+    """The copy's one comment after ``answer``: the approval, its one visible line naming the
     approver."""
     (comment,) = answer.comments
-    (line,) = road.visible_lines(comment)
+    if journey.destination == LINEAR:
+        line = road.linear_approval_line(comment, journey.url)
+    else:
+        (line,) = road.visible_lines(comment)
     record = answer.recorded
     assert isinstance(record, dict), record
     approver = road.approver(dict(record))
@@ -492,7 +496,7 @@ def test_a_manager_relayed_approval_records_both_parties_and_clears_the_gate(
     said = json.loads(record["note"])
     assert said["actor"].startswith("session:"), said
     assert said["on_behalf_of"] and said["on_behalf_of"].startswith("user:"), said
-    _one_approval_comment(relayed)
+    _one_approval_comment(journey, relayed)
     assert relayed.gate == [], relayed.gate
     assert relayed.nodes[approval.APPROVE] == "done", relayed.nodes
 
@@ -514,6 +518,6 @@ def test_a_reopened_approval_is_undone_and_blocks_until_approved_again(journey: 
     assert isinstance(record, dict), record
     said = json.loads(record["note"])
     assert said["actor"].startswith("user:") and said["on_behalf_of"] is None, said
-    _one_approval_comment(again)
+    _one_approval_comment(journey, again)
     assert again.gate == [], again.gate
     assert again.nodes[approval.APPROVE] == "done", again.nodes

@@ -553,9 +553,10 @@ the engine names and its note naming on whose behalf. The store writes it only w
 still names the copy's content and that digest; otherwise it writes nothing and answers the
 current key, and the engine refuses the answer with "Re-read the current document" and raises
 a replacement question for the content as it stands. On a GitHub Projects or Linear copy the
-record is the one approval comment the store keeps on the document, its one visible line naming
-**Design** and the approver, the details collapsed beneath it; a later approval edits that
-comment in place and a withdrawal deletes it. That comment is the store's to write and read:
+record is the one approval comment the store keeps, on the document's issue on GitHub and on the
+project the document is filed in on Linear, where a first line also links the document. One
+visible line names **Design** and the approver, the details collapsed beneath it; a later approval
+edits that comment in place and a withdrawal deletes it. That comment is the store's to write and read:
 nothing here reads, writes or parses it, and `onetaskgraph document attestation check` is how
 it is read. Nothing attests the document or the run directly: an `onepipeline attest` of the
 step is refused until the item records the approval. Editing the document voids the
