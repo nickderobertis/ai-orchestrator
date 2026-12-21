@@ -35,40 +35,28 @@ harnesses = [
     "claude-code:primary",
 ]
 
-# Codex's read-only filesystem sandbox is usable on this host, but its default
-# network isolation asks bubblewrap to configure loopback in a namespace that the
-# outer container forbids. Grant network only: Codex retains its OS-enforced
-# read-only filesystem while avoiding that unsupported namespace operation.
+# Codex runs this tier in its read-only sandbox, which this tier forces through oneharness
+# `--mode read-only`, and passes no sandbox grant: the sandbox reads the repository with
+# none, and the judge reaches its model from Codex's own process rather than from inside
+# the sandbox. Add no sandbox grant: Codex 0.175.0 and later refuse one, and the judge then
+# stops before its first turn.
 #
-# This lives here, per harness, rather than as a trailing `-- <HARNESS_ARG>`
-# passthrough on the command line: oneharness appends those trailing
-# arguments to WHICHEVER harness fallback selects, and now that this chain reaches
-# Claude Code, `-c` there is claude's `--continue` boolean — so the permission
-# string would be swallowed as a positional prompt, silently replacing the lint
-# prompt with junk instead of failing. A `[harness.codex]` entry cannot reach a
-# non-Codex candidate at all, and both Codex identities inherit it. It is only
-# consulted when Codex actually sandboxes (this tier forces oneharness
-# `--mode read-only`); with the sandbox bypassed there is no policy to widen.
+# Anything Codex-only this tier passes lives here, per harness, rather than as a trailing
+# `-- <HARNESS_ARG>` passthrough on the command line: oneharness appends those trailing
+# arguments to WHICHEVER harness fallback selects, and on Claude Code `-c` is
+# `--continue`, a boolean, so a `-c` value would be swallowed as a positional prompt,
+# silently replacing the lint prompt instead of failing. A `[harness.codex]` entry cannot
+# reach a non-Codex candidate at all, and both Codex identities inherit it.
 #
 # Declared at the harness level, which is also what keeps this role's variants
 # untouched — and so keeps every credential mask `oneharness.identities.toml` states
 # for them. `oneharness.dispatch.toml` explains why mentioning a variant at all is
 # what costs a mask on the released oneharness.
-# llmlint: ignore[least_privilege_grants] Codex exposes only coarse disk/network grants; llmlint needs repository reads and its model endpoint, with the outer container as boundary.
 [harness.codex]
-# The second pair switches the ChatGPT-app connector tools off, for the reason
-# `oneharness.judge.toml` states at the same table; it is appended, so the sandbox grant
-# above it stands. `skip_git_repo_check` lets codex run where git places no work tree: the
-# planner's `plan-checklist` judge runs this config in `scripts/review-plan-item.sh`'s
-# `mktemp -d` scratch directory, which codex otherwise refuses as untrusted, sending every
-# review's checklist to Claude. It is the typed setting rather than the raw flag in `args`
-# because oneharness adds it to `codex exec` alone, never to `codex app-server`.
-args = [
-    "-c",
-    'sandbox_permissions=["disk-full-read-access","network-full-access"]',
-    "-c",
-    "features.apps=false",
-]
+# Both settings are `oneharness.judge.toml`'s, for the reasons it states at the same table;
+# here `skip_git_repo_check` serves the planner's `plan-checklist` judge, which runs this
+# config in `scripts/review-plan-item.sh`'s `mktemp -d` scratch directory.
+args = ["-c", "features.apps=false"]
 skip_git_repo_check = true
 
 # The plan store's credentials — the board token and the Linear key — are the store's,

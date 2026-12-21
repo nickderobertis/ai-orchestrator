@@ -878,14 +878,22 @@ blocking pre-push check that can still be judged beats one isolated from the Cla
 quota that is left. It does mean this tier can contend for the workers'
 subscriptions once both Codex accounts are exhausted.
 
-One thing had to move for that. Codex's sandbox grant cannot travel as a trailing
-`-- -c 'sandbox_permissions=[...]'`, because oneharness appends a trailing
-`HARNESS_ARG` to **whichever** harness fallback selects. On claude-code, `-c` is
-`--continue` — a boolean — so the permission string would be swallowed as a
-positional prompt and silently replace the lint prompt, producing a confident
-verdict on the wrong input rather than an error. The grant now lives in
-`[harness.codex] args` in `oneharness.llmlint.toml`, where it reaches both Codex
-identities and no Claude one.
+The lint judge's Codex harness passes **no sandbox grant**. Its `[harness.codex] args`
+in `oneharness.llmlint.toml` are the connector switch alone, `-c features.apps=false`:
+Codex's read-only sandbox reads the repository with no grant, and the judge reaches its
+model from Codex's own process. The `sandbox_permissions` grant it once passed was
+removed because Codex 0.175.0 and later refuse that setting, which stopped the judge
+before its first turn. With no grant, a real judged `llmlint` run started, read the file
+its verdict cites and judged from a `codex:` identity on Codex 0.174.0 and 0.179.0, and
+`tests/e2e/launch_monitor_observer/test_supervisory_codex_posture_e2e.py` fails if any
+role file passes the grant again.
+
+Anything Codex-only this tier passes still lives in `[harness.codex] args`, never as a
+trailing `-- -c ...`, because oneharness appends a trailing `HARNESS_ARG` to
+**whichever** harness fallback selects. On claude-code, `-c` is `--continue` — a
+boolean — so the value would be swallowed as a positional prompt and silently replace
+the lint prompt, producing a confident verdict on the wrong input rather than an error.
+A `[harness.codex]` entry reaches both Codex identities and no Claude one.
 
 ### How long one shell command may run on a dispatched worker
 
@@ -1561,14 +1569,13 @@ would escape both.
 Net: the orchestration setup is harness-agnostic and correct. On a
 no-unprivileged-userns host, dispatch codex with
 `--oneharness-mode bypass` and the allowlister gate.
-The same constraint applies inside a worker's gate: llmlint normally requests a
-read-only oneharness judge, which makes codex create a bubblewrap network
-namespace and can fail at loopback setup with `RTM_NEWADDR`. llmlint still has no
-mode override at the release `config/llmlint.version` pins,
-so `oneharness.llmlint.toml`, which every llmlint run here judges under, keeps Codex
-in `read-only` mode and adds only its network permission in `[harness.codex] args`,
-avoiding the unsupported network namespace while retaining the OS-enforced
-read-only filesystem.
+Inside a worker's gate, llmlint requests a read-only oneharness judge, and
+`oneharness.llmlint.toml`, which every llmlint run here judges under, keeps Codex in
+`read-only` mode and passes no sandbox grant: the judge reaches its model from Codex's own
+process, so its sandbox needs no network permission, and a real judged run starts and
+judges on Codex 0.174.0 and 0.179.0 alike. The network permission it once passed to avoid a
+bubblewrap loopback failure (`RTM_NEWADDR`) was removed, because Codex 0.175.0 and later
+refuse the `sandbox_permissions` setting that carried it.
 
 ### Streaming the agent side
 

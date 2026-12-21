@@ -16,7 +16,7 @@ paid turn. The argv a mode builds is oneharness's, so it is read off the CLI rat
 restated here, and a release that changes it shows up as a changed argv below.
 
 llmlint: ignore-file[expensive_tests_stay_behind_their_own_edge] Not expensive: the
-module's 23 journeys each ask the installed `oneharness` for a resolved config, a dry-run
+module's 36 journeys each ask the installed `oneharness` for a resolved config, a dry-run
 argv or its harness list — no provider turn, no launch, no network — and none takes more
 than a fraction of a second (`pytest --durations`), so a project of its own would buy no
 skipped work.
@@ -99,6 +99,12 @@ WORKER_ROLES = (
     "oneharness.design-doc.toml",
 )
 SHARED_PARENTS = ("oneharness.identities.toml", "oneharness.dispatch.toml")
+
+#: Every role file in the repository root, read off the tree so a new one is covered.
+ALL_ROLE_FILES = tuple(sorted(path.name for path in REPO_ROOT.glob("oneharness*.toml")))
+
+#: The Codex setting 0.175.0 and later refuse, which no role may pass.
+SANDBOX_GRANT = "sandbox_permissions"
 
 
 def _environment() -> dict[str, str]:
@@ -422,13 +428,25 @@ def test_every_supervisory_codex_role_switches_the_connector_tools_off(
         assert "features.apps" not in command, f"{identity} under {config}: {command}"
 
 
-def test_the_llmlint_role_keeps_its_sandbox_grant_beside_the_switch(oneharness_bin: str) -> None:
-    """The switch is appended to llmlint's arguments rather than replacing its grant."""
+def test_the_llmlint_role_passes_codex_the_switch_and_no_sandbox_grant(
+    oneharness_bin: str,
+) -> None:
+    """The lint judge hands Codex the connector switch alone, and no sandbox grant.
+
+    Codex 0.175.0 and later refuse `sandbox_permissions`, so a grant here stops the judge
+    before its first turn and errors every judged lint on the host.
+    """
     args = _resolved(oneharness_bin, "oneharness.llmlint.toml")["harness"]["codex"]["args"]
-    assert args["value"][:2] == [
-        "-c",
-        'sandbox_permissions=["disk-full-read-access","network-full-access"]',
-    ], args
+    assert args["value"] == CONNECTORS_OFF, args
+
+
+@pytest.mark.parametrize("config", ALL_ROLE_FILES)
+def test_no_role_file_passes_codex_a_sandbox_grant(oneharness_bin: str, config: str) -> None:
+    """No role file's resolved Codex arguments carry the setting newer Codex refuses."""
+    args = _resolved(oneharness_bin, config)["harness"]["codex"]["args"]["value"] or []
+    assert not any(SANDBOX_GRANT in arg for arg in args), (
+        f"{config} resolves [harness.codex] args carrying {SANDBOX_GRANT}: {args}"
+    )
 
 
 @pytest.mark.parametrize("config", GIT_CHECK_SKIPPING_ROLES)

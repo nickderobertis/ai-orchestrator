@@ -40,8 +40,6 @@
           "apps": false,
           "args": [
             "-c",
-            "sandbox_permissions=[\"disk-full-read-access\",\"network-full-access\"]",
-            "-c",
             "features.apps=false"
           ],
           "auto_compact_tokens": null,
@@ -784,8 +782,6 @@
       },
       "args": {
         "value": [
-          "-c",
-          "sandbox_permissions=[\"disk-full-read-access\",\"network-full-access\"]",
           "-c",
           "features.apps=false"
         ]
