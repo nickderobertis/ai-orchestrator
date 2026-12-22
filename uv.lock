@@ -44,7 +44,7 @@ requires-dist = [
     { name = "llmlint-cli", specifier = "==0.4.20" },
     { name = "oneagentgraph-cli", specifier = "==0.21.1" },
     { name = "oneanonymizer-cli", specifier = "==0.1.2" },
-    { name = "onebudgetspec-cli", specifier = "==0.3.0" },
+    { name = "onebudgetspec-cli", specifier = "==0.3.4" },
     { name = "onefollowup-cli", specifier = "==0.26.0" },
     { name = "oneharness-cli", specifier = "==0.40.1" },
     { name = "onejudge", specifier = "==0.29.1" },
@@ -60,7 +60,7 @@ dev = [
     { name = "fonttools", specifier = "==4.69.1" },
     { name = "jsonschema", specifier = ">=4.26" },
     { name = "mypy", specifier = ">=1.11" },
-    { name = "onebudgetspec-sdk", specifier = "==0.3.0" },
+    { name = "onebudgetspec-sdk", specifier = "==0.3.4" },
     { name = "packaging", specifier = ">=24" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-cov", specifier = ">=5.0" },
@@ -424,19 +424,19 @@ wheels = [
 
 [[package]]
 name = "onebudgetspec-cli"
-version = "0.3.0"
+version = "0.3.4"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/53/88/db7bc418dc948647b6438988bce99de58b6b108995e336e5567764b85b42/onebudgetspec_cli-0.3.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:07662bf7c082036263892d13449c22537172a599b15722a2df955fa70eee44a0", size = 2016244, upload-time = "2026-12-09T12:48:10.677Z" },
-    { url = "https://files.pythonhosted.org/packages/18/07/a85bb5679e867a20e1d6957572711fa1ab193c4adbabd292bd7159cd7886/onebudgetspec_cli-0.3.0-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:b7ac28591f93df2eabc376dec132dbd1195a55cbdd7d1be9241440572250cbd1", size = 2075575, upload-time = "2026-12-09T12:48:11.851Z" },
-    { url = "https://files.pythonhosted.org/packages/97/42/ce7d3cddfa48c81772de38b30e745c90aef5e4c79bb430f9429fcb8a0cb3/onebudgetspec_cli-0.3.0-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:d008416d0e2876cb35489f1919fc67da8eb2f58134a151b10ea820aefaf05087", size = 2240040, upload-time = "2026-12-09T12:48:13.531Z" },
-    { url = "https://files.pythonhosted.org/packages/1d/58/74b7f623ea0855b593a34936dc56abfdf12df7617b4264b0720735d3e3a7/onebudgetspec_cli-0.3.0-py3-none-win_amd64.whl", hash = "sha256:62605fad242f5aa78fd39dd60efa1b7b9928289581a517f7b1a83b1ef007d19d", size = 2165228, upload-time = "2026-12-09T12:48:14.892Z" },
-    { url = "https://files.pythonhosted.org/packages/97/98/536255e8f829354b78444bfef39159413ab344c6a361afe7f1f0ecc52f40/onebudgetspec_cli-0.3.0-py3-none-win_arm64.whl", hash = "sha256:1777d47c18a492876e509230d9169f1faa459acd773b4797ae49c1e2e2b1cac4", size = 2011571, upload-time = "2026-12-09T12:48:16.516Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/a8/c8f56b4da449faef2d392a0aebdf05efb975ede55765bda91134090484a9/onebudgetspec_cli-0.3.4-py3-none-macosx_11_0_arm64.whl", hash = "sha256:3f5fdc9c84e7b2e7e053855a61ba423ca7e1a6c5b1fa0124ce30d175506f4e8e", size = 3188609, upload-time = "2026-12-22T15:12:32.464Z" },
+    { url = "https://files.pythonhosted.org/packages/96/36/b1d265c29bbb7e5723ab0c5aba78fe3cc407af3b9f6d33726bc90b2f6e51/onebudgetspec_cli-0.3.4-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:2f940e99c3392bd34839c380b7b2c4af46e1c31913b09253e0661fa952ea692a", size = 3261997, upload-time = "2026-12-22T15:12:33.888Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/a1/f1ed321ccd6013a093632c08cebb7137cc8340b2d234f64c7782ad663584/onebudgetspec_cli-0.3.4-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:ca05acebe526c76e878ea8847789d3b1ac41f6c0074d6ddd70b248331b13fc96", size = 3477801, upload-time = "2026-12-22T15:12:35.436Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/9c/0549beb8084c7d3eee14073e413f24b86d4d7a390b30072cd7b410e2d210/onebudgetspec_cli-0.3.4-py3-none-win_amd64.whl", hash = "sha256:2a89575d7c171ebd126b8e6bc8202ea3d263d3166d4369a47662a6308ec26b53", size = 3511796, upload-time = "2026-12-22T15:12:36.634Z" },
+    { url = "https://files.pythonhosted.org/packages/70/05/e0084b38566e39814b4b7a69e18fe505ef8d12f787eb49f4de45418e0a3c/onebudgetspec_cli-0.3.4-py3-none-win_arm64.whl", hash = "sha256:6e64b963d7c1d61d93937f8fb54ab4ab6fa0a633427f20787c1caabace34e074", size = 3284930, upload-time = "2026-12-22T15:12:38.04Z" },
 ]
 
 [[package]]
 name = "onebudgetspec-sdk"
-version = "0.3.0"
+version = "0.3.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
@@ -445,7 +445,7 @@ dependencies = [
     { name = "typing-extensions" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a4/e3/cf3b14fd6ea1f377de732c2c96e3530c52bd9c474e1a6d6096ada336d9b2/onebudgetspec_sdk-0.3.0-py3-none-any.whl", hash = "sha256:22b3283138439426e4ab011468db10d9b7ea5db1851a4ec8c0f784ca33c89be9", size = 27767, upload-time = "2026-12-09T12:47:21.773Z" },
+    { url = "https://files.pythonhosted.org/packages/58/77/a7c96771f29e8b90ddc473ef9dabab38df68512f1ca12db6c2aba1a242b8/onebudgetspec_sdk-0.3.4-py3-none-any.whl", hash = "sha256:0d548f939fc5153ac4a45bf1fabaa13bd8a00bfc964f479b5c7c9088d2f9f426", size = 92805, upload-time = "2026-12-22T15:11:42.509Z" },
 ]
 
 [[package]]
