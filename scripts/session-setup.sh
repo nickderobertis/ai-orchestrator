@@ -109,6 +109,15 @@ readonly NODE_BIN="$HOME/.local/node/bin"   # npm global prefix (codex lands her
 readonly PROJECT_VENV_BIN="$REPO_ROOT/.venv/bin"
 readonly NODE_MODULES_BIN="$REPO_ROOT/node_modules/.bin"
 export PATH="$PROJECT_VENV_BIN:$BIN_DIR:$CARGO_BIN:$NODE_BIN:$PATH"
+# onevcs's `gh` usage shim, once `just github-usage-install` has written it there, goes in
+# front of `$BIN_DIR`, where this host's real `gh` lives, so every `gh` an agent session runs
+# is recorded (docs/host-setup.md, "GitHub usage"). The same directory
+# `scripts/github-usage.sh` installs into, and `tests/test_session_setup.py` and
+# `tests/e2e/github_usage` hold each to it.
+readonly USAGE_SHIM_DIR="${ONEVCS_USAGE_SHIM_DIR:-$HOME/.local/share/onevcs/shim}"
+if [ -d "$USAGE_SHIM_DIR" ]; then
+  export PATH="$USAGE_SHIM_DIR:$PATH"
+fi
 
 log() { printf 'session-setup: %s\n' "$*" >&2; }
 

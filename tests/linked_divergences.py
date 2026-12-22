@@ -39,15 +39,6 @@ ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
 #: `RECONCILED_FAMILIES` keys it, and the plan store onefollowup links under
 #: `ONEFOLLOWUP_PLAN_STORE`.
 DECLARED_DIVERGENCES: dict[str, Divergence] = {
-    "onetaskgraph": Divergence(
-        linked="0.20.3",
-        pinned="0.20.4",
-        because=(
-            "scripts/design-approval.sh runs the host's onetaskgraph CLI and needs 0.20.4 "
-            "to record an approval on Linear, which refuses a new comment thread on a "
-            "document; adopting an engine linking onetaskgraph 0.20.4 retires this divergence"
-        ),
-    ),
     "oneagentgraph": Divergence(
         linked="0.21.0",
         pinned="0.21.1",
@@ -68,14 +59,14 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
     # onefollowup links its own plan store rather than the engine's: keyed by the linking
     # tool and the family, so `tests/test_linked_libraries.py`'s onefollowup gate reads it.
     ONEFOLLOWUP_PLAN_STORE: Divergence(
-        linked="0.18.5",
-        pinned="0.20.4",
+        linked="0.21.0",
+        pinned="0.21.1",
         because=(
-            "onefollowup-cli 0.24.0 links onetaskgraph 0.18.5, while this host needs "
-            "0.20.4 to record approvals of Linear documents, preserve reviews across "
-            "tracker presentation rewrites and review board-only plans across hosts; a "
-            "onefollowup-cli release linking onetaskgraph 0.20.4, adopted between runs, "
-            "retires it"
+            "onefollowup-cli 0.26.0 links onetaskgraph 0.21.0, which already records the "
+            "board source's GitHub requests (onetaskgraph #4248), while the engine and this "
+            "host's plan-store CLI are at 0.21.1, whose only further change is the board-copy "
+            "fill that let the release publish (onetaskgraph #4253); a onefollowup-cli "
+            "release linking onetaskgraph 0.21.1, adopted between runs, retires it"
         ),
     ),
 }

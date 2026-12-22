@@ -872,17 +872,16 @@ the gitignored root `.env`; a dispatch is handed none of them.
 ### Supervising
 
 `just runs`, `just status`, `just host`, `just results`, `just transcript`, and `just
-agents` are how a run is read. Read the **side** a failed node died on before its identity, because the chains
+agents` are how a run is read, and change no record of it. Read the **side** a failed node died on before its identity, because the chains
 prefer different identities, and a `journal:` line as the one that makes the rest
 unprovable. `just status` and `just host` print the engine's `free space:` line for every
 filesystem a run writes to, `--providers` or not — read it, and leave a filling disk to
 whoever fills it. A run settled with every node done has its dispatch scratch removed; one
 that ended otherwise or paused keeps it, and `just status` and `just results` print a
 `scratch kept:` line naming its size, which `node_modules/.bin/onepipeline scratch discard
-<run-id>` removes once it ends. A run's journal records each dispatch's tool
-calls and outputs as references into the oneharness history store, which outlives the
-worktree; `just transcript` renders them when a node's report seems to lack its evidence.
-These views change no run record.
+<run-id>` removes once it ends. `just transcript` renders a dispatch's tool calls and
+outputs from the oneharness history store, which outlives the worktree, when a node's
+report lacks its evidence.
 
 **Only a person deletes oneharness history files**, by running `oneharness history clear
 --yes`; no recipe, script or hook here does, and
@@ -893,10 +892,10 @@ run journal's transcript reference resolves in that store.
 live process references; read each one's "Families not examined" before its reclaimed
 figure. Never keep an engine's process alive past a kill with `nohup` or `setsid` by hand.
 
-`just smoke` spends one real agent-harness turn and is deliberately outside `just
-gate`; the pre-push hook runs it only when the pushed diff touches the harness routing
-files and scripts (`scripts/pre-push-smoke-needed.sh --print-paths` is the list). A candidate that refused the turn with a
-classified `quota` or `auth` failure is the chain working.
+**Read GitHub quota with [`just github-usage`](docs/host-setup.md#github-usage)**, never by polling.
+
+A `just smoke` candidate that refused its turn with a classified `quota` or `auth` failure
+is the chain working.
 
 ### The checks
 

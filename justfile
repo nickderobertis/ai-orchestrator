@@ -49,7 +49,8 @@ default:
 # whatever it does not name. Nothing past these two installs: `scripts/nx.sh` runs the
 # `bootstrap` targets and heals nothing.
 #
-# Last, after everything else is provisioned, `phi-plugins` installs oneanonymizer's
+# Then `github-usage-install` puts onevcs's `gh` usage shim in front of this host's real
+# `gh`. Last, after everything else is provisioned, `phi-plugins` installs oneanonymizer's
 # detector plugins for the `phi` domain, or reports a host not set up for it as not ready.
 # llmlint: ignore[changed_behavior_has_e2e] This provisioning journey is run on every clean-clone bootstrap; recursively bootstrapping from its own e2e would replace the active test environment.
 bootstrap:
@@ -60,6 +61,7 @@ bootstrap:
     git config core.hooksPath .githooks
     # Allow local-mode lifecycle pushes into this non-bare checkout.
     git config receive.denyCurrentBranch updateInstead
+    just github-usage-install --bootstrap
     just phi-plugins
 
 # Install oneanonymizer's `presidio` and `stanford` plugins into the host's one plugin
@@ -67,6 +69,25 @@ bootstrap:
 # (docs/phi-domain.md); `just bootstrap`'s last step, and idempotent.
 phi-plugins:
     @./scripts/phi-plugins.sh
+
+# Write onevcs's `gh` usage shim, which records every request a `gh` call makes in this
+# host's own store, into `~/.local/share/onevcs/shim`, and put that
+# directory first on PATH in `~/.profile` and `~/.bashrc` (docs/host-setup.md, "GitHub
+# usage"); `just bootstrap`'s step, and idempotent. It schedules nothing and makes no
+# GitHub request. `--bootstrap` reports a host not ready to install and lets it continue.
+github-usage-install *args:
+    @./scripts/github-usage.sh install "$@"
+
+# Where a rate-limit window's GitHub requests went: `onevcs usage report` with the
+# arguments given, such as `--window last-exhausted`, `--by manager-session` or
+# `--ci registered` (docs/host-setup.md, "GitHub usage").
+# llmlint: ignore[tool_output_is_signal] the report is what an operator runs this for.
+github-usage *args:
+    @"{{repo_root}}/.venv/bin/onevcs" usage report "$@"
+
+# Remove what `github-usage-install` wrote: the shim and its marked PATH lines, nothing else.
+github-usage-uninstall:
+    @./scripts/github-usage.sh uninstall
 
 # Full quality gate: format check, lint, type check, persona validation, tests
 # (unit + e2e, coverage enforced), and budgets. Must pass before any commit.

@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import NamedTuple, NewType, TypedDict, cast
 
 import pytest
+import yaml
 from fake_backend import (
     AGENT_DELAY_ENV,
     RUN_ON_MARKER_ENV,
@@ -112,6 +113,15 @@ EXECUTION_ALIAS = "execution"
 #: so the holder is live for every launch below; the fixture stops every run it started.
 HELD_SECONDS = 600
 PATIENCE_SECONDS = 240
+#: The journal record the engine writes once a run-end hook has exited, and the bound on
+#: waiting for it: the `hook_timeout` of the launch config `just orchestrate` names, past
+#: which the engine ends the hook itself.
+RUN_HOOK_FINISHED = "run-hook-finished"
+HOOK_SECONDS = int(
+    yaml.safe_load((REPO_ROOT / "config" / "onepipeline.launch.yaml").read_text(encoding="utf-8"))[
+        "hook_timeout"
+    ]
+)
 
 REFUSED = 2
 #: The refusal's opening, as the engine writes it — `tests/test_engine_contracts.py`
@@ -477,6 +487,16 @@ def released(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         yield Released(scratch, gate)
     finally:
         (gate / TURN_GATE_RELEASED).touch()
+        # A holder that settled fires the run-end hook, whose `just follow-ups` writes its
+        # loader to a temporary file and removes it on exit. `just stop` ends the run's whole
+        # tree, a hook still running included, before that removal runs, so the stop waits
+        # for the journal's record that the hook finished.
+        if _about(scratch.root, RELEASED_RUN, "node-settled", HOLDING_NODE):
+            _until(
+                "the released holder's run-end hook to finish",
+                lambda: _records(scratch.root, RELEASED_RUN, RUN_HOOK_FINISHED) or None,
+                seconds=HOOK_SECONDS,
+            )
         _just("stop", RELEASED_RUN, environment=scratch.environment, seconds=120)
 
 

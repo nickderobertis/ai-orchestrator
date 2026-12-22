@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 import shutil
 import subprocess
 import tomllib
@@ -957,6 +958,45 @@ def test_persist_session_env_writes_worker_sandbox_environment_once(tmp_path: Pa
     assert f"{tmp_path}/.local/node/bin" in lines[0]
 
 
+@pytest.mark.parametrize(("installed", "overridden"), [(True, False), (False, False), (True, True)])
+def test_the_gh_usage_shim_goes_ahead_of_the_real_gh_on_a_sessions_path(
+    tmp_path: Path, installed: bool, overridden: bool
+) -> None:
+    """Once `just github-usage-install` has written the shim, every agent session's persisted
+    PATH names its directory — `ONEVCS_USAGE_SHIM_DIR` when exported — ahead of
+    `~/.local/bin`, where this host's real `gh` lives; a host without it gets no such entry."""
+    default = tmp_path / ".local" / "share" / "onevcs" / "shim"
+    shim_directory = tmp_path / "custom-shim" if overridden else default
+    if installed:
+        shim_directory.mkdir(parents=True)
+        (shim_directory / "gh").write_text("#!/bin/sh\n", encoding="utf-8")
+    env_file = tmp_path / "claude-env"
+    environment = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "CLAUDE_ENV_FILE": str(env_file)}
+    if overridden:
+        environment["ONEVCS_USAGE_SHIM_DIR"] = str(shim_directory)
+
+    proc = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source "$1"; persist_session_env',
+            "test-shim",
+            str(_setup_script(tmp_path)),
+        ],
+        text=True,
+        capture_output=True,
+        env=environment,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    (line,) = env_file.read_text(encoding="utf-8").splitlines()
+    entries = shlex.split(line.removeprefix("export PATH="))[0].split(":")
+    assert (str(shim_directory) in entries) is installed, entries
+    assert str(default) not in entries or not overridden, entries
+    if installed:
+        assert entries.index(str(shim_directory)) < entries.index(f"{tmp_path}/.local/bin")
+
+
 @pytest.mark.parametrize("identity_directory", [".claude-alt2", ".claude-alt3", ".claude-alt4"])
 def test_persist_session_env_creates_the_first_sessions_absent_parent(
     tmp_path: Path, identity_directory: str
@@ -1668,7 +1708,10 @@ def test_concurrent_starts_rotate_the_record_once_and_lose_no_line(tmp_path: Pat
     assert rotated.startswith(prefill)
     allowance = (CONCURRENT_STARTS * (len(SESSION_STEPS) + 10) + 2) * LINE_BYTES
     lines = []
-    for name in files:
+    # Oldest file first: stamps are to the millisecond, so a start's `begin` in the rotated
+    # file and its first `step` in the new one can tie, and the stable sort below keeps them
+    # in the order they were read.
+    for name in reversed(files):
         assert (record / name).stat().st_size <= CONCURRENT_CAP + allowance
         lines += [line for line in _record(tmp_path, name) if line.pid != 1]
     setups = {start.pid for start in starts}

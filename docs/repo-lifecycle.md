@@ -13,7 +13,7 @@ onejudge dispatch mechanics are in [onejudge-integration.md](./onejudge-integrat
 Everything below about engine behaviour was read out of the engines' own source
 rather than remembered, and the load-bearing part of it — [the outcome
 vocabulary](#the-outcome-vocabulary-is-closed-and-it-is-this) — is reconciled against
-that source on every `just check` rather than restated: **`onepipeline` v0.139.1**
+that source on every `just check` rather than restated: **`onepipeline` v0.139.2**
 (`config/onepipeline.version`) and **`onevcs` 0.76.2**, read from the SBOM the installed engine's npm platform package ships. That is the copy a dispatched lifecycle node publishes through
 and the copy `just publish-branch`, `just repo-recover` and `just integrate` land
 through, since all three run the engine's own landing verbs, each supervised as its
@@ -429,7 +429,7 @@ and the host CLI stays at 0.73.5; the store schema is version 7 at both 0.73.7 a
 0.73.5, so this adoption migrates no shared registry.
 The adoption after that moves the read API alone to 0.101.0, linking engine 0.135.1, whose
 navigation draws a plan's planning runs under the plan's one project row and whose
-project page lists the plan's registered outputs. The dispatching engine is 0.139.1,
+project page lists the plan's registered outputs. The dispatching engine is 0.139.2,
 whose events schema 2.16.0 adds only optional properties to the reader engine's
 2.15.0. The divergence gate preserves every known schema and constraint, and the
 takeover journey serves the new records through the installed API. The browser
@@ -441,6 +441,12 @@ on and removes old-format cache files, and moves the host `onevcs` CLI to the sa
 The store schema is version 7 at both 0.73.8 and 0.76.2, so neither copy migrates the
 registry the other reads. Its events schema is byte-identical to 0.139.0's, so the read
 API divergence is restated against 0.139.1 unchanged.
+The adoption after that moves the engine to 0.139.2, which labels every GitHub call it
+and its dispatches make with their run, flow, node and manager session, and links
+onetaskgraph 0.21.1, whose board source records each GitHub request it sends; the host
+plan-store CLI moves to the same 0.21.1 and `onefollowup` to 0.26.0. Its events schema is
+byte-identical to 0.139.1's, so the read API divergence is restated against 0.139.2
+unchanged.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
@@ -1253,7 +1259,7 @@ gate-skipping switch to inherit. The `Node` schema is `deny_unknown_fields`, so
 `recorded_gate`, `verify_cmd`, `skip_verify`, and `no_identity_gate` are not
 "accepted and ignored" — a plan carrying any of them is **refused while it loads**. `verify_via_ci` was the one
 survivor and is no longer even that: it is not a field of `Node` on onepipeline
-v0.139.1 and is refused **by its own name**, at every schema version and on a live
+v0.139.2 and is refused **by its own name**, at every schema version and on a live
 edit's `add` alike, because a plan's author has to act on the field rather than on
 a version number. The refusal says where what it asked for went, which is the whole
 of the change: nothing ever read the flag, and the host's own required checks are
@@ -2472,7 +2478,7 @@ warn on the node — `onepipeline: node '<id>': … so it publishes with no body
 publish with no body at all. There is no deterministic body it falls back to and no
 retry of the graph run.
 
-**It is not silent either, on the adopted onepipeline 0.139.1.** Where a drafting
+**It is not silent either, on the adopted onepipeline 0.139.2.** Where a drafting
 dispatch was *configured and attempted* and produced no body, the run records a
 `body-not-drafted` event against the node carrying `ending` and `detail`, and the
 same `detail` lands on the node's own settlement — after the publication's reason
@@ -2549,7 +2555,7 @@ goes when the session does.
 **A pause pushes nothing and opens nothing.** The conclusion is unchanged and the
 reason it used to rest on is gone: both engines now have a draft change request —
 `onevcs` 0.76.2 answers `PublishOutcome::ChangeDraft`, *"change request open as a draft
-… which cannot land while it is one"*, and `onepipeline` v0.139.1 settles the node that
+… which cannot land while it is one"*, and `onepipeline` v0.139.2 settles the node that
 made one `complete-but-draft` where a release is awaited — so "no notion of one" is no
 longer why. A draft is a **publication** outcome, reached once the last step has settled and
 the publication starts, because a release the node adopted early has not happened yet,
@@ -3304,7 +3310,7 @@ exist.
 **The cost analysis that used to follow this section has been removed rather than
 corrected.** It measured a Python lifecycle implementation that no longer exists —
 `run_repo_task`, `MAX_AUTOMATIC_STEP_RESUMES`, `terminate_process_group`, and every
-journey it named are absent from `onepipeline` v0.139.1 — so every number in it was a
+journey it named are absent from `onepipeline` v0.139.2 — so every number in it was a
 measurement of something else. The one part of it that still holds is the shape:
 **read a journey's price as its number of dispatches times the price of one**, since
 the clone, the worktree, the commit and the push are not the cost and never were.

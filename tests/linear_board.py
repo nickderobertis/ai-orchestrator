@@ -572,6 +572,11 @@ class LinearBoard:
         self._limited_for_ms: int | None = None
         self._limited_until_ms: int | None = None
         self._listings_miss = False
+        #: The team key a source's `config.team` names, which this board's one team carries.
+        self._team_key = "SYN"
+        #: Each project a source's `config.project` names, which onetaskgraph 0.21 reads
+        #: before it writes, and which this board holds in its one team.
+        self._configured_projects: set[NativeId] = set()
         self._lock = threading.RLock()
 
     def environment(
@@ -587,6 +592,12 @@ class LinearBoard:
         key = settings.get(prefix + "api_key_env")
         if not isinstance(key, str):
             raise ValueError(f"{source} has no resolved api_key_env")
+        team = settings.get(prefix + "team")
+        if isinstance(team, str):
+            self._team_key = team
+        project = settings.get(prefix + "project")
+        if isinstance(project, str):
+            self._configured_projects.add(NativeId(project))
         mapping = settings.get(prefix + "status_mapping", {})
         for kind, target in (("task", self._states), ("project", self._statuses)):
             names: list[str] = []
@@ -1057,6 +1068,30 @@ class LinearBoard:
         match operation:
             case "organization":
                 return resolution
+            case "teams":
+                # onetaskgraph 0.21's `sources fields` finds the configured team by key, with
+                # the parents whose statuses it may inherit, before it reads or writes states.
+                # This board is one top-level team holding its own statuses.
+                team = {
+                    "id": "synthetic-team",
+                    "key": self._team_key,
+                    "name": "Synthetic team",
+                    "inheritWorkflowStatuses": False,
+                    "parent": None,
+                    "states": _connection([asdict(state) for state in self._states]),
+                }
+                return {operation: _connection([team])}
+            case "project" if (
+                variables.get("id") in self._configured_projects
+                and variables.get("id") not in self._projects
+            ):
+                # The project a source's configuration names, read for the teams it belongs to.
+                return {
+                    operation: {
+                        "id": variables["id"],
+                        "teams": _connection([{"id": "synthetic-team", "key": self._team_key}]),
+                    }
+                }
             case "originIssues":
                 # onetaskgraph 0.12.5's batched read ahead of a copy's lookups by origin:
                 # the `issues` and `projects` connections, aliased, beside the resolution

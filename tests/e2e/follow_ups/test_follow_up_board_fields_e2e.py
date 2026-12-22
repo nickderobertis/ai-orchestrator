@@ -735,6 +735,10 @@ def _wired(root: Path, destination: Destination) -> Iterator[Wired]:
                 {
                     prefix + "api_key_env": LINEAR_KEY_ENV,
                     prefix + "status_mapping": linear["status_mapping"],
+                    # llmlint: ignore-block[e2e_not_mocked] Linear is a third-party service no journey may write to, so `tests/linear_board.py` stands in for it at its GraphQL wire, as it does for every Linear journey here; these two lines only hand that wire the team and project this store configures, which onetaskgraph 0.21 reads before `sources fields` writes.  # noqa: E501 - a directive is one line
+                    prefix + "team": linear["team"],
+                    prefix + "project": linear["project"],
+                    # llmlint: ignore-end[e2e_not_mocked]
                 },
             )
         wired = Wired(environment, store, destination, tracker if destination == LINEAR else None)

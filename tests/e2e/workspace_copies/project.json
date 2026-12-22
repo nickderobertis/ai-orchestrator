@@ -46,6 +46,7 @@
       "{workspaceRoot}/scripts/comparison-base.sh",
       "{workspaceRoot}/scripts/credentials-env.sh",
       "{workspaceRoot}/scripts/coverage-total.sh",
+      "{workspaceRoot}/scripts/github-usage.sh",
       "{workspaceRoot}/scripts/install-lock.sh",
       "{workspaceRoot}/scripts/nx-selection.sh",
       "{workspaceRoot}/scripts/nx.sh",

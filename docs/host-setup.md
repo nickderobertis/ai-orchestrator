@@ -25,7 +25,9 @@ logins](#4-the-eight-harness-logins) applies.
    `commit-msg` subject policy, since the setting names the whole directory,
 5. `git config receive.denyCurrentBranch updateInstead` — lets a local-mode
    lifecycle push land in this non-bare checkout,
-6. last, `just phi-plugins` — installs `oneanonymizer`'s `presidio` and `stanford` plugins
+6. `just github-usage-install` — puts onevcs's `gh` usage shim first on this host's PATH
+   ([GitHub usage](#github-usage)),
+7. last, `just phi-plugins` — installs `oneanonymizer`'s `presidio` and `stanford` plugins
    into the host's one plugin directory, which every `phi` scan only reads.
 
 `scripts/session-setup.sh` also runs on every Claude Code SessionStart hook, and is
@@ -63,6 +65,63 @@ idempotent. It:
 
 What automation cannot do is authenticate an account, install allowlister, or rebuild the per-machine repository registry. That is
 exactly what the rest of this document is.
+
+### GitHub usage
+
+This host makes most of the account's GitHub requests, so it records each one where it is
+made. **What is recorded**: every request a `gh` call makes, through onevcs's shim, and every
+request the engine, the plan store and onefollowup send, which their pinned releases record
+themselves — each one line in this host's own store under `$ONEVCS_HOME/usage` (where
+`ONEVCS_USAGE_DIR` points, when set): its tool and caller, route and repository, outcome, the
+fingerprint and type of the credential it used, the manager session it ran under, and the
+account's `core` or `graphql` reading GitHub returned on that response. Recording spends no
+GitHub request, nothing installed here runs on a schedule, and compaction starts itself from
+any recording onevcs process.
+
+**The install** is `just github-usage-install`, a step of `just bootstrap`, and idempotent:
+`onevcs usage shim install` writes the shim to `~/.local/share/onevcs/shim/gh`
+(`ONEVCS_USAGE_SHIM_DIR` names another directory), and one marked line in `~/.profile` and
+one in `~/.bashrc` put that directory first on PATH. That is what reaches all three PATHs a
+`gh` runs under here: a login shell, whose `~/.profile` puts `~/.local/bin` — where this
+host's real `gh` lives — first, so the line follows it; an interactive shell, through
+`~/.bashrc`; and every agent session, whose PATH `scripts/session-setup.sh` rebuilds with
+`~/.local/bin` first, so it puts the shim directory ahead of that. **A cron job is not
+covered**: cron's default environment is `PATH=/usr/bin:/bin`, which only root can write
+to, so a cron job that should be recorded sets `PATH=$HOME/.local/share/onevcs/shim:...`
+first on its own line. The shim runs the `onevcs` of the canonical checkout by its absolute
+path, so the install refuses one missing or off `config/onevcs.version`; run it from any
+checkout, after the canonical one is bootstrapped.
+
+**Reading it** is `just github-usage`, which is `onevcs usage report` with the arguments
+given:
+
+- `just github-usage --window last-exhausted` — where the last window that ran out went;
+  `--window current`, an epoch second it resets at, or `<from>..<to>` name others;
+- `--by manager-session` — each manager session's share: its own commands and recipes and
+  the runs it launched, which carry the session that launched them;
+- `--ci registered` (or `--ci <owner/name>`) — adds the CI jobs' records, each job's kept in
+  its own log and workflow artifact;
+- `--json` — the versioned object.
+
+The account's total is read from the recorded calls themselves, from the readings GitHub
+returned on them, so an hour in which this host made no call has no reading here. Another
+machine's records stay on that machine: run the report there.
+
+<!-- llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] The task adopting the usage shim requires this page to state what a report costs, since that cost is what the user asked to keep small. The two bounds `onevcs usage report --help` states at the pin, three lookups per token and 60 requests for `--ci`, are reconciled against the installed onevcs by `tests/e2e/github_usage/test_github_usage_recipes.py`; the retry interval and the per-repository figures are onevcs's design figures, which no command of the pinned release prints. -->
+**What a report costs.** A report reading this host's store spends nothing, except that the
+first time it meets a token this host recorded it spends one request to learn its account,
+trying again at least an hour later only where GitHub refused it for quota or did not
+answer, at most 3 times ever for one token. A token the report cannot read stays apart under
+its fingerprint, with a range for any remainder it could change, until a report is run once
+with that token in `GH_TOKEN`. Beyond that only a report asked with `--ci` spends any: 2 to
+3 requests for one repository, about 38 for all registered ones over an ordinary hour, at
+most 60, and none for an ended window asked about again, whose listing it keeps.
+<!-- llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate] -->
+
+**Bypassing it**: `ONEVCS_USAGE_DISABLE=1` for one command, or the real `gh` by its absolute
+path (`~/.local/bin/gh` here). **Removing it**: `just github-usage-uninstall` deletes the
+shim (`onevcs usage shim remove`) and exactly the two marked lines, and nothing else; the
+records stay in the store.
 
 ### The host sweep: detached, one at a time, once an hour
 
@@ -829,6 +888,7 @@ just gate
 - [ ] `gh auth login`; global git `user.name` and `user.email`
 - [ ] canonical checkout **and** isolated safety clone; `just bootstrap` in the canonical one
 - [ ] all eight harness identities logged in
+- [ ] `which gh` in a new shell names `~/.local/share/onevcs/shim/gh`
 - [ ] allowlister installed and its codex hook wired
 - [ ] Codex's `hooks` feature enabled (`codex features list`), so your Codex sessions record
       themselves

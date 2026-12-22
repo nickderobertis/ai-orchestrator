@@ -232,6 +232,8 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
         "codex-alt-home.sh",
         "claude-alt-config-dir.sh",
         "credentials-env.sh",
+        # `just bootstrap`'s usage step, which reports a copy with no origin as not ready.
+        "github-usage.sh",
         # `just bootstrap`'s last step, and the helper naming the plugin directory it fills.
         "phi-plugins.sh",
         "phi-sealed-env.sh",
