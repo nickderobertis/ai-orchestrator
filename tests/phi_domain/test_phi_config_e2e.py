@@ -87,7 +87,7 @@ GRANTED_VARIABLE = re.compile(r"Bash\(\$(?P<name>[A-Z_][A-Z0-9_]*):\*\)")
 
 EXPORT_KINDS = ("branch", "question", "proposal", "reply", "follow-up")
 TWINS = {
-    "claude-code:api-key": "claude-opus-5-5",
+    "claude-code:api-key": "claude-opus-5-6",
     "claude-code:api-key-sonnet": "claude-sonnet-5",
     "codex:api-key": "gpt-6.1-sol",
 }

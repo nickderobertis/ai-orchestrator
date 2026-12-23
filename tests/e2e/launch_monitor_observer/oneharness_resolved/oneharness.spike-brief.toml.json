@@ -329,7 +329,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -375,7 +375,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -421,7 +421,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -467,7 +467,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -540,7 +540,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -671,7 +671,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -717,7 +717,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null

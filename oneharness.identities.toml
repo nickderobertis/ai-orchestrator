@@ -125,7 +125,7 @@ env = { IS_SANDBOX = "1" }
 # `oneharness config` reporting the tier from the variant. The two roles that run
 # their Claude identities on the cheaper supervisor tier restate it, and say why.
 [harness.claude-code.variant.alternate]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_ALT_CONFIG_DIR" }
 billing = "subscription"
 # Subscription auth must not be shadowed by ambient API or OAuth credentials.
@@ -149,7 +149,7 @@ unset_env = [
 # that directory. tests/e2e/launch_monitor_observer/test_oneharness_timeout_e2e.py holds every role's chain
 # as the real CLI resolves it.
 [harness.claude-code.variant.alternate2]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_ALT2_CONFIG_DIR" }
 billing = "subscription"
 unset_env = [
@@ -169,7 +169,7 @@ unset_env = [
 # is spent before the backup and primary reserves. Like the second, a host that never
 # authenticated it reports `failure_kind: "auth"` and falls through.
 [harness.claude-code.variant.alternate3]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_ALT3_CONFIG_DIR" }
 billing = "subscription"
 unset_env = [
@@ -188,7 +188,7 @@ unset_env = [
 # The fourth alternate Claude subscription, placed directly after the third for the same
 # reason and falling through the same way on a host that never authenticated it.
 [harness.claude-code.variant.alternate4]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_ALT4_CONFIG_DIR" }
 billing = "subscription"
 unset_env = [
@@ -210,7 +210,7 @@ unset_env = [
 # host that never logged it in reports `failure_kind: "auth"` and falls through, so the
 # candidate costs nothing until then.
 [harness.claude-code.variant.primary-backup]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_PRIMARY_BACKUP_CONFIG_DIR" }
 billing = "subscription"
 unset_env = [
@@ -232,7 +232,7 @@ unset_env = [
 # higher-precedence credential selector is masked, so this identity can never run as
 # another account.
 [harness.claude-code.variant.primary]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 env_from = { CLAUDE_CONFIG_DIR = "ORCHESTRATOR_CLAUDE_PRIMARY_CONFIG_DIR" }
 billing = "subscription"
 unset_env = [
@@ -272,7 +272,7 @@ unset_env = [
 # because a sealed `read-only` run grants nothing else (manager ruling c205.0).
 # docs/phi-domain.md is the host's account of the domain; tests/phi_domain holds it.
 [harness.claude-code.variant.api-key]
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 billing = "api-key"
 cleared_domains = ["phi"]
 env_from = { ANTHROPIC_API_KEY = "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY" }

@@ -9,7 +9,7 @@
     "candidates": [
       {
         "harness": "claude-code",
-        "model": "claude-opus-5-5",
+        "model": "claude-opus-5-6",
         "settings": {
           "allowed_tools": [],
           "args": [],
@@ -357,7 +357,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -403,7 +403,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -449,7 +449,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -495,7 +495,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -568,7 +568,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -699,7 +699,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null
@@ -745,7 +745,7 @@
             }
           },
           "model": {
-            "value": "claude-opus-5-5"
+            "value": "claude-opus-5-6"
           },
           "reasoning": {
             "value": null

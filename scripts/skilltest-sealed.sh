@@ -97,7 +97,7 @@ initialized=$("$oneharness" domain init skilltest --config "$config" 2>&1) || {
 # The worker's two harnesses, each with its own model: skilltest runs every platform with
 # every model, so each pair is a run of its own. `tests/tree_scans/test_skills_scope.py` holds
 # them to the worker's identities.
-pairs=("claude-code claude-opus-5-5" "codex gpt-6.1-sol")
+pairs=("claude-code claude-opus-5-6" "codex gpt-6.1-sol")
 status=0
 for pair in "${pairs[@]}"; do
   read -r platform model <<<"$pair"
