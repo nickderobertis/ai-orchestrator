@@ -49,6 +49,14 @@
 # the refresh copies status alone. It is rendered after the task's body as the run's applied
 # record: criteria the run added by a live edit, part of its bar, with no ruling reference
 # expected and no restatement expected of the task's own text.
+#
+# That section's heading and opening, and in a live edit's composed task the engine's own
+# `### Amendment` heading, attribution and precedence sentence (up to the blank line its
+# clauses follow), are framing nobody authored, whose precedence sentence reads like a
+# revision narrative ("the contradicted one no longer binds"). So each is laid out inside an
+# llmlint ignore-block for `plan_describes_only_its_current_version` naming it applied-record
+# context, every judge is told so, and that check judges only the authored clauses after it
+# (ai-orchestrator#3145).
 # `ORCHESTRATOR_REVIEW_DESTINATION`, which `just review-plan` sets, names the configured source the review is run for: a link naming one copy is read
 # whatever destination is named; a link naming several is read at that destination's key
 # exactly, refused at exit 2 when it holds no such key; with no destination named every copy
@@ -112,7 +120,7 @@ plan_reviewer=graphs/../personas/planner.yaml
 # holds the names it uses to that declaration). `framing` is the
 # description judge's whole framing, which also says one task is never refused for a sibling's
 # defect, which the sibling's own judgment refuses.
-plan_document="The submitted response is the plan document itself and the whole of what its author produced. Judge that document under the existing plan-review bar; never ask its author to review it or supply a review or verdict. This is a plan document — a project's description or one of its tasks, or a live edit to one — reviewed under the plan-review bar before or during its delivery. It is not finished work. Its acceptance criteria state what its nodes will deliver, not work this review requires to be done. Its delivery state — task statuses, settlements, landings, change requests, open issues — is not judged. A task's own text is not expected to restate its amendment, the criteria its run added by a live edit, or to be rewritten to match it; where the two differ, the amendment binds. A criterion under \`### Merge-path-verified\` is satisfiable inside its dispatch: its bar is the check its \`Check:\` line names being committed and wired into the merge-path check named there, never that merge path passing, and the task's own worker usually writes that check, so it is never refused because its check does not exist yet or is not yet wired. Refuse one placed in the wrong group: a one-off proof, such as a measurement, a backfill or a check of current state, under \`### Merge-path-verified\`, or one whose named check, as the task describes it, would not assert the property it states."
+plan_document="The submitted response is the plan document itself and the whole of what its author produced. Judge that document under the existing plan-review bar; never ask its author to review it or supply a review or verdict. This is a plan document — a project's description or one of its tasks, or a live edit to one — reviewed under the plan-review bar before or during its delivery. It is not finished work. Its acceptance criteria state what its nodes will deliver, not work this review requires to be done. Its delivery state — task statuses, settlements, landings, change requests, open issues — is not judged. What this review encloses between an llmlint \`ignore-block\` comment for \`plan_describes_only_its_current_version\` and its \`ignore-end\` — an amendment's heading, the attribution and precedence sentences the engine opens it with, and this review's own opening of an amendment section — is applied-record context, written by the engine or this review rather than by the plan's author: it is never a revision narrative of the plan, and the current-version rule judges only the authored clauses after it and the task's own text. A task's own text is not expected to restate its amendment, the criteria its run added by a live edit, or to be rewritten to match it; where the two differ, the amendment binds. A criterion under \`### Merge-path-verified\` is satisfiable inside its dispatch: its bar is the check its \`Check:\` line names being committed and wired into the merge-path check named there, never that merge path passing, and the task's own worker usually writes that check, so it is never refused because its check does not exist yet or is not yet wired. Refuse one placed in the wrong group: a one-off proof, such as a measurement, a backfill or a check of current state, under \`### Merge-path-verified\`, or one whose named check, as the task describes it, would not assert the property it states."
 framing="$plan_document When the material under review is one task, judge that task alone: the plan's other files are context, and a defect in one of them is not this task's."
 # What a task's judge is told instead: to open the rest of the plan, named beside the task as
 # artifacts, so a task building what another provides, or conflicting with one, or serving no
@@ -216,6 +224,30 @@ native_file() {
     printf '%s/%s.md\n' "$2" "$native"
 }
 
+# The two lines an amendment's applied-record framing is laid out between (the header says why),
+# handed to jq as `$open` and `$close`. The marker is spelled in two halves so this file, which
+# this repository's own llmlint reads, holds no directive naming a rule only the checklist has.
+directive="llmlint"
+applied_open="<!-- $directive: ignore-block[plan_describes_only_its_current_version] Applied-record context: the run's framing of the amendment below, written by the engine or this review rather than by the plan's author, which describes no earlier version of the plan; the clauses after it are judged. -->"
+applied_close="<!-- $directive: ignore-end[plan_describes_only_its_current_version] -->"
+# The engine's `### Amendment` block in a composed task: its heading and the sentences it
+# opens with, up to the blank line its clauses follow, enclosed in those lines. Only the
+# engine's own opening is enclosed — the precedence sentence its amendments end their opening
+# with, after at most its attribution line — so a body whose heading opens any other way, or
+# has no blank line with text after it, is left as written and judged whole.
+# shellcheck disable=SC2016 # jq's own variables, expanded by jq rather than the shell.
+frame_amendment='def engine_opening: (length == 1 or (length == 2 and (.[0] | startswith("Ruling from the "))))
+        and (last | test("^(This node.s manager|The user) amended (its|this node.s) bar\\. .* the clause here wins and the contradicted one no longer binds\\.$"));
+    def framed: split("\n") as $lines
+    | ([$lines | to_entries[] | select(.value == "### Amendment") | .key] | first) as $heading
+    | if $heading == null then . else
+        $lines[$heading + 1:] as $rest
+        | ([range($rest | length) | select($rest[.] == "" and any($rest[. + 1:][]; . != ""))] | first) as $gap
+        | if $gap == null or ($rest[:$gap] | engine_opening | not) then . else
+            ($heading + 1 + $gap) as $end
+            | $lines[:$heading] + [$open] + $lines[$heading:$end] + [$close] + $lines[$end:] | join("\n")
+          end
+      end;'
 # A record's front matter, then its body, then any amendment passed; written through a
 # command substitution, which drops a body's trailing newlines, and ended with one. Only the
 # judged task's front matter opens with its `id`, the identity its framing names; every
@@ -223,11 +255,12 @@ native_file() {
 # shellcheck disable=SC2016 # jq's own variable, expanded by jq rather than the shell.
 compose='"---\n" + ({title, depends_on: (.depends_on | sort), metadata} | if $id != "" then {id: $id} + . else . end | tojson) + "\n---\n" + .body
     + (if $amendment != ""
-       then "\n\n## Amendment: criteria the run added to this task by a live edit\n\nThis is the run'"'"'s applied record, not a ruling this plan records: the run added these criteria to the task above by a live edit, and they are part of its bar as written. No ruling reference is expected of them, and their having none is no ground to refuse the task. The task'"'"'s own text is not expected to restate them:\n\n" + $amendment + "\n"
+       then "\n\n" + $open + "\n## Amendment: criteria the run added to this task by a live edit\n\nThis is the run'"'"'s applied record, not a ruling this plan records: the run added these criteria to the task above by a live edit, and they are part of its bar as written. No ruling reference is expected of them, and their having none is no ground to refuse the task. The task'"'"'s own text is not expected to restate them:\n" + $close + "\n\n" + $amendment + "\n"
        else "" end)'
 write_task() {
     local task=$1 file=$2 amendment=${3:-} id=${4:-} composed
-    composed=$(jq -r --arg amendment "$amendment" --arg id "$id" "$compose" <<<"$task") || scratch_failed "$file"
+    composed=$(jq -r --arg amendment "$amendment" --arg id "$id" --arg open "$applied_open" --arg close "$applied_close" \
+        "$compose" <<<"$task") || scratch_failed "$file"
     printf '%s\n' "$composed" >"$file" || scratch_failed "$file"
 }
 tasks=$(jq -c --arg edited "$edited" '.context.tasks[] | select($edited == "" or .node != $edited)' "$document") ||
@@ -340,7 +373,7 @@ images=()
 subject=""
 if [ -n "$edited" ]; then
     judged=$(native_file "$edited" "$scratch/tasks") || exit 2
-    composed=$(jq -r '"---\n" + ({id: .node.id, title: .task.title, depends_on: (.node.deps // [])} | tojson) + "\n---\n" + .task.body' "$document") ||
+    composed=$(jq -r --arg open "$applied_open" --arg close "$applied_close" "$frame_amendment"' "---\n" + ({id: .node.id, title: .task.title, depends_on: (.node.deps // [])} | tojson) + "\n---\n" + (.task.body | framed)' "$document") ||
         scratch_failed "$judged"
     printf '%s\n' "$composed" >"$judged" || scratch_failed "$judged"
     title=$(read_doc 'if .task.title == "" then .node.id else .task.title end')

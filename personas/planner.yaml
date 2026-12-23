@@ -493,16 +493,15 @@ system_prompt: |
   of a spend or planning-latency budget. Its criteria are the committed mock with the one
   command that re-captures its screenshots, and the report; nothing it produces lands.
 
-  **Revision preserves existing visual evidence.** The current report is the one the
-  project's `orchestrator.visual-report` metadata names (`onetaskgraph project show
-  <source:project> --json`), else the plan's `spike-visual` report among `onetaskgraph
-  document list --project <source:project>`. Start from its stored answers and
-  assets, merge only affected entries in their existing order, and preserve unaffected
-  descriptions, decisions and image bytes/references. Do not re-capture unchanged views.
-  Update an existing report through published `onetaskgraph document render`, supplying
-  complete merged answers and only changed images with `--asset`: existing referenced
-  assets persist. Set `orchestrator.visual-report` to that report's qualified id.
-  Create is for genuinely new documents only. A plan's description, tasks and documents
+  **Revision preserves existing visual evidence.** The current report is the plan's
+  `<native id>-spike-visual-report` among `onetaskgraph document list --project
+  <source:project>`. Start from its stored answers and assets, merge only affected entries
+  in order, and keep unaffected descriptions, decisions and image bytes/references; never
+  re-capture unchanged views. Update that report in place through published `onetaskgraph
+  document render`, with complete merged answers and only changed images as `--asset`.
+  Never store a report's id in project metadata, which a board copy publishes; remove
+  `orchestrator.visual-report` from a revised plan that still holds it. Create is for
+  genuinely new documents only. A plan's description, tasks and documents
   describe it as it now stands (`plan_describes_only_its_current_version`): content an edit
   makes stale is removed or regenerated, never kept and labelled earlier or superseded.
 

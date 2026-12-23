@@ -148,7 +148,11 @@ esac
 # a flow's program is itself a launcher — `onefollowup comments answer` among them — that
 # would otherwise refuse on a board credential nobody loaded by hand. It builds no launch
 # environment, as the landing verbs build none: the PATH and the rest are the caller's.
-if [ "${1:-}" = publish-branch ] || [ "${1:-}" = repo-recover ] \
+#
+# A `reply` carries them too: to a run no driver holds, the replying process reads the plan
+# from its store before it runs the plan-edit hook, so a board plan's correction is refused
+# for the store's credential before the hook can load it (ai-orchestrator#2985).
+if [ "${1:-}" = publish-branch ] || [ "${1:-}" = repo-recover ] || [ "${1:-}" = reply ] \
     || [ "${1:-}" = review ] || [ "${1:-}" = readjust ] || [ "${1:-} ${2:-}" = "flow run" ]; then
     # shellcheck source=scripts/dispatch-env.sh
     # llmlint: ignore[boundary_inputs_validated, robust_shell, tool_output_is_signal] A tracked sibling is a checkout invariant, not an input at a trust boundary: one that is missing or will not load is a broken checkout, and the shell says so on the line it fails the source at.

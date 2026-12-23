@@ -16,6 +16,11 @@ journal commits nothing — and then with one it passes, which the engine applie
 provider records receiving that op's own task text through the planner graph's judge-only
 run. A `note` sent after them reaches no judge.
 
+An amendment's framing nobody authored — the engine's `### Amendment` heading and precedence
+sentence in a live amend, and the hook's own amendment section for a stored task it reviews —
+reaches every judge enclosed as applied-record context, outside the current-version rule,
+with the authored clauses after it (ai-orchestrator#3145).
+
 Human items, plans and follow-up drafts stay in the bench's own local sources.
 """
 
@@ -23,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from collections.abc import Iterator
@@ -45,6 +51,7 @@ from planning_bench import (
     just,
     run,
     runs_of,
+    store_json,
 )
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("live-correction")]
@@ -69,6 +76,20 @@ REFUSED = 2
 
 STORE = ".venv/bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
+
+#: The lines the hook encloses an amendment's applied-record framing between, which hold it
+#: outside the plan checklist's current-version rule, and what it tells every judge of them.
+#: The directive marker is spelled in two halves, so this file never holds one itself.
+CURRENT_VERSION_RULE = "plan_describes_only_its_current_version"
+DIRECTIVE = "llmlint" + ":"
+APPLIED_OPEN = f"<!-- {DIRECTIVE} ignore-block[{CURRENT_VERSION_RULE}] Applied-record context"
+APPLIED_CLOSE = f"<!-- {DIRECTIVE} ignore-end[{CURRENT_VERSION_RULE}] -->"
+APPLIED_FRAMING = "is applied-record context, written by the engine or this review"
+#: The engine's sentences an amend's composed task opens its amendment with, and the hook's
+#: own heading for a stored task's amendment.
+ENGINE_HEADING = "### Amendment"
+ENGINE_PRECEDENCE = "the clause here wins and the contradicted one no longer binds."
+HOOK_HEADING = "## Amendment: criteria the run added to this task by a live edit"
 
 
 class Op(NamedTuple):
@@ -111,6 +132,11 @@ class Sequence(NamedTuple):
     committed_after_unjudged: int
     rejudged: subprocess.CompletedProcess[str]
     committed_after_rejudged: int
+    #: `just review-plan` over a second plan whose stored `docs` task holds an amendment, and
+    #: the checklist batches and reviewer prompts it reached.
+    stored_review: subprocess.CompletedProcess[str]
+    stored_checklist: list[str]
+    stored_reviewer: list[str]
 
 
 def _task(what: str, criterion: str = "A request-level test drives the route.") -> str:
@@ -146,6 +172,25 @@ def _plan(bench: Bench, native: str) -> str:
         "--no-interactive >/dev/null; rm -f .plan-route.id .plan-docs.id .plan-flaky.id",
     )
     return plan
+
+
+#: The clause a second plan's stored `docs` task holds as its amendment.
+STORED_CLAUSE = "STORED-AMENDMENT: a request-level test reads the route's JSON body."
+
+
+def _stored_review(bench: Bench, native: str) -> subprocess.CompletedProcess[str]:
+    """A second plan whose `docs` task holds an amendment, reviewed by `just review-plan`."""
+    plan = _plan(bench, native)
+    listed = store_json(bench, "task", "list", "--source", "authoring", "--project", plan)
+    items = listed["items"]
+    assert isinstance(items, list), listed
+    (docs,) = [one for one in items if one["item"]["metadata"].get("onepipeline.id") == DOCS]
+    amendment = shlex.quote("onepipeline.amendment=" + json.dumps(f"- {STORED_CLAUSE}"))
+    _sh(
+        bench,
+        f"{STORE} task update {docs['id']} --metadata {amendment} --no-interactive >/dev/null",
+    )
+    return just(bench, "review-plan", plan)
 
 
 def _committed(bench: Bench, run_id: str) -> int:
@@ -248,6 +293,9 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         FAKE_PLANNING_JUDGE_DOWN=str(tmp / "judge-down"),
         **{JUDGE_REFUSES_ENV: json.dumps([DEFECT, BAR, *FRAMING])},
     )
+    judged, reviewer = len(_judged(bench_)), len(_reviewer(bench_))
+    stored_review = _stored_review(bench_, f"plan-lc-stored-{os.getpid()}")
+    stored_checklist, stored_reviewer = _judged(bench_)[judged:], _reviewer(bench_)[reviewer:]
     native = f"plan-lc-{os.getpid()}"
     plan = _plan(bench_, native)
     reviewed = just(bench_, "review-plan", plan)
@@ -359,6 +407,9 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         committed_after_unjudged,
         rejudged,
         committed_after_rejudged,
+        stored_review,
+        stored_checklist,
+        stored_reviewer,
     )
     for one in runs_of(bench_):
         if not one.startswith("."):
@@ -553,6 +604,142 @@ def test_an_edit_the_judge_cannot_judge_applies_nothing_and_applies_once_it_can(
     rejudged = sequence.rejudged
     assert rejudged.returncode == 0, rejudged.stdout + rejudged.stderr
     assert sequence.committed_after_rejudged > sequence.committed_after_unjudged
+
+
+def _applied_context(text: str) -> tuple[str, str, str] | None:
+    """``text`` around the one block it encloses as applied-record context: what precedes the
+    block, the block, and what follows it; None where it encloses none."""
+    if APPLIED_OPEN not in text:
+        return None
+    before, rest = text.split(APPLIED_OPEN, 1)
+    assert APPLIED_CLOSE in rest, f"an applied-record block is never closed: {rest[:600]}"
+    inside, after = rest.split(APPLIED_CLOSE, 1)
+    assert APPLIED_OPEN not in after, f"a second applied-record block: {after[:600]}"
+    return before, inside, after
+
+
+def _framed_apart(texts: list[str], heading: str, framing: str, clause: str) -> list[str]:
+    """Each of ``texts`` enclosing ``heading`` and ``framing`` as applied-record context, and
+    nothing of them outside it, with ``clause`` after the block and not inside it."""
+    found = []
+    for text in texts:
+        parts = _applied_context(text)
+        if parts is None:
+            continue
+        before, inside, after = parts
+        if (
+            heading in inside
+            and framing in inside
+            and clause not in inside
+            and clause in after
+            and framing not in before + after
+        ):
+            found.append(text)
+    return found
+
+
+def test_an_amends_engine_framing_reaches_every_judge_as_applied_record_context(
+    sequence: Sequence,
+) -> None:
+    """The engine's amendment heading and precedence sentence reach the plan checklist's
+    judge, and the reviewer, enclosed outside the current-version rule, the amend's authored
+    clause after them as the text that rule judges; the reviewer is told what the block is."""
+    op = sequence.ops["amend"]
+    assert op.passed.returncode == 0, op.passed.stdout + op.passed.stderr
+    checklist = [text for text in op.judged_after_pass if op.passing_text in text]
+    assert checklist, [text[-400:] for text in op.judged_after_pass]
+    assert _framed_apart(checklist, ENGINE_HEADING, ENGINE_PRECEDENCE, op.passing_text), [
+        text[-1200:] for text in checklist
+    ]
+    assert any(f"### {CURRENT_VERSION_RULE}" in text for text in checklist), [
+        text[:400] for text in checklist
+    ]
+    reviewer = [prompt for prompt in op.reviewer_after_pass if op.passing_text in prompt]
+    framed = _framed_apart(reviewer, ENGINE_HEADING, ENGINE_PRECEDENCE, op.passing_text)
+    assert framed and all(APPLIED_FRAMING in prompt for prompt in framed), [
+        prompt[-1200:] for prompt in reviewer
+    ]
+
+
+def test_a_stored_tasks_amendment_reaches_its_judges_beneath_the_hooks_framing(
+    sequence: Sequence,
+) -> None:
+    """`just review-plan` renders a stored task's amendment after it under the hook's own
+    section, which reaches its judges enclosed as applied-record context, the amendment's
+    clause after it."""
+    reviewed = sequence.stored_review
+    assert reviewed.returncode == 0, reviewed.stdout + reviewed.stderr
+    hook_framing = "This is the run's applied record"
+    for texts in (sequence.stored_checklist, sequence.stored_reviewer):
+        found = [text for text in texts if STORED_CLAUSE in text]
+        assert _framed_apart(found, HOOK_HEADING, hook_framing, STORED_CLAUSE), [
+            text[-1200:] for text in found
+        ]
+
+
+#: The plan a document handed to the hook directly names, and its `docs` task.
+HOOKED_PLAN = "authoring:probe-amendment-framing"
+HOOKED_TASK = f"{HOOKED_PLAN}/docs"
+#: Composed bodies whose amendment heading does not open as the engine's does: no blank line
+#: before its clauses, and an opening paragraph the engine never writes.
+UNFRAMED = {
+    "no-blank-line": f"\n{ENGINE_HEADING}\n- UNFRAMED-CLAUSE: the route answers its JSON.\n",
+    "authored-opening": (
+        f"\n{ENGINE_HEADING}\nUNFRAMED-OPENING: the manager widened the bar.\n\n"
+        "- UNFRAMED-CLAUSE: the route answers its JSON.\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("shape", sorted(UNFRAMED))
+def test_an_amendment_heading_not_opened_as_the_engine_opens_it_is_judged_as_written(
+    sequence: Sequence, shape: str
+) -> None:
+    """The hook encloses only the engine's own opening: a composed amendment whose heading
+    opens any other way is judged whole, with nothing enclosed as applied-record context."""
+    stored = {
+        "id": HOOKED_TASK,
+        "title": "docs: document the route",
+        "body": _task("Document the health route."),
+        "metadata": {"onepipeline.id": DOCS, "onepipeline.persona": "engineer"},
+        "status": "open",
+        "node": DOCS,
+        "repo": None,
+        "depends_on": [],
+        "amendment": None,
+    }
+    composed = _task("Document the health route.") + UNFRAMED[shape]
+    # llmlint: ignore[tests_mirror_real_usage] The engine never composes these shapes, so its hook document is the only interface that reaches them; this is the hook's own trust boundary, as the shape refusal below drives it.  # noqa: E501 - a directive is one line
+    document = {
+        "schema_version": 1,
+        "plan": HOOKED_PLAN,
+        "op": "amend",
+        "node": {"id": DOCS, "deps": []},
+        "record": {"kind": "task", "id": HOOKED_TASK},
+        "task": {"title": stored["title"], "body": composed},
+        "context": {
+            "project": {
+                "id": HOOKED_PLAN,
+                "title": "Health route",
+                "body": "A route.",
+                "metadata": {},
+            },
+            "tasks": [stored],
+            "edges": [],
+        },
+    }
+    judged, reviewer = len(_judged(sequence.bench)), len(_reviewer(sequence.bench))
+    hooked = run(
+        sequence.bench, "scripts/review-plan-item.sh", input_text=json.dumps(document), seconds=600
+    )
+    assert hooked.returncode == 0, hooked.stdout + hooked.stderr
+    for texts in (_judged(sequence.bench)[judged:], _reviewer(sequence.bench)[reviewer:]):
+        found = [text for text in texts if "UNFRAMED-CLAUSE" in text]
+        assert found, [text[-600:] for text in texts]
+        assert all(_applied_context(text) is None for text in found), [
+            text[-1200:] for text in found
+        ]
+        assert any(UNFRAMED[shape].strip() in text for text in found), found
 
 
 def _front_matter_ending(depends_on: list[str]) -> str:

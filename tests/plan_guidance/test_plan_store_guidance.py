@@ -348,16 +348,40 @@ def test_the_orchestration_table_gives_each_state_the_category_the_source_writes
 # llmlint: ignore-end[shell_test_tiers_stay_split]
 
 
-#: The project metadata key naming a plan's current visual report.
+#: The project metadata key that once named a plan's current visual report, which a board copy
+#: would publish, and which a revision removes.
 VISUAL_REPORT_KEY = "orchestrator.visual-report"
+#: Where the planner's guidance on revising a visual report opens.
+VISUAL_REVISION = "**Revision preserves existing visual evidence.**"
 
 
-def test_visual_guidance_resolves_the_current_report_through_the_plan_store() -> None:
-    """A revision finds the current visual report by the project's metadata, through the
-    plan store's published verbs, and updates it rather than re-capturing what is unchanged.
-    """
+def _visual_revision(planner: str) -> str:
+    """The planner's paragraph on revising a visual report, whitespace-flattened."""
+    assert VISUAL_REVISION in planner, f"personas/planner.yaml no longer opens {VISUAL_REVISION}"
+    return planner.split(VISUAL_REVISION, 1)[1].split("**", 1)[0]
+
+
+def test_visual_guidance_finds_the_current_report_in_the_plans_document_listing() -> None:
+    """A revision finds the current visual report by its id among the plan's own documents,
+    through the plan store's published verbs, and updates it in place rather than
+    re-capturing what is unchanged."""
     planner = " ".join((REPO_ROOT / "personas/planner.yaml").read_text().split())
-    assert f"`{VISUAL_REPORT_KEY}` metadata names (`onetaskgraph project show" in planner
-    assert f"Set `{VISUAL_REPORT_KEY}` to that report's qualified id" in planner
-    assert "published `onetaskgraph document render`" in planner
-    assert "only changed images" in planner
+    revision = _visual_revision(planner)
+    assert "`<native id>-spike-visual-report` among `onetaskgraph document list" in revision
+    assert "project show" not in revision, revision
+    assert "Update that report in place through published `onetaskgraph document render`" in (
+        revision
+    )
+    assert "only changed images" in revision
+
+
+def test_visual_guidance_never_stores_a_report_id_in_project_metadata() -> None:
+    """Project metadata is copied to the public board, so the guidance never has a report's id
+    stored there, and has a revision remove the key that once held it."""
+    planner = " ".join((REPO_ROOT / "personas/planner.yaml").read_text().split())
+    revision = _visual_revision(planner)
+    assert "Never store a report's id in project metadata" in revision, revision
+    assert f"remove `{VISUAL_REPORT_KEY}` from a revised plan that still holds it" in revision
+    mentions = planner.split(f"`{VISUAL_REPORT_KEY}`")
+    assert len(mentions) == 2, f"personas/planner.yaml names {VISUAL_REPORT_KEY} beyond its removal"
+    assert not mentions[0].rstrip().endswith(("Set", "set", "store", "Store")), mentions[0][-80:]
