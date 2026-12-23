@@ -10,11 +10,11 @@ dependencies = [
     "onetaskgraph-sdk==0.21.1",
     "onebudgetspec-cli==0.3.4",
     "oneagentgraph-cli==0.21.1",
-    "oneharness-cli==0.40.1",
+    "oneharness-cli==0.40.11",
     "onejudge==0.29.1",
     "onemessagebus-cli==0.11.2",
     "onevcs-cli==0.76.2",
-    "onefollowup-cli==0.26.0",
+    "onefollowup-cli==0.27.1",
     "llmlint-cli==0.4.20",
     # The skilltest CLI each skill's `skilltest` target runs, bundled in the SDK's platform
     # wheel: `scripts/skilltest-sealed.sh` finds it there.
