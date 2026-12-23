@@ -21,3 +21,6 @@ governor:
 # `just groom`'s blob-less repository clones, under the store's gitignored `.onefollowup/`.
 groom:
   clones: .onefollowup/groom/clones
+  # Grooming closes a filed ticket whose latest evidence is older than a month as not planned,
+  # and new evidence posted on it reopens it.
+  expire_after_days: 30

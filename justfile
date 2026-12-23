@@ -996,10 +996,11 @@ groom *args:
         echo "groom: onefollowup groom prepare answered $1 this step cannot read; adopt the release config/onefollowup.version names with 'just bootstrap', then rerun 'just groom'" >&2
         exit 2
     }
-    # The batch prepare answered, or nothing when it named no shard.
+    # The batch prepare answered, or nothing when it wrote none: a batch is written when it
+    # names a shard or expires a ticket, so an expiry-only pass answers `"shards": []`.
     batch() {
         jq -e '.shards | type == "array"' "$prepared" >/dev/null || refused "no shard list"
-        if jq -e '.shards == []' "$prepared" >/dev/null; then return 0; fi
+        if jq -e '.shards == [] and ((.expiring // 0) <= 0)' "$prepared" >/dev/null; then return 0; fi
         jq -er '.batch' "$prepared" || refused "no batch"
     }
     case "${1:-}" in
@@ -1012,6 +1013,8 @@ groom *args:
         --verify)
             batch=$(batch)
             [ -n "$batch" ] || exit 0
+            # An expiry-only batch has no shard to verify; check and publish still run on it.
+            if jq -e '.shards == []' "$prepared" >/dev/null; then exit 0; fi
             # Parsed before the loop, so a shard list jq cannot read fails the step rather than
             # leaving the loop below nothing to run.
             listed=$(jq -er '.shards[] | [.shard, .task] | @tsv' "$prepared") || refused "a shard list"

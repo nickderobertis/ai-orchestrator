@@ -10,12 +10,15 @@ its routes reach — and carries every record onefollowup writes, none of it wri
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Literal, NamedTuple, TypedDict
 
+import yaml
 from project_fixtures import project_from_plan
 from waits import timeout as e2e_timeout
 
@@ -98,3 +101,95 @@ def file_tickets(
 def title(cause: str, repository: str) -> str:
     """The title `file_tickets` gives the ticket it files for ``cause`` about ``repository``."""
     return f"{repository.rsplit('/', 1)[-1]}: {cause} fails"
+
+
+#: When a ticket a journey ages was last groomed and last had evidence: over a month before any
+#: run of the journey, so this host's `groom.expire_after_days` has passed for it.
+LONG_AGO = "2026-10-01T09:00:00Z"
+
+#: The metadata keys of the two records, under this host's `orchestrator` namespace.
+GROOM_KEY = "orchestrator.groom"
+EVIDENCE_KEY = "orchestrator.evidence"
+
+
+class GroomRecord(TypedDict):
+    """A groomed ticket's `groom` record, schema 1, as onefollowup's README declares it."""
+
+    schema_version: Literal[1]
+    batch: str
+    verified_at: str
+    verdict: Literal["keep"]
+    repository: str
+    commit: str
+    evidence_paths: list[str]
+    content_digest: str
+    overlap_comments: list[dict[str, str]]
+
+
+class EvidenceRecord(TypedDict):
+    """A groomed ticket's evidence record (C3), schema 1, as onefollowup's README declares it."""
+
+    schema_version: Literal[1]
+    latest_evidence_at: str
+
+
+class Groomed(NamedTuple):
+    """The two records a ticket grooming kept holds beside each other."""
+
+    groom: GroomRecord
+    evidence: EvidenceRecord
+
+    def metadata(self) -> dict[str, GroomRecord | EvidenceRecord]:
+        """Both records, by the metadata key each is stored at."""
+        return {GROOM_KEY: self.groom, EVIDENCE_KEY: self.evidence}
+
+
+# llmlint: ignore-block[tests_mirror_real_usage] A month passing has no interface a journey can
+# drive short of waiting it out, and the task this seed was written for names it the one place
+# this host writes the evidence record (C3): grooming expires only a ticket carrying one, so the
+# records are dated a month back by hand, and everything that then reads them — prepare, check,
+# publish and the follow-up run's reopen — is the real pinned onefollowup's.
+def groomed_records(
+    title: str, content: str, repository: str, commit: str, at: str = LONG_AGO
+) -> Groomed:
+    """The `groom` record and the evidence record (C3) a ticket grooming kept at ``at`` holds:
+    grooming expires only a ticket carrying C3, so this is the one place this host writes that
+    shape, and a journey seeding it turns red if it drifts, because the pinned onefollowup then
+    refuses the record and expires nothing."""
+    digest = hashlib.sha256(
+        json.dumps(
+            [title.strip(), content.strip()], separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+    ).hexdigest()
+    stamp = at.replace("-", "").replace(":", "")
+    return Groomed(
+        GroomRecord(
+            schema_version=1,
+            batch=f"groom-{stamp}",
+            verified_at=at,
+            verdict="keep",
+            repository=repository,
+            commit=commit,
+            evidence_paths=[],
+            content_digest=f"sha256:{digest}",
+            overlap_comments=[],
+        ),
+        EvidenceRecord(schema_version=1, latest_evidence_at=at),
+    )
+
+
+def age(path: Path, repository: str, commit: str, at: str = LONG_AGO) -> None:
+    """Make the open ticket at ``path``, filed by ``file_tickets``, one whose latest evidence is
+    ``at``: its follow-up record verified then, and groomed then with nothing since."""
+    _, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
+    held = yaml.safe_load(front)
+    metadata = held["metadata"]
+    metadata["orchestrator.follow-up"]["verified_at"] = at
+    metadata.update(groomed_records(held["title"], body, repository, commit, at).metadata())
+    path.write_text(
+        f"---\n{yaml.safe_dump(held, sort_keys=False, allow_unicode=True)}---\n{body}",
+        encoding="utf-8",
+    )
+
+
+# llmlint: ignore-end[tests_mirror_real_usage]

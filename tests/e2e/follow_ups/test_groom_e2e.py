@@ -23,7 +23,15 @@ grooming closes and records there, and one a person filed, which grooming leaves
 The private board is a board group of its own, so prepare writes it a shard of its own,
 verified by a run of its own.
 
-A second `just groom` straight after finds every ticket recorded and unchanged, so it
+Then a later batch files one more ticket on the destination through the same verbs, aged so
+its latest evidence is over a month old: its follow-up record verified then, and the `groom` and
+evidence records (C3) a ticket grooming kept then holds, seeded by `follow_up_filing.age`. Under
+this host's `groom.expire_after_days` a second `just groom` expires it and verifies nothing, so
+its only planned work is that expiry: prepare answers `"shards": []` beside `expiring`, verify
+runs no shard, and check and publish still run, closing it at `cancelled` with the expiry record
+the pinned onefollowup writes, and naming the report.
+
+A third `just groom` straight after finds every ticket recorded and unchanged, so it
 selects nothing and writes nothing to either board.
 
 llmlint: ignore-file[test_tiers_split_by_project_not_by_marker] `xdist_group` selects an xdist
@@ -116,10 +124,12 @@ class Item(StrEnum):
     ROUTED_FIXED = "gadget-empty-config-crashes-fails"
     #: On the `routed` board: filed by a person, with no follow-up record.
     ROUTED_UNFILED = "routed-unfiled"
+    #: On the destination: filed by a later batch, its latest evidence over a month old.
+    STALE = "widget-stale-lockfile-fails"
 
 
 FIXED, SURVIVOR, DUPLICATE, KEPT = Item.FIXED, Item.SURVIVOR, Item.DUPLICATE, Item.KEPT
-ROUTED_FIXED, ROUTED_UNFILED = Item.ROUTED_FIXED, Item.ROUTED_UNFILED
+ROUTED_FIXED, ROUTED_UNFILED, STALE = Item.ROUTED_FIXED, Item.ROUTED_UNFILED, Item.STALE
 #: The tickets on the destination, each by its title.
 TITLES: dict[Item, Title] = {
     FIXED: "widget: parsing an empty file crashes",
@@ -132,6 +142,9 @@ TITLES: dict[Item, Title] = {
 ROUTED_CAUSE = "empty-config-crashes"
 #: The batch, a finished run of this host, that filed it.
 FILING_BATCH = "an-earlier-batch"
+#: The root cause a later batch files the destination's aged ticket for, and that batch.
+STALE_CAUSE = "stale-lockfile"
+STALE_BATCH = "a-later-batch"
 ROUTED_TITLES: dict[Item, Title] = {
     ROUTED_FIXED: follow_up_filing.title(ROUTED_CAUSE, ROUTED_REPOSITORY),
     ROUTED_UNFILED: "gadget: an empty config is rejected",
@@ -139,13 +152,17 @@ ROUTED_TITLES: dict[Item, Title] = {
 
 
 class Groomed(NamedTuple):
-    """One pass of bare `just groom`, and what it left."""
+    """Three passes of bare `just groom`, and what each left."""
 
     first: subprocess.CompletedProcess[str]
     second: subprocess.CompletedProcess[str]
+    third: subprocess.CompletedProcess[str]
     after_first: dict[str, str]
     after_second: dict[str, str]
+    after_third: dict[str, str]
     seeded: dict[str, str]
+    #: The board once the later batch filed and aged its ticket, before the second pass.
+    aged: dict[str, str]
     store: follow_up_store.Store
     runs: Path
     fix: Commit
@@ -257,13 +274,9 @@ def _seed(
     """The `routed` board's two open tickets — one an earlier batch filed through onefollowup's
     own verbs, which the routes sent there, and one a person filed with no follow-up record —
     then the destination's four, created oldest first."""
-    # The filing batch's run is recorded under a runs root of its own, so the runs and plans
-    # each pass is read for are the passes' alone.
-    filing = dict(environment)
-    filing["ONEPIPELINE_RUNS_DIR"] = str(root / "filing-runs")
-    filing["ONEFOLLOWUP_HOOKS__OWNER__SESSION"] = SESSION
-    filing[follow_up_store.RUNS_ROOT] = str(root / "filing-plans")
-    follow_up_filing.file_tickets(filing, root, FILING_BATCH, {ROUTED_CAUSE: ROUTED_REPOSITORY})
+    follow_up_filing.file_tickets(
+        _filing(environment, root), root, FILING_BATCH, {ROUTED_CAUSE: ROUTED_REPOSITORY}
+    )
     tasks, routed = store.board / "tasks", store.routed / "tasks"
     assert (routed / f"{ROUTED_FIXED}.md").is_file(), sorted(store.directory.rglob("*.md"))
     assert not list(tasks.glob("*.md")), sorted(tasks.iterdir())
@@ -273,6 +286,30 @@ def _seed(
     )
     for item, title in TITLES.items():
         (tasks / f"{item}.md").write_text(_ticket(title, REPOSITORY), encoding="utf-8")
+    return _board(store)
+
+
+def _filing(environment: Mapping[str, str], root: Path) -> dict[str, str]:
+    """The environment a filing batch runs in: its run recorded under a runs root of its own,
+    so the runs and plans each pass is read for are the passes' alone."""
+    filing = dict(environment)
+    filing["ONEPIPELINE_RUNS_DIR"] = str(root / "filing-runs")
+    filing["ONEFOLLOWUP_HOOKS__OWNER__SESSION"] = SESSION
+    filing[follow_up_store.RUNS_ROOT] = str(root / "filing-plans")
+    return filing
+
+
+def _file_aged(
+    environment: Mapping[str, str], root: Path, store: follow_up_store.Store, fix: Commit
+) -> dict[str, str]:
+    """A later batch's ticket on the destination, aged so its latest evidence is over a month
+    old, and the board once it is."""
+    follow_up_filing.file_tickets(
+        _filing(environment, root), root, STALE_BATCH, {STALE_CAUSE: REPOSITORY}
+    )
+    path = store.board / "tasks" / f"{STALE}.md"
+    assert path.is_file(), sorted(store.directory.rglob("*.md"))
+    follow_up_filing.age(path, REPOSITORY, fix)
     return _board(store)
 
 
@@ -362,9 +399,23 @@ def groomed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Groomed]:
     seeded = _seed(environment, root, store)
     first = _just(environment, "groom")
     after_first = _board(store)
+    aged = _file_aged(environment, root, store, fix)
     second = _just(environment, "groom")
+    after_second = _board(store)
+    third = _just(environment, "groom")
     yield Groomed(
-        first, second, after_first, _board(store), seeded, store, root / "runs", fix, routed_fix
+        first,
+        second,
+        third,
+        after_first,
+        after_second,
+        _board(store),
+        seeded,
+        aged,
+        store,
+        root / "runs",
+        fix,
+        routed_fix,
     )
 
 
@@ -381,14 +432,13 @@ def _record(text: str) -> dict[str, object]:
 
 def _batch(groomed: Groomed) -> str:
     """The batch the first pass published, as its report's directory names it."""
-    return _report(groomed).parent.name
+    return _report(groomed.first).parent.name
 
 
-def _report(groomed: Groomed) -> Path:
-    reported = [
-        line for line in groomed.first.stdout.splitlines() if line.startswith("groom report: ")
-    ]
-    assert len(reported) == 1, groomed.first.stdout + groomed.first.stderr
+def _report(groomed: subprocess.CompletedProcess[str]) -> Path:
+    """The report a pass's recipe named."""
+    reported = [line for line in groomed.stdout.splitlines() if line.startswith("groom report: ")]
+    assert len(reported) == 1, groomed.stdout + groomed.stderr
     return Path(reported[0].removeprefix("groom report: "))
 
 
@@ -447,16 +497,64 @@ def test_a_kept_ticket_gets_no_comment_and_keeps_its_body(groomed: Groomed) -> N
 
 
 def test_the_recipe_names_the_report_publish_wrote(groomed: Groomed) -> None:
-    report = _report(groomed)
+    report = _report(groomed.first)
     assert report.name == "report.md" and report.is_file(), report
     assert report.is_relative_to(groomed.store.work / "groom"), report
     assert TITLES[FIXED] in report.read_text("utf-8")
 
 
-def test_a_second_pass_writes_nothing_to_either_board(groomed: Groomed) -> None:
+def test_the_first_pass_leaves_the_aged_ticket_out_of_it(groomed: Groomed) -> None:
+    """Filed only after the first pass, the aged ticket is the second pass's alone."""
+    assert STALE not in groomed.after_first, sorted(groomed.after_first)
+    assert {
+        item: text for item, text in groomed.aged.items() if item != STALE
+    } == groomed.after_first
+
+
+def _expiry(text: str) -> dict[str, object]:
+    """The ticket's expiry record, as its front matter holds it."""
+    metadata = yaml.safe_load(_front(text)).get("metadata") or {}
+    record: dict[str, object] = metadata.get("orchestrator.expiry") or {}
+    return record
+
+
+def test_the_second_pass_expires_the_aged_ticket_with_its_expiry_record(
+    groomed: Groomed,
+) -> None:
     assert groomed.second.returncode == 0, groomed.second.stdout + groomed.second.stderr
-    assert groomed.after_second == groomed.after_first
-    assert "no report was written" in groomed.second.stdout, groomed.second.stdout
+    aged, expired = groomed.aged[STALE], groomed.after_second[STALE]
+    assert "status: backlog" in _front(aged), aged
+    assert not _expiry(aged), aged
+    assert "status: cancelled" in _front(expired), expired
+    record = _expiry(expired)
+    assert record.get("schema_version") == 1, record
+    assert record.get("latest_evidence_at") == follow_up_filing.LONG_AGO, record
+    assert record.get("reopened_at") is None, record
+    assert str(record.get("by", "")).startswith("groom-"), record
+    # Closed with no comment, its body as it was.
+    assert expired.split("---\n", 2)[2] == aged.split("---\n", 2)[2], expired
+
+
+def test_an_expiry_only_pass_verifies_nothing_and_still_checks_publishes_and_reports(
+    groomed: Groomed,
+) -> None:
+    """The second pass's only planned work is the expiry: every other ticket ends as the first
+    pass left it, no shard runs, and its report is named, written by publish."""
+    assert {
+        item: text for item, text in groomed.after_second.items() if item != STALE
+    } == groomed.after_first
+    report = _report(groomed.second)
+    assert report.name == "report.md" and report.is_file(), report
+    assert report.parent.name != _batch(groomed), report
+    assert TITLES[FIXED] not in report.read_text("utf-8"), report.read_text("utf-8")
+    prepared = json.loads((groomed.runs / _plans(groomed)[1] / "grooming.json").read_text("utf-8"))
+    assert prepared["shards"] == [] and prepared["expiring"] == 1, prepared
+
+
+def test_a_third_pass_writes_nothing_to_either_board(groomed: Groomed) -> None:
+    assert groomed.third.returncode == 0, groomed.third.stdout + groomed.third.stderr
+    assert groomed.after_third == groomed.after_second
+    assert "no report was written" in groomed.third.stdout, groomed.third.stdout
 
 
 def _projects(groomed: Groomed) -> dict[str, str]:
@@ -467,6 +565,13 @@ def _projects(groomed: Groomed) -> dict[str, str]:
         metadata = yaml.safe_load(_front(path.read_text("utf-8")))["metadata"]
         projects[path.stem] = Path(metadata["onetaskgraph.template"]["template"]).name
     return projects
+
+
+def _plans(groomed: Groomed) -> list[str]:
+    """Each pass's groom plan, in the order the passes ran."""
+    return sorted(
+        name for name, template in _projects(groomed).items() if template == "follow-up-groom.md.j2"
+    )
 
 
 def _events(groomed: Groomed, run: str) -> list[dict[str, object]]:
@@ -489,13 +594,12 @@ def test_each_pass_is_one_groom_plan_in_a_flow_with_one_attached_run_per_shard(
 ) -> None:
     """Read from the recorded projects and run journals, never from what the recipe printed."""
     projects = _projects(groomed)
-    plans = sorted(
-        name for name, template in projects.items() if template == "follow-up-groom.md.j2"
-    )
+    plans = _plans(groomed)
     shards = sorted(name for name in projects if name not in plans)
     # One groom plan per pass; the first pass's two shards, one per board since the private
-    # `routed` board is a board group of its own, and none for the second.
-    assert len(plans) == 2, projects
+    # `routed` board is a board group of its own, and none for the expiry-only second or the
+    # third.
+    assert len(plans) == 3, projects
     assert [projects[shard] for shard in shards] == ["follow-up-groom-shard.md.j2"] * 2, projects
     runs = sorted(path.name for path in groomed.runs.iterdir() if (path / "launch.json").is_file())
     assert runs == sorted(plans + shards), runs

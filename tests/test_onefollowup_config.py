@@ -3,7 +3,8 @@
 onefollowup carries the loop — drafts, verification, tickets, comment answers — and this
 repository states only its store, destination, budget inputs, review sink, the command
 `onefollowup comments answer` launches each batch's feedback run with, the quota governor's
-floor and peak window, and grooming's clone directory, in the root `onefollowup.yaml`.
+floor and peak window, and grooming's clone directory and the month after which it expires a
+ticket with no evidence, in the root `onefollowup.yaml`.
 Everything else is onefollowup's shipped default, so a key added here is a decision about
 triage this host has deliberately not taken. Read twice: as the file says it, and as the
 installed `onefollowup config show --sources` resolves it.
@@ -46,7 +47,7 @@ STATED: dict[str, object] = {
     },
     "comments": {"launch_command": ["just", "follow-ups-answer-batch", "{batch}", "{feedback}"]},
     "governor": {"floor_percent": 20, "peak_window_seconds": 3600},
-    "groom": {"clones": ".onefollowup/groom/clones"},
+    "groom": {"clones": ".onefollowup/groom/clones", "expire_after_days": 30},
 }
 
 #: The blocks the file states some keys of, each of whose other keys is the shipped default.

@@ -62,7 +62,7 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
         linked="0.21.0",
         pinned="0.21.1",
         because=(
-            "onefollowup-cli 0.27.1 links onetaskgraph 0.21.0, which already records the "
+            "onefollowup-cli 0.28.0 links onetaskgraph 0.21.0, which already records the "
             "board source's GitHub requests (onetaskgraph #4248), while the engine and this "
             "host's plan-store CLI are at 0.21.1, whose only further change is the board-copy "
             "fill that let the release publish (onetaskgraph #4253); a onefollowup-cli "

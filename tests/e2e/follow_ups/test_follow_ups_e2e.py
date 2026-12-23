@@ -57,6 +57,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
+import follow_up_filing
 import follow_up_store
 import follow_up_variables
 import pytest
@@ -196,6 +197,8 @@ class Verified(NamedTuple):
     store: follow_up_store.Store
     environment: dict[str, str]
     seeded: str
+    #: The seeded ticket once the `just groom` before the run expired it.
+    expired: str
     ended_log: str
     landings: dict[str, str]
     over: Repository
@@ -330,14 +333,27 @@ def _repositories(root: Path) -> tuple[Repository, Repository, Path]:
 def _seed_destination(store: follow_up_store.Store) -> str:
     """The ticket an earlier run filed, as `followups` holds it, and its file's text: its
     title, record and body from the board, at the priority its record last estimated, and the
-    earlier run's evidence comment."""
+    earlier run's evidence comment. Open, it holds the `groom` and evidence records (C3) a
+    ticket grooming kept when it was verified, its latest evidence then, over a month ago."""
     _, front, body = BOARD_TICKET.read_text(encoding="utf-8").split("---\n", 2)
     held = yaml.safe_load(front)
     record = held["metadata"]["orchestrator.follow-up"]
+    (repository, commit), *_ = record["basis"].items()
+    # llmlint: ignore-block[tests_mirror_real_usage] A month passing has no interface a journey
+    # can drive short of waiting it out, so the ticket is seeded groomed when its record was
+    # verified, over a month ago, through `follow_up_filing.groomed_records`, the one place this
+    # host writes that shape; its expiry and reopen are then the real `just groom` and the real
+    # follow-up run's, through the pinned onefollowup.
+    groomed = follow_up_filing.groomed_records(
+        held["title"], body, repository, commit, at=record["verified_at"]
+    ).metadata()
+    # llmlint: ignore-end[tests_mirror_real_usage]
     text = (
         f"---\ntitle: {json.dumps(held['title'])}\nstatus: backlog\n"
         f"priority: {record['board_estimate']}\nmetadata:\n"
-        f"  orchestrator.follow-up: {json.dumps(record, ensure_ascii=False)}\n---\n"
+        f"  orchestrator.follow-up: {json.dumps(record, ensure_ascii=False)}\n"
+        + "".join(f"  {key}: {json.dumps(value)}\n" for key, value in groomed.items())
+        + "---\n"
         + body.rstrip("\n")
         + "\n"
         + EXISTING_COMMENTS
@@ -346,6 +362,16 @@ def _seed_destination(store: follow_up_store.Store) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return text
+
+
+def _expire(environment: Mapping[str, str], store: follow_up_store.Store) -> str:
+    """Run a real `just groom` over the destination before the run: the seeded ticket's latest
+    evidence is over this host's `groom.expire_after_days`, so the pass is expiry-only and the
+    pinned onefollowup closes it with its expiry record. Answers the ticket's text after it."""
+    groomed = _just(environment, "groom", seconds=600)
+    assert groomed.returncode == 0, groomed.stdout + groomed.stderr
+    assert "groom report: " in groomed.stdout, groomed.stdout + groomed.stderr
+    return (store.board / "tasks" / f"{EXISTING_ITEM}.md").read_text("utf-8")
 
 
 def _draft_commands(scratch_marker: str, log: Path) -> list[list[str]]:
@@ -456,6 +482,7 @@ def _verified(root: Path, oneharness_bin: str, failing: bool) -> Iterator[Verifi
     over, within, home = _repositories(root)
     environment, store = _environment(root, home, oneharness_bin)
     seeded_text = _seed_destination(store)
+    expired = _expire(environment, store)
     run = f"follow-ups-{'failed' if failing else 'done'}-{os.getpid()}"
     _scripted(root, environment, run)
     follow_up = ""
@@ -494,6 +521,7 @@ def _verified(root: Path, oneharness_bin: str, failing: bool) -> Iterator[Verifi
             store,
             environment,
             seeded_text,
+            expired,
             log,
             _landings(environment, run),
             over,
@@ -736,6 +764,45 @@ def test_the_existing_ticket_keeps_its_record_body_and_comment_and_is_re_estimat
     assert after_front["priority"] == expected, (after_front["priority"], expected, line)
     assert line.startswith(f"- Priority estimate: {expected} "), line
     assert before_front["priority"] != expected, before_front
+
+
+def _expiry(text: str) -> dict[str, object]:
+    """The ticket's expiry record, as its front matter holds it."""
+    metadata = _parts(text)[0].get("metadata") or {}
+    assert isinstance(metadata, dict), metadata
+    record: dict[str, object] = metadata.get("orchestrator.expiry") or {}
+    return record
+
+
+@pytest.mark.xdist_group("follow-ups")
+def test_grooming_before_the_run_expired_the_existing_ticket(verified: Verified) -> None:
+    """Seeded open with its latest evidence over a month old, the ticket was closed by the real
+    `just groom` at `cancelled`, holding the expiry record the pinned onefollowup wrote."""
+    assert _parts(verified.seeded)[0]["status"] == "backlog", verified.seeded
+    assert not _expiry(verified.seeded), verified.seeded
+    front = _parts(verified.expired)[0]
+    assert front["status"] == "cancelled", verified.expired
+    record = _expiry(verified.expired)
+    assert record.get("schema_version") == 1, record
+    assert str(record.get("by", "")).startswith("groom-"), record
+    assert record.get("reopened_at") is None, record
+    # Closed with no comment.
+    assert _parts(verified.expired)[2] == _parts(verified.seeded)[2], verified.expired
+
+
+@pytest.mark.xdist_group("follow-ups")
+def test_the_runs_evidence_reopens_the_expired_ticket(verified: Verified) -> None:
+    """The run's evidence comment on the expired ticket moved it back to `backlog`, the
+    proposal role's status, and set its expiry record's `reopened_at`."""
+    after = (verified.store.board / "tasks" / f"{EXISTING_ITEM}.md").read_text("utf-8")
+    assert _parts(after)[0]["status"] == "backlog", after
+    marker = f'<!-- orchestrator:follow-up-comment run="{verified.run}" root_cause="{EXISTING}" -->'
+    assert marker in _parts(after)[2], after
+    record, expired = _expiry(after), _expiry(verified.expired)
+    assert record.get("reopened_at"), record
+    assert {k: v for k, v in record.items() if k != "reopened_at"} == {
+        k: v for k, v in expired.items() if k != "reopened_at"
+    }, (record, expired)
 
 
 @pytest.mark.xdist_group("follow-ups")

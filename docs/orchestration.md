@@ -2236,6 +2236,7 @@ are the `followups` source's `status_mapping` in `onetaskgraph.yaml`. The shape 
 body and its evidence comment take is onefollowup's shipped default too, which
 `onefollowup.yaml` leaves as shipped; this host's only part in it is the `followups` source's
 `metadata_fields`, which show seven of the ticket record's values on the board's fields.
+An evidence comment posted on a ticket grooming expired reopens it at the proposal status.
 
 **Drafting.** Every launch exports `$ORCHESTRATOR_FOLLOW_UP_DRAFT`, the path of
 `scripts/follow-up-draft.sh`, the one command every party drafts with: a worker as itself,
@@ -2314,6 +2315,8 @@ publish`, which reads back every changed ticket and writes the report the recipe
 `--dry-run` runs only `groom prepare --dry-run`. It grooms the same boards the comment pass
 reads, each shard one board's tickets; on a board the routes reach it acts only on tickets
 onefollowup filed, leaving the ones people filed there to people.
+It expires a filed ticket that has had no evidence for a month, closing it as not planned
+(`groom.expire_after_days` in `onefollowup.yaml`).
 
 **A brief to pick up "accepted" follow-up tickets** means the items at the role
 onefollowup marks `selected` — `Todo` on the board — and nothing else; each node working
