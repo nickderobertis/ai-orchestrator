@@ -70,8 +70,15 @@ harnesses = [
 [harness.claude-code]
 env = { BASH_MAX_TIMEOUT_MS = "3600000" }
 
+# Beside the ceiling, Codex's `reasoning_effort_override` feature is off for this role
+# alone. With it on, this role's turn stopped within a minute having verified nothing of a
+# batch, and nothing here sends it on: the graph has no judge side.
+# `docs/onejudge-integration.md` states the evidence and the fallback, and
+# `tests/test_codex_effort_override_provider.py` asks the installed Codex whether these
+# arguments still turn it off. A role's `args` replaces an inherited list whole, so the
+# list is stated here in full.
 [harness.codex]
-args = ["-c", "background_terminal_max_timeout=3600000"]
+args = ["-c", "background_terminal_max_timeout=3600000", "-c", "features.reasoning_effort_override=false"]
 
 # **Each variant below restates a whole `unset_env` to leave `GH_PROJECTS_TOKEN`
 # and an organization's production Linear key travelling, which is this role's whole point** — the board credential is this role's deliverable and a masked one writes no ticket. A child replaces the parent's

@@ -7,6 +7,10 @@ the one holding the follow-up role to the judge's routing
 (`tests/e2e/launch_monitor_observer/test_oneharness_timeout_e2e.py`) read the same values.
 Every name below is the provider's own, and `tests/test_command_ceiling_providers.py` holds
 each to the installed provider.
+
+The follow-up role's whole Codex argument list is stated here too, since it is that
+ceiling and one argument more; `tests/test_codex_effort_override_provider.py` holds the
+addition to the installed Codex.
 """
 
 from __future__ import annotations
@@ -26,3 +30,8 @@ CLAUDE_CODE_DEFAULT = "BASH_DEFAULT_TIMEOUT_MS"
 #: arguments `[harness.codex] args` puts on the provider's command line.
 CODEX_CEILING_KEY = "background_terminal_max_timeout"
 CODEX_CEILING_ARGS = ("-c", f"{CODEX_CEILING_KEY}={CEILING_MS}")
+
+#: The Codex feature the follow-up role alone turns off, because with it on that role's turn
+#: ends before it has verified its batch; `docs/onejudge-integration.md` says how.
+CODEX_EFFORT_OVERRIDE = "reasoning_effort_override"
+FOLLOW_UP_CODEX_ARGS = (*CODEX_CEILING_ARGS, "-c", f"features.{CODEX_EFFORT_OVERRIDE}=false")

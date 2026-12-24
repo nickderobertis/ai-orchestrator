@@ -986,6 +986,25 @@ was the same identity and prompt with `sleep 400`, under a child config restatin
 `yield_time_ms: 900000` returned at `wall_time_seconds` 300.000778181, with no exit code
 and the process still running.
 
+### Why the follow-up role turns Codex's effort override off
+
+Codex 0.179.0 turns its `reasoning_effort_override` feature on by default. With it on,
+Codex adds an effort item of `low` straight after this role's prompt. The turn then tends
+to read its task, run `onefollowup check`, report the unsound result as its answer and end
+within about a minute. The role has no judge side to send it back, so the batch stays
+unverified. Replayed on one 71-input batch, the turn answered 0 inputs with the feature on
+and all 71 with it off, and a 5-input cut of that batch behaved the same way.
+
+So `oneharness.follow-up.toml` passes `features.reasoning_effort_override=false` in
+`[harness.codex] args`, beside the command ceiling above. That one file serves
+verification, comment answering and grooming. This role alone turns the feature off; no
+other role's turn was measured, and neither shared parent states it.
+
+`tests/test_codex_effort_override_provider.py` asks the installed Codex, spending no turn,
+whether those arguments still turn the feature off. It fails when a release drops, renames
+or ignores the switch. The measured fallback is then `reasoning = "medium"` under
+`[harness.codex]` in the same file, which answered all 71 inputs in one replay.
+
 ### Choosing a harness per side
 
 The two sides are different jobs, and the providers are not equally good at them. An

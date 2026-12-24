@@ -40,7 +40,9 @@
           "apps": false,
           "args": [
             "-c",
-            "background_terminal_max_timeout=3600000"
+            "background_terminal_max_timeout=3600000",
+            "-c",
+            "features.reasoning_effort_override=false"
           ],
           "auto_compact_tokens": null,
           "load_mcp": true,
@@ -792,7 +794,9 @@
       "args": {
         "value": [
           "-c",
-          "background_terminal_max_timeout=3600000"
+          "background_terminal_max_timeout=3600000",
+          "-c",
+          "features.reasoning_effort_override=false"
         ]
       },
       "bin": {

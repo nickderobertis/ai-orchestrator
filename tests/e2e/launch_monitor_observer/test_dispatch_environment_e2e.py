@@ -55,6 +55,7 @@ from command_ceiling import (
     CLAUDE_CODE_DEFAULT,
     CODEX_CEILING_ARGS,
     CODEX_CEILING_KEY,
+    FOLLOW_UP_CODEX_ARGS,
 )
 from harness_configs import harness_routing
 from harness_indirections import established_indirections
@@ -205,6 +206,9 @@ ALL_CANDIDATES = _candidates(ROLE_CONFIGS)
 #: The follow-up agent's candidates, whose turn works in a directory that is no repository
 #: and so must be handed each identity's own bypass argument.
 FOLLOW_UP_CANDIDATES = _candidates(_configs_named_by("graphs/follow-up.yaml"))
+FOLLOW_UP_CODEX_CANDIDATES = tuple(
+    candidate for candidate in FOLLOW_UP_CANDIDATES if candidate.identity.startswith("codex:")
+)
 
 
 #: The dispatched worker roles, whose turns run a target repository's checks and so may run
@@ -541,6 +545,27 @@ def test_a_dispatched_worker_may_run_one_shell_command_for_an_hour(
             f"{candidate.config} handed {candidate.identity} {argv[1:]} with no "
             f"{CODEX_CEILING_ARGS}; each `write_stdin` wait there stops at five minutes"
         )
+
+
+@pytest.mark.parametrize(
+    "candidate", FOLLOW_UP_CODEX_CANDIDATES, ids=_identifiers(FOLLOW_UP_CODEX_CANDIDATES)
+)
+def test_a_follow_up_turn_turns_codex_effort_override_off_beside_the_ceiling(
+    tmp_path: Path, oneharness_bin: str, candidate: Candidate
+) -> None:
+    """Both settings reach Codex together, on every Codex identity of the role's chain.
+
+    They share one `args` list, which a child replaces whole, so restating it for one
+    setting is how the other is lost.
+    """
+    _turn(tmp_path, oneharness_bin, candidate)
+    argv = _recorded_argv(tmp_path)
+
+    assert FOLLOW_UP_CODEX_ARGS in _windows(argv, len(FOLLOW_UP_CODEX_ARGS)), (
+        f"{candidate.config} handed {candidate.identity} {argv[1:]} without all of "
+        f"{FOLLOW_UP_CODEX_ARGS}; its turn ends having verified nothing, or each "
+        "`write_stdin` wait there stops at five minutes"
+    )
 
 
 @pytest.mark.parametrize("candidate", UNRAISED_CANDIDATES, ids=_identifiers(UNRAISED_CANDIDATES))

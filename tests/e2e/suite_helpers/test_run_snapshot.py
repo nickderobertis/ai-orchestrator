@@ -113,11 +113,15 @@ class Opens:
 
 
 @contextmanager
-def vanishing_at_its_open(record: Path) -> Iterator[tuple[threading.Event, Opens]]:
-    """Unlink `record` the first time anything opens it for reading, and count every read.
+def vanishing_at_its_open(
+    record: Path, vanish: Callable[[Path], object] = Path.unlink
+) -> Iterator[tuple[threading.Event, Opens]]:
+    """Make `record` vanish the first time anything opens it for reading; count every read.
+
+    `vanish` is how it goes: unlinked, unless told otherwise.
 
     The wrapper is the real `open` with one thing in front of it: on the first read of
-    `record` it removes the record, writes `late.json` beside it, and sets the event —
+    `record` it makes the record vanish, writes `late.json` beside it, and sets the event —
     then goes through, so the open fails with the real `ENOENT` the real file's absence
     gives. That is the vanish placed at the one instant it has to be at to be "between
     the listing and the copy": the listing is behind, the copy is this very call. Every
@@ -146,7 +150,7 @@ def vanishing_at_its_open(record: Path) -> Iterator[tuple[threading.Event, Opens
         if path == record and not vanished.is_set():
             with lock:
                 if not vanished.is_set():
-                    record.unlink()
+                    vanish(record)
                     (record.parent / "late.json").write_text("{}", encoding="utf-8")
                     unlinked = True
         try:
@@ -352,6 +356,54 @@ def test_a_stable_file_that_stays_missing_fails_the_copy_by_name(run: Path, tmp_
     assert record not in opens.read, opens.read
     assert opens.missed[record] >= 2, "the record was refused without being looked for again"
     assert set(opens.missed) == {record}, opens.missed
+
+
+def test_a_staging_file_of_no_known_shape_is_left_out_once_it_is_renamed_away(
+    run: Path, tmp_path: Path
+) -> None:
+    """The next writer's staging file is left out by what happens to it, not by its name.
+
+    The file is listed under a name `is_staging_name` does not recognise and renamed into a
+    nested directory at its copy's open, the way the engine places a dispatch's registry
+    entry. The copy leaves it out, says so, and looked for it exactly once, so it cost no
+    wait; every other record is copied.
+    """
+    staged = run / "next-writer-4242.staged"
+    staged.write_text('{"staged": true}', encoding="utf-8")
+    assert not is_staging_name(staged.name), "the name is recognised, so this proves nothing"
+    expected = stable_names(run) - {staged.name}
+    copy = tmp_path / "renamed-away"
+
+    def place(record: Path) -> None:
+        os.replace(record, run / "scheduler-research" / "placed.json")
+
+    with vanishing_at_its_open(staged, place) as (vanished, opens):
+        snapshot = snapshot_run(run, copy, vanish_grace=REFUSAL_GRACE)
+
+    assert vanished.is_set(), "the copy never opened the staged file, so nothing vanished"
+    assert snapshot.excluded == (staged.name,), snapshot
+    assert snapshot.re_read == (), snapshot
+    assert opens.missed[staged] == 1, "the renamed file was waited for"
+    assert expected <= stable_names(copy)
+    assert not (copy / staged.name).exists()
+
+
+@pytest.mark.parametrize(
+    "name", [".source-schedule.json.4242", "dispatch-4242-0.tmp", "summary.4242-7.partial"]
+)
+def test_a_staging_file_is_left_out_by_its_name_and_a_dotfile_is_not(
+    run: Path, tmp_path: Path, name: str
+) -> None:
+    """A listed staging file is dropped before its copy, and a durable hidden record kept."""
+    (run / name).write_text("half", encoding="utf-8")
+    (run / ".lock").write_text("held", encoding="utf-8")
+    copy = tmp_path / "copy"
+
+    snapshot = snapshot_run(run, copy)
+
+    assert snapshot.excluded == (name,), snapshot
+    assert not (copy / name).exists()
+    assert (copy / ".lock").read_text(encoding="utf-8") == "held"
 
 
 def test_a_marker_still_there_at_its_copy_is_copied(run: Path, tmp_path: Path) -> None:

@@ -3321,6 +3321,31 @@ STAGING_DECLARATIONS = {
     ),
 }
 
+
+class StagingName(NamedTuple):
+    """Where the engine composes one staging name: the source, and how it is read there."""
+
+    source: str
+    declaration: re.Pattern[str]
+
+
+#: The staging names the engine composes whole rather than onto a record's name, each by its
+#: writer, the source that composes it, and the format string it is read from.
+#: `{SCHEDULE_FILE}` is the constant that source declares; every other placeholder is an
+#: integer.
+WHOLE_STAGING_NAMES = {
+    "record": StagingName(
+        "unanswered.rs",
+        re.compile(
+            r'let staged = dir\.join\(format!\("(\.\{SCHEDULE_FILE\}\.\{\})", std::process::id\(\)'
+        ),
+    ),
+    "write_dispatch": StagingName(
+        "ledger.rs", re.compile(r'format!\("(dispatch-\{\}-\{claim\}\.tmp)"')
+    ),
+}
+SCHEDULE_FILE = re.compile(r'const SCHEDULE_FILE: &str = "([^"]+)";')
+
 #: How Rust's `Debug` renders a `std::thread::ThreadId`, the one `{:?}` a staging name's
 #: format string carries, with its integer left as a `{}` placeholder.
 # llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] The producer of this
@@ -3394,6 +3419,32 @@ def test_the_staging_names_a_snapshot_leaves_out_are_the_ones_the_engine_writes(
         assert filled == tail, (
             f"{RUN_SNAPSHOT_TEST.name}'s writer stages `{writer}`'s shape as {filled!r} "
             f"while onepipeline {ONEPIPELINE.ref} composes {tail!r}"
+        )
+
+
+def test_the_staging_names_the_engine_composes_whole_are_left_out_too() -> None:
+    """A staging name that shares no tail with its record is one a snapshot must know as well.
+
+    The driver's schedule and a dispatch's registry entry are staged under names of their
+    own, so each is read from the engine at the pinned release and held to
+    `run_snapshot.is_staging_name`, with the schedule's durable record held out of it.
+    """
+    import run_snapshot
+
+    schedule = SCHEDULE_FILE.search(_source(ONEPIPELINE, "unanswered.rs"))
+    assert schedule is not None, f"onepipeline {ONEPIPELINE.ref} declares no `SCHEDULE_FILE`"
+    assert not run_snapshot.is_staging_name(schedule.group(1)), schedule.group(1)
+    for writer, staging in WHOLE_STAGING_NAMES.items():
+        declared = staging.declaration.search(_source(ONEPIPELINE, staging.source))
+        assert declared is not None, (
+            f"onepipeline {ONEPIPELINE.ref} no longer composes `{writer}`'s staging name where "
+            f"this gate reads it; re-read `{staging.source}` and correct `WHOLE_STAGING_NAMES`"
+        )
+        named = declared.group(1).replace("{SCHEDULE_FILE}", schedule.group(1))
+        staged = re.sub(r"\{\w*\}", "4242", named)
+        assert run_snapshot.is_staging_name(staged), (
+            f"onepipeline {ONEPIPELINE.ref}'s `{writer}` stages {staged!r}, which "
+            "`run_snapshot.STAGING_NAME` does not recognise"
         )
 
 

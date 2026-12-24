@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any
 
 import plan_store_credentials
-from command_ceiling import CEILING_MS, CLAUDE_CODE_CEILING, CODEX_CEILING_ARGS
+from command_ceiling import CEILING_MS, CLAUDE_CODE_CEILING, FOLLOW_UP_CODEX_ARGS
 from waits import deadline
 from waits import timeout as e2e_timeout
 
@@ -185,13 +185,14 @@ ANTHROPIC_SELECTORS = [
 PLAN_STORE_SIDES = {"design-doc writer", "design-doc reviewer", "follow-up"}
 
 #: The follow-up agent's graph and its one single-sided member, whose config is the judge's
-#: routing verbatim — chain order and every identity's model — with five chosen
+#: routing verbatim — chain order and every identity's model — with six chosen
 #: differences: a finite deadline, because it runs after settlement with nothing watching
 #: it, and two hours of it so a one-hour command fits with room to set up and report;
 #: streaming, so its turns reach the views; no mask on the plan-store credentials, since its
 #: whole deliverable is the `followups` board; `bypass` mode, because its working directory
-#: is no repository; and the dispatched worker's one-hour shell-command ceiling, which a
-#: judge, running no shell command, does not carry. `oneharness.follow-up.toml` says why.
+#: is no repository; the dispatched worker's one-hour shell-command ceiling, which a
+#: judge, running no shell command, does not carry; and Codex's effort override switched
+#: off, which no other role does. `oneharness.follow-up.toml` says why.
 FOLLOW_UP_GRAPH = REPO_ROOT / "graphs" / "follow-up.yaml"
 FOLLOW_UP_MEMBER = "worker"
 FOLLOW_UP_DEADLINE_SECONDS = 7200
@@ -345,8 +346,11 @@ def _subscriptions(harness: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _with_command_ceiling(harness: dict[str, Any]) -> dict[str, Any]:
-    """``harness`` (a source-stripped `harness` table) with the worker's command ceiling added.
+def _with_follow_up_harness_settings(harness: dict[str, Any]) -> dict[str, Any]:
+    """``harness`` (a source-stripped `harness` table) with the follow-up role's settings.
+
+    Those are the worker's command ceiling on both harnesses and, on Codex, the effort
+    override switched off.
 
     Claude Code's ceiling merges into the harness's `env` beside what it already holds;
     Codex's arguments are the whole `args` list, since a child's list replaces a parent's.
@@ -369,7 +373,7 @@ def _with_command_ceiling(harness: dict[str, Any]) -> dict[str, Any]:
         },
         "codex": {
             **codex,
-            "args": {"value": list(CODEX_CEILING_ARGS)},
+            "args": {"value": list(FOLLOW_UP_CODEX_ARGS)},
             "skip_git_repo_check": no_skip,
             "variant": {
                 name: {**variant, "skip_git_repo_check": no_skip}
@@ -742,16 +746,17 @@ def test_every_side_resolves_its_intended_effective_deadline(
         "changed; these "
         f"also differ: {sorted(differing - FOLLOW_UP_DIFFERENCES)}"
     )
-    assert _with_command_ceiling(judge_routing["harness"]) != judge_routing["harness"], (
+    assert _with_follow_up_harness_settings(judge_routing["harness"]) != judge_routing["harness"], (
         "oneharness.judge.toml carries the worker's shell-command ceiling itself, so the "
         "follow-up role's copy of it is no difference from the judge at all"
     )
-    assert _with_command_ceiling(
+    assert _with_follow_up_harness_settings(
         _unmasked(_subscriptions(judge_routing["harness"]), PLAN_STORE_CREDENTIALS)
     ) == _subscriptions(follow_up_routing["harness"]), (
         "every identity of oneharness.follow-up.toml must carry oneharness.judge.toml's model, "
         "environment and masks exactly, less the masks on the plan-store credentials and with "
-        "the worker's one-hour shell-command ceiling as its Codex arguments in place of the "
+        "the worker's one-hour shell-command ceiling and the effort override switched off as "
+        "its Codex arguments in place of the "
         "judge's connector switch and read-only sandbox, and without the judge's Claude Code "
         "tool set, which only the supervisory roles carry"
     )

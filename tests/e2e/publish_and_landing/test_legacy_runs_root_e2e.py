@@ -212,10 +212,15 @@ def test_the_listing_does_find_a_run_whose_launch_record_is_present(
         assert launched.returncode == 0, f"{launched.stdout}\n{launched.stderr}"
         recorded = [run for run in adopted.iterdir() if (run / LAUNCH_RECORD).is_file()]
         assert recorded, f"the launch recorded no run under {adopted}"
-        # The detached run is still writing: a whole-tree copy lists a writer's staging
-        # file and then finds it renamed away, so the copy is a snapshot that leaves
-        # staging names out (https://github.com/nickderobertis/ai-orchestrator/issues/1138).
+        # Stopped before it is copied, because a live driver stages, withdraws and removes
+        # records as it works and a copy races every one of them
+        # (https://github.com/nickderobertis/ai-orchestrator/issues/2163); the listing reads a
+        # stopped run's record the same way. With the launch's own environment: stopping
+        # writes the run's settlement back to the plan source, and without the copy's root
+        # that is the tracked records.
         for run in recorded:
+            stopped = _just("stop", run.name, runs_root=adopted, env=environment)
+            assert stopped.returncode == 0, f"{stopped.stdout}\n{stopped.stderr}"
             snapshot_run(run, legacy_root / run.name)
             assert (legacy_root / run.name / LAUNCH_RECORD).is_file(), (
                 f"the snapshot of {run.name} lost the record the listing discovers it by"
@@ -223,20 +228,15 @@ def test_the_listing_does_find_a_run_whose_launch_record_is_present(
 
         listed = _just("runs", runs_root=legacy_root)
 
-        try:
-            assert listed.returncode == 0, listed.stderr
-            for nothing_found in ("no runs recorded", UNREADABLE_ROOT):
-                assert nothing_found not in listed.stdout, (
-                    "the listing reported nothing even for a run the adopted writer produced, "
-                    f"so the empty legacy listing says nothing about the legacy records:"
-                    f"\n{listed.stdout}"
-                )
-            for run in recorded:
-                assert run.name in listed.stdout, listed.stdout
-        finally:
-            # With the launch's own environment: stopping writes the run's settlement back
-            # to the plan source, and without the copy's root that is the tracked records.
-            _just("stop", recorded[0].name, runs_root=adopted, env=environment)
+    assert listed.returncode == 0, listed.stderr
+    for nothing_found in ("no runs recorded", UNREADABLE_ROOT):
+        assert nothing_found not in listed.stdout, (
+            "the listing reported nothing even for a run the adopted writer produced, "
+            f"so the empty legacy listing says nothing about the legacy records:"
+            f"\n{listed.stdout}"
+        )
+    for run in recorded:
+        assert run.name in listed.stdout, listed.stdout
 
 
 @pytest.mark.parametrize("run", LEGACY_RUN_IDS)
