@@ -5,6 +5,11 @@ resolution-markers = [
     "python_full_version >= '3.15'",
     "python_full_version < '3.15'",
 ]
+required-markers = [
+    "platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "platform_machine == 'aarch64' and sys_platform == 'linux'",
+    "platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
 
 [[package]]
 name = "ai-orchestrator"
@@ -855,7 +860,9 @@ dependencies = [
     { name = "pydantic" },
 ]
 wheels = [
+    { url = "https://files.pythonhosted.org/packages/e8/2d/21b18b5463750848b8994cbb5c680dcf30df4babb42f51c6ead0b7e85d5d/skilltest_sdk-0.17.2-py3-none-macosx_11_0_arm64.whl", hash = "sha256:425ec43b54682a027d1730414bb028c38294cf0556c46e5b940d9dc5fe695006", size = 2376123, upload-time = "2026-12-24T12:38:24.933Z" },
     { url = "https://files.pythonhosted.org/packages/62/b2/e19f5dd84855b066bf37d04f17da74a97bf53caeed10cb9a7b1795304d72/skilltest_sdk-0.17.2-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:a92df081edac60587f46a63666d8f65a611c9ee2c5155865bc479a65a8b91489", size = 2551726, upload-time = "2026-12-24T12:36:34.514Z" },
+    { url = "https://files.pythonhosted.org/packages/56/07/8226397d2b95a8d3ec135842fa9b3a053fe0b904e2749356020e2f661777/skilltest_sdk-0.17.2-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:a9177bf9afd958a9e1d6671c8e785b1367fa3fdd7c25d780b9f35c9cf5beb00c", size = 2670092, upload-time = "2026-12-24T12:37:33.448Z" },
 ]
 
 [[package]]
