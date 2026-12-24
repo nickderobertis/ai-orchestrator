@@ -99,8 +99,9 @@ REAL_BINARY_ENV = "REAL_ONEHARNESS_BIN"
 #: CLI's answer about the stand-in's own conversation. `config` is the read a plan-review bar
 #: makes: from oneagentgraph 0.20.0 `--bar-fingerprint` asks `config --format json --config …`
 #: for each harness judge's `answer_settings`, through the same binary variable, so refusing
-#: it here would leave no plan review with a bar to record.
-PASSED_THROUGH_VERBS = frozenset({"config", "interrupt", "session"})
+#: it here would leave no plan review with a bar to record. `--version` is what a judge asks
+#: before a turn it attaches images to, refusing a release too old to label them.
+PASSED_THROUGH_VERBS = frozenset({"--version", "config", "interrupt", "session"})
 
 #: The one identity every delegated turn is pinned to, and mocked at.
 #:

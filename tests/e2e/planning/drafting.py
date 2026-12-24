@@ -41,17 +41,18 @@ def plan_title(native: str) -> str:
     return f"Health route {native}"
 
 
-def png(seed: int) -> bytes:
-    """A small, valid PNG whose pixels ``seed`` decides."""
+def png(seed: int, *, height: int = 16) -> bytes:
+    """A valid 16-pixel-wide PNG whose pixels ``seed`` decides."""
     rows = b"".join(
-        b"\x00" + bytes((seed * 37 + x * 13 + y * 7) % 256 for x in range(16)) for y in range(16)
+        b"\x00" + bytes((seed * 37 + x * 13 + y * 7) % 256 for x in range(16))
+        for y in range(height)
     )
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         crc = struct.pack(">I", zlib.crc32(kind + data))
         return struct.pack(">I", len(data)) + kind + data + crc
 
-    header = struct.pack(">IIBBBBB", 16, 16, 8, 0, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", 16, height, 8, 0, 0, 0, 0)
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)

@@ -27,16 +27,20 @@ the turn was refused (`refused`). A reviewer turn's record also holds each artif
 names to read directly (`named`) and, read while the turn runs, the content of each file
 among them or listed under a named directory (`artifacts`), beside the SHA-256 of its exact
 bytes (`digests`), since that content is lossy text for an image: a review removes what it laid out
-when it ends, so only the provider can say what a judge would have found there.
+when it ends, so only the provider can say what a judge would have found there. It holds too
+each image the turn was handed as model input (`images`), with the label beside it and its
+exact bytes.
 
 Keep this deterministic and stdlib-only — this file *is* the provider binary.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import NamedTuple, TypedDict
@@ -50,6 +54,15 @@ import fake_codex_untrusted_directory as untrusted  # noqa: E402 - the same sibl
 
 #: Where every input this provider receives is appended, one `JudgeInput` per line.
 LOG_ENV = "FAKE_PLANNING_JUDGE_LOG"
+
+
+class ReceivedImage(TypedDict):
+    """One image attached to a turn, as the model receives it."""
+
+    #: The label the prompt gives it, without its number; empty where the prompt gives none.
+    label: str
+    #: The attached file's exact bytes, in base64: a cut image's part is removed with the turn.
+    content: str
 
 
 class JudgeInput(TypedDict):
@@ -78,6 +91,8 @@ class JudgeInput(TypedDict):
     artifacts: dict[str, str]
     #: The SHA-256 of each of those files' bytes, which `artifacts` holds as lossy text.
     digests: dict[str, str]
+    #: Each image attached to a reviewer turn, in the order attached.
+    images: list[ReceivedImage]
 
 
 #: `{rule name: text}`: refuse that rule wherever the batch's targets carry that text; a value
@@ -116,10 +131,14 @@ def _read(batch: fake_codex.Batch, argv: list[str]) -> dict[str, str]:
     return read
 
 
+#: How oneharness attaches each image to `codex exec`.
+IMAGE_OPTION = "--image="
 #: The heading onejudge opens a judge-side prompt's artifact section with.
 ARTIFACT_SECTION = "ARTIFACTS TO READ DIRECTLY"
 #: How the section marks a named directory, its files listed beneath it one level deeper.
 DIRECTORY = " (directory; "
+#: How it marks a named image the turn was also handed as model input.
+ATTACHED = " (attached as an image labelled with this path)"
 
 
 class Artifacts(NamedTuple):
@@ -139,7 +158,7 @@ def _artifacts(prompt: str | None) -> Artifacts:
         if not line.startswith("  "):
             break
         top = line.startswith("  - ")
-        path = line.strip().removeprefix("- ").split(DIRECTORY, 1)[0]
+        path = line.strip().removeprefix("- ").split(DIRECTORY, 1)[0].removesuffix(ATTACHED)
         if top:
             found.named.append(path)
         if Path(path).is_file():
@@ -148,6 +167,23 @@ def _artifacts(prompt: str | None) -> Artifacts:
             found.artifacts[path] = content.decode("utf-8", errors="replace")
             found.digests[path] = hashlib.sha256(content).hexdigest()
     return found
+
+
+#: One numbered label line of a prompt, the n-th naming the n-th attached image.
+IMAGE_LABEL = re.compile(r"^(\d+)\. (Image: .+)$", re.MULTILINE)
+
+
+def _images(prompt: str | None, argv: list[str]) -> list[ReceivedImage]:
+    """Each image ``argv`` attaches, in order, with the label ``prompt`` gives its number."""
+    labels = {int(number): label for number, label in IMAGE_LABEL.findall(prompt or "")}
+    attached = [word.removeprefix(IMAGE_OPTION) for word in argv if word.startswith(IMAGE_OPTION)]
+    return [
+        ReceivedImage(
+            label=labels.get(number, ""),
+            content=base64.b64encode((_where(argv) / path).read_bytes()).decode("ascii"),
+        )
+        for number, path in enumerate(attached, 1)
+    ]
 
 
 def _verdict(prompt: str, batch: fake_codex.Batch, read: dict[str, str]) -> str:
@@ -212,6 +248,7 @@ def main() -> int:
                 named=found.named,
                 artifacts=found.artifacts,
                 digests=found.digests,
+                images=_images(prompt, argv) if batch is None else [],
             )
             stream.write(json.dumps(record) + "\n")
     if refused:

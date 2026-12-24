@@ -5,11 +5,15 @@ The planning bench doubles only paid models; the engine, hook and store run unmo
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
 import shlex
+import struct
 import subprocess
+import zlib
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -30,7 +34,7 @@ from drafting import (
     spike_work_commands,
     words_record,
 )
-from judging_codex import REFUSES_ENV, JudgeInput
+from judging_codex import REFUSES_ENV, JudgeInput, ReceivedImage
 from planning_bench import (
     BOARD,
     Bench,
@@ -48,8 +52,29 @@ from scratch_identity import seeded
 pytestmark = pytest.mark.usefixtures("module_tmpdir")
 RULE = "plan_describes_only_its_current_version"
 OLD = "Superseded layout from the earlier plan version."
-#: The images the illustrated report embeds, by the name its body links each with.
-IMAGES = {"before.png": png(1), "after.png": png(2)}
+#: Codex shows an image unscaled up to this many pixels an edge, so a taller one is cut.
+CODEX_EDGE = 6000
+#: The images the illustrated report embeds, by the name its body links each with: `page.png`
+#: a full-page capture taller than Codex shows unscaled.
+IMAGES = {
+    "home.png": png(1),
+    "page.png": png(2, height=CODEX_EDGE + 1000),
+    "badge.png": png(3),
+    "menu.png": png(4),
+    "form.png": png(5),
+    "footer.png": png(6),
+}
+#: The report's before/after pairs: twelve links, `home.png` and `page.png` reused four times.
+PAIRS = [
+    ("home.png", "page.png"),
+    ("home.png", "page.png"),
+    ("home.png", "badge.png"),
+    ("home.png", "menu.png"),
+    ("form.png", "page.png"),
+    ("footer.png", "page.png"),
+]
+#: The label a part of a cut image carries after the image's path: the region it shows.
+PART = re.compile(r" \(part (\d+) of (\d+): x (\d+)-(\d+), y (\d+)-(\d+) of (\d+)x(\d+) px\)")
 #: The framing of every registered output after the plan-review bar's own, whole.
 OUTPUT_FRAMING = (
     "This is one registered output of the plan: its design document, spike brief or a spike "
@@ -127,11 +152,12 @@ def illustrated_report_commands(host: Bench, native: str) -> list[str]:
     given = " ".join(f"--asset {shlex.quote(str(root / name))}" for name in IMAGES)
     changes = [
         {
-            "name": "Badge",
-            "description": "The badge turns blue.",
-            "before": "before.png",
-            "after": "after.png",
+            "name": f"Change {number}",
+            "description": f"View {number} is restyled.",
+            "before": before,
+            "after": after,
         }
+        for number, (before, after) in enumerate(PAIRS, 1)
     ]
     return [
         f"scripts/onepipeline.sh template resolve spike-report --json | {STORE} document create "
@@ -141,6 +167,56 @@ def illustrated_report_commands(host: Bench, native: str) -> list[str]:
         f"--var 'findings=[]' --var {shlex.quote('visual_changes=' + json.dumps(changes))} "
         f"{given} --no-interactive"
     ]
+
+
+def pixel_rows(image: bytes) -> list[bytes]:
+    """Each pixel row of a non-interlaced 8-bit greyscale or RGB PNG, unfiltered."""
+    chunks: dict[bytes, bytes] = {}
+    at = 8
+    while at < len(image):
+        (length,) = struct.unpack_from(">I", image, at)
+        kind = image[at + 4 : at + 8]
+        chunks[kind] = chunks.get(kind, b"") + image[at + 8 : at + 8 + length]
+        at += length + 12
+    width, height, depth, colour, _, _, interlaced = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+    assert (depth, interlaced) == (8, 0) and colour in (0, 2), (depth, interlaced, colour)
+    step = 3 if colour == 2 else 1
+    stride = width * step
+    data = zlib.decompress(chunks[b"IDAT"])
+    rows: list[bytes] = []
+    above = bytes(stride)
+    for start in range(0, height * (stride + 1), stride + 1):
+        row = bytearray(data[start + 1 : start + 1 + stride])
+        for x in range(stride):
+            left = row[x - step] if x >= step else 0
+            corner = above[x - step] if x >= step else 0
+            up = above[x]
+            nearest = min((left, up, corner), key=lambda one: abs(left + up - corner - one))
+            row[x] = (row[x] + (0, left, up, (left + up) // 2, nearest)[data[start]]) % 256
+        above = bytes(row)
+        rows.append(above)
+    return rows
+
+
+def assert_received_whole(laid_out: str, stored: bytes, received: list[ReceivedImage]) -> None:
+    """The turn was handed ``stored`` labelled with ``laid_out``: its own bytes, or parts
+    whose pixels are the stored image's in the region each label names, together all of it."""
+    contents = [base64.b64decode(one["content"]) for one in received]
+    if [one["label"] for one in received] == [f"Image: {laid_out}"]:
+        assert contents == [stored]
+        return
+    whole = pixel_rows(stored)
+    shown: set[int] = set()
+    for number, (one, content) in enumerate(zip(received, contents, strict=True), 1):
+        region = PART.fullmatch(one["label"].removeprefix(f"Image: {laid_out}"))
+        assert region is not None, one["label"]
+        part, parts, left, right, top, bottom, width, height = map(int, region.groups())
+        assert (part, parts) == (number, len(received))
+        assert (left, right, width, height) == (0, len(whole[0]), len(whole[0]), len(whole))
+        assert bottom - top <= CODEX_EDGE
+        assert pixel_rows(content) == whole[top:bottom], one["label"]
+        shown.update(range(top, bottom))
+    assert shown == set(range(len(whole)))
 
 
 def hook(host: Bench, document: str, body: str) -> subprocess.CompletedProcess[str]:
@@ -431,7 +507,7 @@ def test_document_ids_cannot_leave_the_review_directory(host: Bench, native: str
     assert len(judge_inputs(host)) == before
 
 
-def test_an_outputs_images_are_openable_where_its_body_links_them(host: Bench) -> None:
+def test_an_outputs_images_reach_its_judge_labelled_as_its_body_links_them(host: Bench) -> None:
     native = "illustrated"
     plan = f"authoring:{native}"
     report = f"{plan}-spike-visual-report"
@@ -462,7 +538,7 @@ def test_an_outputs_images_are_openable_where_its_body_links_them(host: Bench) -
     (pictured,) = [one for one in judged if f"the registered output {report}," in one["prompt"]]
     shown = store_json(host, "document", "show", report)
     links = re.findall(r"\]\(\./([^)]+)\)", shown["items"][0]["item"]["content"])
-    assert sorted(links) == sorted(IMAGES)
+    assert Counter(links) == Counter(name for pair in PAIRS for name in pair)
     (folder,) = {
         (Path(pictured["cwd"]) / target).parent
         for one in turns
@@ -470,11 +546,21 @@ def test_an_outputs_images_are_openable_where_its_body_links_them(host: Bench) -
         if target.endswith(f"documents/{report.split(':', 1)[1]}.md")
         and one["cwd"] == pictured["cwd"]
     }
-    for name in links:
+    for name in IMAGES:
         laid_out = str(folder / name)
         assert pictured["digests"][laid_out] == hashlib.sha256(IMAGES[name]).hexdigest()
         assert laid_out in pictured["named"]
-    assert pictured["named"][-len(links) - 1] == coded.checkouts["service"], pictured["named"]
+    assert pictured["named"][-len(IMAGES) - 1] == coded.checkouts["service"], pictured["named"]
+
+    handed: dict[str, list[ReceivedImage]] = {}
+    for image in pictured["images"]:
+        handed.setdefault(PART.sub("", image["label"]), []).append(image)
+    assert sorted(handed) == sorted(f"Image: {folder / name}" for name in IMAGES)
+    for name, stored in IMAGES.items():
+        assert_received_whole(str(folder / name), stored, handed[f"Image: {folder / name}"])
+    assert len(handed[f"Image: {folder / 'page.png'}"]) > 1
+    assert len(pictured["images"]) == len(IMAGES) - 1 + len(handed[f"Image: {folder / 'page.png'}"])
+
     assert not any(report in why and "plan-review" in why for why in gate(host, plan))
 
     for output in (f"{plan}_brief", f"{plan}-report"):
@@ -506,6 +592,7 @@ def test_an_outputs_images_are_openable_where_its_body_links_them(host: Bench) -
             ]
         )
         assert len(turn["named"]) == len(tasks) + 4
+        assert turn["images"] == []
 
 
 def illustrated_document(host: Bench, native: str) -> tuple[str, str]:
