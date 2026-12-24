@@ -14,7 +14,11 @@ onefollowup's task says the agent writes. Every record any of it leaves is those
         <existing-item> <existing-root-cause>
     scripted_agent.py feedback <checkout> <batch>
     scripted_agent.py file <checkout> <batch> <root-cause>[=<repository>]...
+    scripted_agent.py leave-unanswered <checkout> <batch> <root-cause>[=<repository>]...
     scripted_agent.py groom <checkout> <verdicts-by-title.json>
+
+`leave-unanswered` files as `file` does and ends its turn with every other input of the batch
+unanswered, over a failing `onefollowup check`; `verify` and `file` end on a passing one.
 
 It reads onefollowup's store from `ONEFOLLOWUP_STORE`, which the journey's launch exported
 and the dispatch inherited.
@@ -36,11 +40,11 @@ NEW_ROOT_CAUSE = "listing-cursor-skips-last-page"
 BASIS = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
-def _run(checkout: Path, argv: list[str], stdin: str = "") -> dict[str, object]:
+def _run(checkout: Path, argv: list[str], stdin: str = "", expected: int = 0) -> dict[str, object]:
     ran = subprocess.run(  # noqa: S603 - the real onefollowup, as the task tells the agent
         argv, cwd=checkout, input=stdin, text=True, capture_output=True, check=False
     )
-    if ran.returncode not in (0, 1) or not ran.stdout.strip():
+    if ran.returncode != expected or not ran.stdout.strip():
         raise SystemExit(f"{argv} exited {ran.returncode}: {ran.stdout}{ran.stderr}")
     answer: dict[str, object] = json.loads(ran.stdout)
     return answer
@@ -244,10 +248,14 @@ def verify(checkout: Path, batch: str, new: str, evidence: str, item: str, cause
 FILED_REPOSITORY = "github.com/nickderobertis/some-service"
 
 
-def file(checkout: Path, batch: str, causes: dict[str, str]) -> None:
+#: What `onefollowup check` exits with while the batch is not sound.
+UNSOUND = 1
+
+
+def file(checkout: Path, batch: str, causes: dict[str, str], check_exits: int = 0) -> None:
     """File one ticket per root cause of ``causes``, each about the repository it maps to,
     from the batch's draft titled for it (`The <root-cause> drafted`), dismissing every
-    candidate `prepare` found for each draft."""
+    candidate `prepare` found for each draft, and end on a check exiting ``check_exits``."""
     store = Path(os.environ["ONEFOLLOWUP_STORE"])
     work = store / ".onefollowup"
     answers = work / "dispositions" / f"{batch}.json"
@@ -279,7 +287,7 @@ def file(checkout: Path, batch: str, causes: dict[str, str]) -> None:
         for cause, draft in drafted.items()
     ]
     answers.write_text(json.dumps(held, indent=2) + "\n", encoding="utf-8")
-    _run(checkout, ["onefollowup", "check", "--batch", batch])
+    _run(checkout, ["onefollowup", "check", "--batch", batch], expected=check_exits)
 
 
 def _ticked(line: str, label: str) -> str | None:
@@ -427,7 +435,7 @@ def main(argv: list[str]) -> None:
     match argv:
         case ["verify", checkout, *rest]:
             verify(Path(checkout), *rest[:5])
-        case ["file", checkout, batch, *causes] if causes:
+        case ["file" | "leave-unanswered" as choice, checkout, batch, *causes] if causes:
             file(
                 Path(checkout),
                 batch,
@@ -435,6 +443,7 @@ def main(argv: list[str]) -> None:
                     (cause, repository or FILED_REPOSITORY)
                     for cause, _, repository in (one.partition("=") for one in causes)
                 ),
+                check_exits=UNSOUND if choice == "leave-unanswered" else 0,
             )
         case ["groom", checkout, verdicts]:
             groom(Path(checkout), Path(verdicts))

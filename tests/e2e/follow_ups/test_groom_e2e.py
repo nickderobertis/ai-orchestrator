@@ -341,14 +341,7 @@ def _environment(root: Path) -> tuple[dict[str, str], follow_up_store.Store]:
     environment["XDG_STATE_HOME"] = str(short_state.state_home(root))
     # The repositories a ticket names are fetched from `https://github.com/...`, which the
     # journey's own git configuration points at its local repositories.
-    gitconfig = root / "gitconfig"
-    gitconfig.write_text(
-        "[user]\n\tname = Groom Journey\n\temail = groom@example.invalid\n"
-        f'[url "file://{root / "repos" / "github.com"}/"]\n\tinsteadOf = https://github.com/\n'
-        '[uploadpack]\n\tallowFilter = true\n[protocol "file"]\n\tallow = always\n',
-        encoding="utf-8",
-    )
-    environment["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+    environment["GIT_CONFIG_GLOBAL"] = str(follow_up_filing.local_remotes(root))
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment["ONEHARNESS_BIN_CODEX"] = str(FAKE_CODEX)
     environment["PATH"] = f"{PAID_PROVIDER_GUARD}{os.pathsep}{environment['PATH']}"

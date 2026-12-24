@@ -2271,7 +2271,9 @@ rendered task and stating only where this host differs; then `check`, `publish` 
 declared in its harness config: it works in its graph's scratch directory, which is not a
 repository, and the linked oneagentgraph admits no `mode` on a single-sided member. Nothing
 reaches the destination before `publish`, and `check` refuses a batch whose dispositions,
-tickets or staged writes break onefollowup's rules.
+tickets or staged writes break onefollowup's rules: an unsound batch, an input left unanswered
+among them, fails the run at `check`, naming the batch and how many problems stand, and nothing
+after it runs.
 
 **Budget overruns are inputs.** `prepare` runs the `batch_preparing` hook,
 `scripts/follow-up-budget-inputs.sh`, a composition deciding nothing itself: `onepipeline

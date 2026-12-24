@@ -364,11 +364,19 @@ def _seed_destination(store: follow_up_store.Store) -> str:
     return text
 
 
-def _expire(environment: Mapping[str, str], store: follow_up_store.Store) -> str:
+def _expire(environment: Mapping[str, str], store: follow_up_store.Store, root: Path) -> str:
     """Run a real `just groom` over the destination before the run: the seeded ticket's latest
     evidence is over this host's `groom.expire_after_days`, so the pass is expiry-only and the
-    pinned onefollowup closes it with its expiry record. Answers the ticket's text after it."""
-    groomed = _just(environment, "groom", seconds=600)
+    pinned onefollowup closes it with its expiry record. Answers the ticket's text after it.
+
+    Grooming fetches the repository the ticket's record names, so the pass reads one the journey
+    holds in place of the one on GitHub."""
+    remotes = {"GIT_CONFIG_GLOBAL": str(follow_up_filing.local_remotes(root))}
+    repository = root / "repos" / f"{ABOUT}.git"
+    repository.mkdir(parents=True)
+    git("init", "-q", "--initial-branch=main", cwd=repository, env=remotes)
+    git("commit", "-q", "--allow-empty", "-m", "chore: begin", cwd=repository, env=remotes)
+    groomed = _just({**environment, **remotes}, "groom", seconds=600)
     assert groomed.returncode == 0, groomed.stdout + groomed.stderr
     assert "groom report: " in groomed.stdout, groomed.stdout + groomed.stderr
     return (store.board / "tasks" / f"{EXISTING_ITEM}.md").read_text("utf-8")
@@ -482,7 +490,7 @@ def _verified(root: Path, oneharness_bin: str, failing: bool) -> Iterator[Verifi
     over, within, home = _repositories(root)
     environment, store = _environment(root, home, oneharness_bin)
     seeded_text = _seed_destination(store)
-    expired = _expire(environment, store)
+    expired = _expire(environment, store, root)
     run = f"follow-ups-{'failed' if failing else 'done'}-{os.getpid()}"
     _scripted(root, environment, run)
     follow_up = ""

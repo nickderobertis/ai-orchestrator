@@ -98,6 +98,20 @@ def file_tickets(
     ok(environment, ["onefollowup", "settle", "--batch", batch])
 
 
+def local_remotes(root: Path) -> Path:
+    """A git configuration under which `https://github.com/<owner>/<name>.git`, where grooming
+    fetches a ticket's repository from, is read from `<root>/repos/github.com/<owner>/<name>.git`
+    instead: the value a journey gives `GIT_CONFIG_GLOBAL`."""
+    gitconfig = root / "gitconfig"
+    gitconfig.write_text(
+        "[user]\n\tname = Groom Journey\n\temail = groom@example.invalid\n"
+        f'[url "file://{root / "repos" / "github.com"}/"]\n\tinsteadOf = https://github.com/\n'
+        '[uploadpack]\n\tallowFilter = true\n[protocol "file"]\n\tallow = always\n',
+        encoding="utf-8",
+    )
+    return gitconfig
+
+
 def title(cause: str, repository: str) -> str:
     """The title `file_tickets` gives the ticket it files for ``cause`` about ``repository``."""
     return f"{repository.rsplit('/', 1)[-1]}: {cause} fails"

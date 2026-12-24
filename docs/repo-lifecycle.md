@@ -456,6 +456,11 @@ both divergences `tests/linked_divergences.py` declared for them, and `oneharnes
 frames link and both judge-seat schemas at `@10`. The engine's events schema is
 byte-identical to 0.139.2's, so the read API divergence is restated against 0.140.0
 unchanged.
+The adoption after that moves onefollowup alone to 0.30.0, whose `check` exits 1 on any
+unsound batch, so a follow-up run whose agent left work undone fails at `check` rather than at
+`publish`. It still links onetaskgraph 0.21.0, so the plan-store divergence
+`tests/linked_divergences.py` declares is restated against it. Its `groom.reopen_ungroomed`,
+off by default, stays off here.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
