@@ -20,6 +20,7 @@ put the installed `oneanonymizer` in the stand-in's place instead, which
 
 from __future__ import annotations
 
+import errno
 import http.server
 import json
 import os
@@ -187,6 +188,22 @@ def write_executable(path: Path, body: str) -> Path:
     path.write_text(body, encoding="utf-8")
     path.chmod(0o755)
     return path
+
+
+def private_claude(installed: Path, directory: Path) -> Path:
+    """The installed Claude Code CLI under a name in `directory` only this journey uses.
+
+    A global reinstall, which any other session on this host may run, removes the shared
+    name for seconds, and a sealed turn starting then dies `not-installed`. A hard link
+    costs no space; a copy stands in where `directory` is on another filesystem."""
+    source, target = installed.resolve(), directory / "claude"
+    try:
+        os.link(source, target)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+        shutil.copy2(source, target)
+    return target
 
 
 def write_stand_in_oneanonymizer(bin_dir: Path, *, extra: str = "") -> Path:

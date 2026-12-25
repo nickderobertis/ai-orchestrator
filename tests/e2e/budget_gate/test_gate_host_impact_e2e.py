@@ -44,6 +44,7 @@ import contextlib
 import json
 import os
 import shlex
+import shutil
 import signal
 import subprocess
 from collections.abc import Iterator
@@ -590,21 +591,50 @@ def test_a_peak_over_the_threshold_is_reported_as_measured_and_refused(host: Hos
     host.assert_clean()
 
 
+def _sampling_around(host: Host, *, sampled: Path, gone: Path) -> Path:
+    """A directory whose `du` is the real one, held so no walk overlaps a brief file: the
+    first walk writes ``sampled`` as it ends, and every later one starts only once ``gone``
+    exists. On a loaded host the write alone can outlast the sampling interval."""
+    real = shutil.which("du")
+    assert real is not None, "du is installed: the recorder samples with it"
+    directory = host.root / "held-du"
+    directory.mkdir()
+    du = directory / "du"
+    du.write_text(
+        "#!/usr/bin/env bash\n"
+        f"if [ -e {shlex.quote(str(sampled))} ]; then\n"
+        f"{_wait_for(gone, test='-e')}\n"
+        f'exec {shlex.quote(real)} "$@"\n'
+        "fi\n"
+        f'{shlex.quote(real)} "$@"\n'
+        "status=$?\n"
+        f": >{shlex.quote(str(sampled))}\n"
+        'exit "$status"\n',
+        encoding="utf-8",
+    )
+    du.chmod(0o755)
+    return directory
+
+
 def test_an_allocation_between_two_samples_is_not_seen(host: Host) -> None:
     """The stated sampling limit: a large file created and removed between the first sample
-    and the one at exit is absent from the peak."""
+    and the next is absent from the peak."""
+    sampled, gone = host.notes / "sampled", host.notes / "gone"
+    held = _sampling_around(host, sampled=sampled, gone=gone)
     gate = host.gate(
-        "sleep 1\n"
+        f"{_wait_for(sampled, test='-e')}\n"
         'dd if=/dev/zero of="$TMPDIR/brief" bs=1M count=32 status=none\n'
-        f'du -s --block-size=1 "$TMPDIR" | cut -f1 >{host.note("du")}\n'
-        'rm "$TMPDIR/brief"'
+        f'stat -c "%b %B" "$TMPDIR/brief" >{host.note("allocated")}\n'
+        'rm "$TMPDIR/brief"\n'
+        f": >{shlex.quote(str(gone))}"
     )
 
-    pushed = _push(host, host.budgets(), gate)
+    pushed = _push(host, host.budgets(), gate, PATH=f"{held}:{os.environ['PATH']}")
 
     assert pushed.returncode == 0, pushed.stdout + pushed.stderr
-    assert int(host.read("du")) >= 32 * 1024**2
-    assert pushed.record.samples == 2, pushed.record
+    blocks, block_size = map(int, host.read("allocated").split())
+    assert blocks * block_size >= 32 * 1024**2
+    assert pushed.record.samples >= 2, pushed.record
     assert pushed.record.peak_bytes < 1024**2, pushed.record
     host.assert_clean()
 

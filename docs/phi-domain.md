@@ -246,7 +246,7 @@ subscription sessions, every dispatch and every monitor:
   file-writing tool may write that command into a script or a document.
 - **Static deny rules.** `config/manager-allowlist.toml` has a `denied_tools` list that
   `just sync-allowlist` renders. It denies Claude Code's file tools the key directory,
-  the domain's encrypted stores (`history/`, `files/`, `audit.jsonl`) and the protected
+  the domain's encrypted stores (`history/`, `content/`, `files/`, `audit.jsonl`) and the protected
   profiles, each profile both under `~` and at its absolute path, so the rule binds
   whichever user runs Claude Code. These rules never cover the root as a whole, because
   a sealed run works in its `live/` area.

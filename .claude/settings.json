@@ -176,6 +176,8 @@
       "Edit(//var/lib/oneharness/keys/**)",
       "Read(//var/lib/oneharness/domains/*/history/**)",
       "Edit(//var/lib/oneharness/domains/*/history/**)",
+      "Read(//var/lib/oneharness/domains/*/content/**)",
+      "Edit(//var/lib/oneharness/domains/*/content/**)",
       "Read(//var/lib/oneharness/domains/*/files/**)",
       "Edit(//var/lib/oneharness/domains/*/files/**)",
       "Read(//var/lib/oneharness/domains/*/audit.jsonl)",

@@ -45,7 +45,14 @@ import plan_words
 import short_state
 import user_turns
 from conftest import git
-from phi_host import PhiHost, key_check_stub, provision, store_declaration, write_executable
+from phi_host import (
+    PhiHost,
+    key_check_stub,
+    private_claude,
+    provision,
+    store_declaration,
+    write_executable,
+)
 from project_fixtures import helper, project_from_plan
 from scripted_model import Endpoint, Reply, Request, ToolCall
 from served_recipe import attached, stop_launch
@@ -274,10 +281,11 @@ def sealed_launch_world(
 
     `anonymizer` and `plugins` are `phi_host.provision`'s: an installed `oneanonymizer` to
     run in the stand-in's place, and the plugin directory it reads."""
-    claude = _which("claude")
+    installed = _which("claude")
     short = Path(tempfile.mkdtemp(prefix="phi.", dir="/tmp"))
     endpoint = Endpoint(respond)
     try:
+        claude = private_claude(Path(installed), short)
         with key_check_stub() as url:
             host = provision(base, short, url, anonymizer=anonymizer, plugins=plugins)
             stored = store_declaration(host)

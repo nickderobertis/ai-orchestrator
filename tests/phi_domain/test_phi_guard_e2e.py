@@ -258,7 +258,7 @@ def test_the_static_deny_spares_the_live_area_a_sealed_run_works_in() -> None:
     domain = identities["domains"]["phi"]
     parent = Path(domain["root"]).parent
     key_dir = Path(domain["key"]["file"]).parent
-    stores = ("history/**", "files/**", "audit.jsonl")
+    stores = ("history/**", "content/**", "files/**", "audit.jsonl")
     expected = {"//" + f"{key_dir}/**".lstrip("/")}
     expected |= {"//" + f"{parent}/*/{store}".lstrip("/") for store in stores}
     ruled = {f"{tool}({path})" for path in expected for tool in ("Read", "Edit")}

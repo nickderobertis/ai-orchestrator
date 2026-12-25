@@ -164,9 +164,9 @@ allowed_tools = [
 ]
 
 # What no session opens with a file tool, so a static deny loses nothing: the domain key
-# directory, each domain's encrypted stores (its sealed history, shared files and read audit;
-# never its root whole, whose `live/` area a sealed run works in) and the browser profiles
-# holding the DAG view's remembered domain key. `oneharness domain guard`, the pre-tool hook
+# directory, each domain's encrypted stores (its sealed history and archived content, shared
+# files and read audit; never its root whole, whose `live/` area a sealed run works in) and
+# the browser profiles holding the DAG view's remembered domain key. `oneharness domain guard`, the pre-tool hook
 # `oneharness.toml` registers for both harnesses, is what tells a session inside the domain
 # from one outside, and the one that turns away keyring lookups; these rules hold Claude Code's
 # file tools even if that hook cannot run. Codex has no spelling for a path glob.
@@ -175,6 +175,8 @@ denied_tools = [
     "Edit(//var/lib/oneharness/keys/**)",
     "Read(//var/lib/oneharness/domains/*/history/**)",
     "Edit(//var/lib/oneharness/domains/*/history/**)",
+    "Read(//var/lib/oneharness/domains/*/content/**)",
+    "Edit(//var/lib/oneharness/domains/*/content/**)",
     "Read(//var/lib/oneharness/domains/*/files/**)",
     "Edit(//var/lib/oneharness/domains/*/files/**)",
     "Read(//var/lib/oneharness/domains/*/audit.jsonl)",

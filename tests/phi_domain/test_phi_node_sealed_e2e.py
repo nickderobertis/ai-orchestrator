@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from phi_host import PhiHost, key_check_stub, provision, store_declaration
+from phi_host import PhiHost, key_check_stub, private_claude, provision, store_declaration
 from scripted_model import Endpoint, Reply, Request
 
 from orchestrator.root import REPO_ROOT
@@ -147,12 +147,13 @@ def world(tmp_path_factory: pytest.TempPathFactory) -> Iterator[World]:
     holder: list[World] = []
     endpoint = Endpoint(_respond(lambda: holder[0]))
     try:
+        own_claude = private_claude(Path(claude), short)
         with key_check_stub() as url:
             host = provision(base, short, url)
             host.env.pop("ONEAGENTGRAPH_SCRATCH_DIR", None)
             host.env.update(
                 {
-                    "ONEHARNESS_BIN_CLAUDE_CODE": claude,
+                    "ONEHARNESS_BIN_CLAUDE_CODE": str(own_claude),
                     "ANTHROPIC_BASE_URL": endpoint.url,
                     "FAKE_CODEX_USAGE_LIMIT": "1",
                     "STAND_IN_ONEANONYMIZER_MARKERS": json.dumps([MARKER]),
