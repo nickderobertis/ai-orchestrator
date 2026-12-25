@@ -295,7 +295,7 @@ def scan(options: ScanOptions, record: CallRecord, plugin_timeout: int) -> int:
         raise Usage(f"a plugin of {workflow} failed to load")
     takes = json.loads(os.environ.get("STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS") or "{}")
     if takes.get(Path(workflow).name, 0) > plugin_timeout:
-        raise Usage(f"a plugin of {workflow} timed out")
+        raise Usage("plugin presidio timed out")
     scanned: list[str] = []
     if "--json" in options.valued:
         text = read_text(options.valued["--json"])

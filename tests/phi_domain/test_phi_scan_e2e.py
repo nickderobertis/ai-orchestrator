@@ -25,7 +25,14 @@ from typing import Any
 
 import pytest
 import yaml
-from phi_host import PhiHost, key_check_stub, provision, restore_declaration, store_declaration
+from phi_host import (
+    PLUGIN_LIMIT_SECS,
+    PhiHost,
+    key_check_stub,
+    provision,
+    restore_declaration,
+    store_declaration,
+)
 
 pytestmark = pytest.mark.xdist_group("phi-scan")
 
@@ -149,7 +156,8 @@ def test_the_quick_scan_flags_a_marker_with_the_quick_workflow_and_the_domain_li
     assert MARKER in scanned.stdout
     (call,) = scanned.calls
     argv = _argv(call)
-    assert argv[0] == "scan"
+    assert "scan" in argv
+    assert _value(argv, "--plugins-timeout-secs") == PLUGIN_LIMIT_SECS
     assert Path(str(_value(argv, "--workflow"))).name == "quick.yaml"
     assert call["inputs"]["workflow"] == (host.checkout / "config/phi/quick.yaml").read_text()
     assert _value(argv, "--git-diff") == "origin/main"
@@ -193,13 +201,23 @@ def test_the_replacement_map_is_passed_exactly_when_it_exists_and_flags_its_real
 
 
 @pytest.mark.parametrize(
-    "env",
-    [{"DROP_DECLARATION": "1"}, {"STAND_IN_ONEANONYMIZER_ERROR_ON": "quick.yaml"}],
-    ids=["the domain file is missing", "the stand-in errors"],
+    ("env", "named"),
+    [
+        ({"DROP_DECLARATION": "1"}, "privateterms.yaml is absent"),
+        ({"STAND_IN_ONEANONYMIZER_ERROR_ON": "quick.yaml"}, "failed to load"),
+        (
+            {"STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS": '{"quick.yaml": 3600}'},
+            "plugin presidio timed out",
+        ),
+    ],
+    ids=["the domain file is missing", "a detector errors", "a detector times out"],
 )
-def test_the_quick_scan_exits_2_when_it_cannot_scan(host: PhiHost, env: dict[str, str]) -> None:
+def test_the_quick_scan_exits_2_naming_why_it_cannot_scan(
+    host: PhiHost, env: dict[str, str], named: str
+) -> None:
     scanned = _quick(host, fixture="note: clean", env=env)
     assert scanned.status == 2, (scanned.stdout, scanned.stderr)
+    assert named in scanned.stderr, scanned.stderr
 
 
 def test_the_quick_scan_exits_2_with_no_oneanonymizer_on_path(host: PhiHost) -> None:
@@ -266,6 +284,7 @@ def test_the_judge_completes_a_clean_turn_and_sends_a_flagged_one_back_with_its_
         (call,) = scanned.calls
         assert Path(str(_value(_argv(call), "--workflow"))).name == "export.yaml"
         assert _value(_argv(call), "--git-diff") == "origin/main"
+        assert _value(_argv(call), "--plugins-timeout-secs") == PLUGIN_LIMIT_SECS
         assert call["plugins_data_dir"] == str(_plugins(host))
         assert call["privateterms_levels_env"] == scanned.levels
 
@@ -288,20 +307,30 @@ def test_a_term_the_domain_blocks_fails_the_turn_and_passes_once_listed_public(
 
 
 @pytest.mark.parametrize(
-    "env",
+    ("env", "named"),
     [
-        {"DROP_DECLARATION": "1"},
-        {"DECLARATION": "terms: [unclosed"},
-        {"STAND_IN_ONEANONYMIZER_ERROR_ON": "export.yaml"},
+        ({"DROP_DECLARATION": "1"}, "privateterms.yaml is absent"),
+        ({"DECLARATION": "terms: [unclosed"}, "declaration is not YAML"),
+        ({"STAND_IN_ONEANONYMIZER_ERROR_ON": "export.yaml"}, "failed to load"),
+        (
+            {"STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS": '{"export.yaml": 3600}'},
+            "plugin presidio timed out",
+        ),
     ],
-    ids=["the domain file is missing", "the domain file is invalid", "the stand-in errors"],
+    ids=[
+        "the domain file is missing",
+        "the domain file is invalid",
+        "a detector errors",
+        "a detector times out",
+    ],
 )
 def test_the_judge_exits_2_and_answers_nothing_when_it_cannot_scan(
-    host: PhiHost, env: dict[str, str]
+    host: PhiHost, env: dict[str, str], named: str
 ) -> None:
     """Exit 2 is what onejudge fails the turn on as a judge error, so no turn passes."""
     scanned = _judge(host, fixture="note: clean", env=env)
     assert scanned.status == 2, (scanned.stdout, scanned.stderr)
+    assert named in scanned.stderr, scanned.stderr
     assert scanned.stdout.strip() == ""
 
 

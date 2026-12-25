@@ -156,7 +156,7 @@ def test_a_live_area_scan_flags_what_each_plugin_alone_catches_and_passes_the_cl
     scans = calls(world.record)[before:]
     assert scans, "the judge ran the installed oneanonymizer"
     # Nothing installed a plugin inside the live area, and no flag chose another directory.
-    assert all(call["argv"][:1] == ["scan"] for call in scans), [c["argv"] for c in scans]
+    assert all("scan" in call["argv"] for call in scans), [c["argv"] for c in scans]
     assert not any(
         flag in call["argv"] for call in scans for flag in ("--plugins-data-dir", "--plugins-paths")
     )

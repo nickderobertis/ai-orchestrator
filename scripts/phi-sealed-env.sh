@@ -64,6 +64,13 @@ phi_sealed_environment_names=()
 # directory at the checkout root that no Nx project, sweep or worktree pruning reaches.
 PHI_PLUGINS_DIRECTORY=.oneanonymizer-plugins
 
+# How long one detector plugin may take before a scan gives up on it and fails, for every
+# scan here and in `scripts/phi-export-check.sh`. A node of several turns records megabytes
+# of session text, which Presidio reads at about a minute per MB of processor time, so the
+# CLI's default of 120 holds a clean export on a busy host. It stays under the `timeout_secs`
+# of the export check in `oneharness.identities.toml`.
+PHI_PLUGIN_TIMEOUT_SECS=600
+
 # The host's one oneanonymizer plugin directory, kept when already exported, else
 # `$PHI_PLUGINS_DIRECTORY` in the canonical checkout onevcs resolves for this checkout's
 # origin: the path helper every provisioning step and scan reads it through.
@@ -257,8 +264,8 @@ phi_scan_diff() {
     status=0
     # The plugins' Python would otherwise cache bytecode beside its modules, writing into
     # the plugin directory every scan only reads.
-    (cd -- "$worktree" && PYTHONDONTWRITEBYTECODE=1 "$anonymizer" scan --workflow "$here/config/phi/$workflow" \
-        --git-diff "$base" ${map[@]+"${map[@]}"} -- ${untracked[@]+"${untracked[@]}"}) || status=$?
+    (cd -- "$worktree" && PYTHONDONTWRITEBYTECODE=1 "$anonymizer" --plugins-timeout-secs "$PHI_PLUGIN_TIMEOUT_SECS" \
+        scan --workflow "$here/config/phi/$workflow" --git-diff "$base" ${map[@]+"${map[@]}"} -- ${untracked[@]+"${untracked[@]}"}) || status=$?
     case $status in
         0 | 1) return "$status" ;;
         *)

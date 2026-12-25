@@ -62,6 +62,8 @@ CHECK_FILES = (
     "graphs/node-scope.yaml",
     "config/onejudge.base.yaml",
 )
+#: The `--plugins-timeout-secs` every scan the domain's scripts run must receive.
+PLUGIN_LIMIT_SECS = "600"
 SKILLS = ("sealed-domain", "phi-cleaning-loop", "phi-export-review")
 
 #: Synthetic API keys: canaries, never a credential.

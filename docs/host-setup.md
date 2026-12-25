@@ -90,7 +90,8 @@ covered**: cron's default environment is `PATH=/usr/bin:/bin`, which only root c
 to, so a cron job that should be recorded sets `PATH=$HOME/.local/share/onevcs/shim:...`
 first on its own line. The shim runs the `onevcs` of the canonical checkout by its absolute
 path, so the install refuses one missing or off `config/onevcs.version`; run it from any
-checkout, after the canonical one is bootstrapped.
+checkout, after the canonical one is bootstrapped. Where that binary is later gone, the shim
+runs the next `gh` on PATH and records nothing.
 
 **Reading it** is `just github-usage`, which is `onevcs usage report` with the arguments
 given:

@@ -203,7 +203,7 @@ def test_install_records_each_gh_call_once_and_uninstall_restores_the_real_gh(
     assert installed.returncode == 0, installed.stderr
     shim = host.shim.read_text(encoding="utf-8")
     assert "onevcs usage shim" in shim
-    assert f"'{ONEVCS}' gh" in shim
+    assert f"onevcs='{ONEVCS}'" in shim.splitlines()
     for flag in ("--login", "-i"):
         resolved = host.shell(flag, "command -v gh")
         assert resolved.stdout.strip().splitlines()[-1] == str(host.shim), (flag, resolved)
@@ -358,7 +358,8 @@ def test_the_canonical_checkouts_onevcs_is_what_the_shim_runs(tmp_path: Path) ->
 
     installed = host.recipe("github-usage-install", GITHUB_USAGE_ONEVCS="")
     assert installed.returncode == 0, installed.stderr
-    assert f"'{canonical}/.venv/bin/onevcs' gh" in host.shim.read_text(encoding="utf-8")
+    shim = host.shim.read_text(encoding="utf-8")
+    assert f"onevcs='{canonical}/.venv/bin/onevcs'" in shim.splitlines()
 
 
 def test_a_checkout_with_no_origin_is_refused_and_bootstrap_continues(tmp_path: Path) -> None:

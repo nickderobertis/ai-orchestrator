@@ -22,7 +22,7 @@ that names one active launch. Naming a run is the request, so it is reported
 whether or not it has settled; omitting it covers every run.
 
 **The view is run-scoped, and it has no per-node rows.** Everything below was
-re-measured against `onepipeline` v0.140.0 on this host's own runs root; the per-node
+re-measured against `onepipeline` v0.141.0 on this host's own runs root; the per-node
 table, session timeline, turn histogram, and llmlint retry-rate cohort this document
 used to describe belonged to the pre-extraction implementation and are not in the
 adopted crate.
@@ -325,7 +325,7 @@ It moved again to 0.19.5 with the engine 0.75.0, to 0.20.0 with the engine 0.80.
 doc comments in `report.rs` moved, and neither file moved from there to `onejudge-v0.25.0`. From
 there to `onejudge-v0.31.0`, the CLI this host pins, `usage.rs` is unchanged and what `report.rs`
 adds touches no `usage`. The
-engine links `oneharness-core` 0.44.0 for itself, onejudge 0.31.0 and oneagentgraph 0.22.0, read off the
+engine links `oneharness-core` 0.44.2 for itself, onejudge 0.31.0 and oneagentgraph 0.22.0, read off the
 SBOM its npm platform package ships. Between `oneharness-core-v0.24.2` and `oneharness-core-v0.28.2`, `domain/usage.rs`
 gains the reset-credit report above and a millisecond RFC 3339 reader
 ([oneharness#1464](https://github.com/nickderobertis/oneharness/pull/1464)), touching

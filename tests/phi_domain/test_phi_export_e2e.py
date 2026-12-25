@@ -34,6 +34,7 @@ from typing import Any, TypedDict
 import pytest
 import yaml
 from phi_host import (
+    PLUGIN_LIMIT_SECS,
     REPO_ROOT,
     SKILLS,
     PhiHost,
@@ -367,6 +368,8 @@ def test_a_clean_export_passes_both_checks_over_everything_it_carries(
     known = set(scan["inputs"]["known_values"].splitlines())
     assert {REAL_NAME, REAL_MRN, TOUCHED} <= known
     for call in calls:
+        limit = call["argv"].index("--plugins-timeout-secs") + 1
+        assert call["argv"][limit] == PLUGIN_LIMIT_SECS
         assert "--privateterms-levels" in call["argv"]
         assert call["inputs"]["privateterms_levels"] == [world.declaration]
         assert call["plugins_data_dir"] == str(world.plugins)
@@ -647,43 +650,73 @@ def test_a_replacement_map_that_is_not_one_object_holds_the_export(world: World,
     _held_by_both(world.host.export("proposal", content, [malformed]))
 
 
-@pytest.mark.parametrize("workflow", ["touched.yaml", "export.yaml"])
-def test_a_scan_that_errors_holds_the_export(world: World, workflow: str) -> None:
-    content = _content(world, "reply", extra=f"{workflow} errors")
+# llmlint: ignore[shell_test_tiers_stay_split] phi-domain is the separate project the rule asks for, not the scripts' offline one: its declared inputs are the scripts, configs and tools they exercise, and this suite already runs under its own `test-host` target, so an edit to an unrelated script pays for none of it.  # noqa: E501 - a directive is one line
+@pytest.mark.parametrize(
+    ("failure", "value", "named"),
+    [
+        ("STAND_IN_ONEANONYMIZER_ERROR_ON", "{workflow}", "failed to load"),
+        (
+            "STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS",
+            '{{"{workflow}": 3600}}',
+            "plugin presidio timed out",
+        ),
+    ],
+    ids=["errors", "times out"],
+)
+@pytest.mark.parametrize(
+    ("kind", "workflow"),
+    [("reply", "touched.yaml"), ("reply", "export.yaml"), ("branch", "paths.yaml")],
+)
+def test_a_scan_whose_detector_fails_holds_the_export_naming_the_failure(
+    world: World,
+    tmp_path: Path,
+    kind: str,
+    workflow: str,
+    failure: str,
+    value: str,
+    named: str,
+) -> None:
+    # Content of its own: a pass is cached by content, and the failure is no input of it.
+    content = _content(world, kind, extra=f"{workflow} {named}")
+    # The export runner seals what a check prints, so the real check is run through a
+    # wrapper that keeps its stderr.
+    script = world.host.checkout / "scripts" / "phi-export-check.sh"
+    stderr = tmp_path / "stderr.txt"
+    kept = tmp_path / "check.sh"
+    kept.write_text(f'#!/bin/sh\nexec "{script}" 2>"{stderr}"\n', encoding="utf-8")
+    kept.chmod(0o755)
 
-    ran = _export(world, "reply", content, STAND_IN_ONEANONYMIZER_ERROR_ON=workflow)
+    ran = _export(
+        world,
+        kind,
+        content,
+        ORCHESTRATOR_PHI_DEIDENTIFY_CHECK=str(kept),
+        **{failure: value.format(workflow=workflow)},
+    )
 
-    assert _verdict(ran)["verdict"] == "fail"
-    assert _verdict(ran)["deidentify"] == "fail"
+    assert _verdict(ran)["verdict"] == "fail", ran.stdout
+    assert _verdict(ran)["deidentify"] == "fail", ran.stdout
+    said = stderr.read_text(encoding="utf-8")
+    assert named in said, said
+    assert "failed (oneanonymizer exit 2)" in said, said
 
 
-@pytest.mark.parametrize(("seconds", "verdict"), [(500, "pass"), (3600, "fail")])
-def test_a_slow_extraction_of_the_touched_values_finishes_within_the_checks_own_bound(
-    world: World, seconds: int, verdict: str
+def test_a_slow_extraction_of_the_touched_values_does_not_hold_a_clean_export(
+    world: World,
 ) -> None:
     """Several real turns' session text takes Presidio minutes on a busy host, past the
-    CLI's default plugin timeout, and must not hold a clean export; one no bound inside the
-    check's could wait for still does."""
-    content = _content(world, "reply", extra=f"extraction takes {seconds}")
+    CLI's default plugin timeout."""
+    content = _content(world, "reply", extra="a slow extraction")
 
     ran = _export(
         world,
         "reply",
         content,
-        STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS=json.dumps({"touched.yaml": seconds}),
+        STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS=json.dumps({"touched.yaml": 500}),
     )
 
-    assert _verdict(ran)["deidentify"] == verdict, ran.stderr
-    assert _verdict(ran)["verdict"] == verdict
-
-
-def test_a_branch_whose_file_name_scan_errors_is_held(world: World) -> None:
-    # Content of its own: a pass is cached by content, and the error is no input of it.
-    content = _content(world, "branch", extra="paths.yaml errors")
-
-    ran = _export(world, "branch", content, STAND_IN_ONEANONYMIZER_ERROR_ON="paths.yaml")
-
-    assert _verdict(ran)["deidentify"] == "fail", ran.stdout
+    assert _verdict(ran)["deidentify"] == "pass", ran.stderr
+    assert _verdict(ran)["verdict"] == "pass"
 
 
 #: A clean hunk adding two lines to a new file.

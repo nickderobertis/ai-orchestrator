@@ -43,13 +43,12 @@ DECLARED_DIVERGENCES: dict[str, Divergence] = {
     # tool and the family, so `tests/test_linked_libraries.py`'s onefollowup gate reads it.
     ONEFOLLOWUP_PLAN_STORE: Divergence(
         linked="0.21.0",
-        pinned="0.21.1",
+        pinned="0.22.0",
         because=(
-            "onefollowup-cli 0.30.0 links onetaskgraph 0.21.0, which already records the "
-            "board source's GitHub requests (onetaskgraph #4248), while the engine and this "
-            "host's plan-store CLI are at 0.21.1, whose only further change is the board-copy "
-            "fill that let the release publish (onetaskgraph #4253); a onefollowup-cli "
-            "release linking onetaskgraph 0.21.1, adopted between runs, retires it"
+            "onefollowup-cli 0.30.0, the newest published, links onetaskgraph 0.21.0, while "
+            "the engine and this host's plan-store CLI are at 0.22.0, which binds a review to "
+            "its images' content (onetaskgraph #4257); a onefollowup-cli release linking "
+            "onetaskgraph 0.22.0, adopted between runs, retires it"
         ),
     ),
 }
