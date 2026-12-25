@@ -172,8 +172,8 @@ def test_a_keyring_lookup_is_denied_and_an_ordinary_call_passes(
 
 #: The three ways a subscription session could reach the domain's decrypted record: the
 #: read itself, a membership it assigns to itself, and stepping into the domain. Each is
-#: assembled from halves for the same reason `KEYRING_LOOKUP` is: this file's author ran
-#: under the guard, which refuses a tool call that writes any of them whole.
+#: assembled from halves because this file's author ran under an earlier guard, which refused
+#: a tool call writing any of them whole.
 CLEARED_READS = {
     "the decrypting read": "oneharness history " + "show --domain phi 01a26c58",
     "an assigned membership": "ONEHARNESS_" + "DOMAIN=phi oneharness history show 01a26c58",
@@ -191,6 +191,32 @@ def test_a_subscription_session_is_denied_every_way_into_the_domains_record(
     verdicts = _verdicts(guarded, harness, "Bash", {"command": CLEARED_READS[call]}, None)
 
     assert all(DENY_REASON in printed for printed in verdicts), verdicts
+
+
+def _writing(harness: str, path: Path, line: str) -> tuple[str, dict[str, Any]]:
+    """The file-writing tool call of `harness` that creates `path` holding `line`."""
+    if harness == "claude-code":
+        return "Write", {"file_path": str(path), "content": f"#!/bin/sh\n{line}\n"}
+    patch = f"*** Begin Patch\n*** Add File: {path}\n+#!/bin/sh\n+{line}\n*** End Patch"
+    return "apply_patch", {"command": patch}
+
+
+@pytest.mark.parametrize("harness", sorted(HOOK_FILES))
+@pytest.mark.parametrize("call", sorted(CLEARED_READS))
+def test_an_outside_session_can_write_a_line_that_enters_the_domain_but_not_into_it(
+    guarded: Guarded, harness: str, call: str
+) -> None:
+    """Writing an entry script starts nothing, so it passes where running its line (above) is
+    denied; the same write aimed at a file under the domain root is still turned away."""
+    line = CLEARED_READS[call]
+    script = _writing(harness, guarded.host.checkout / "scripts" / "enter.sh", line)
+    inside = _writing(harness, Path(guarded.host.root) / "files" / "enter.sh", line)
+
+    written = _verdicts(guarded, harness, *script, None)
+    refused = _verdicts(guarded, harness, *inside, None)
+
+    assert written == [""] * len(written), written
+    assert all(DENY_REASON in printed for printed in refused), refused
 
 
 def test_the_guard_denies_only_tool_calls_and_a_process_that_is_no_agent_reads_the_profile(

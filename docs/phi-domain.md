@@ -238,7 +238,8 @@ subscription sessions, every dispatch and every monitor:
   `.codex/hooks.json`. It denies any tool call that names the domain root, the key file
   or a browser profile that `protect` in `[domains.phi]` lists, unless the session runs
   inside `phi`. It denies a keyring lookup inside `phi` too, because the key is read from
-  its file.
+  its file. A command that enters the domain is denied from outside it, while a
+  file-writing tool may write that command into a script or a document.
 - **Static deny rules.** `config/manager-allowlist.toml` has a `denied_tools` list that
   `just sync-allowlist` renders. It denies Claude Code's file tools the key directory,
   the domain's encrypted stores (`history/`, `files/`, `audit.jsonl`) and the protected

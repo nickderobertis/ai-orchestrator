@@ -36,6 +36,10 @@ executable wrapper (`write_stand_in`), and does what a journey needs to read bac
   changed in place to one that rejects the content.
 * ``STAND_IN_ONEANONYMIZER_ERROR_ON`` naming a workflow's file name makes every scan with
   that workflow exit 2, as a plugin that fails to load does.
+* ``STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS`` mapping a workflow's file name to a number of
+  seconds declares how long that workflow's plugins take. Nothing waits: a scan whose
+  ``--plugins-timeout-secs``, or the CLI's own default when it names none, is shorter exits
+  2, as the real CLI does on a plugin that times out.
 
 It writes nothing but the record and, for `ignores sync`, the ignore file, and reaches no
 network.
@@ -82,6 +86,10 @@ SCAN_VALUED = frozenset(
         "--emit",
     }
 )
+
+
+#: The seconds the real CLI gives a plugin when `--plugins-timeout-secs` names none.
+DEFAULT_PLUGIN_TIMEOUT = 120
 
 
 @dataclass
@@ -274,7 +282,7 @@ def git_diff_text(base: str) -> str:
     )
 
 
-def scan(options: ScanOptions, record: CallRecord) -> int:
+def scan(options: ScanOptions, record: CallRecord, plugin_timeout: int) -> int:
     workflow = options.valued.get("--workflow")
     if workflow is None:
         raise Usage("scan needs --workflow here")
@@ -285,6 +293,9 @@ def scan(options: ScanOptions, record: CallRecord) -> int:
         raise Usage(f"invalid workflow {workflow}: {problem}")
     if os.environ.get("STAND_IN_ONEANONYMIZER_ERROR_ON") == Path(workflow).name:
         raise Usage(f"a plugin of {workflow} failed to load")
+    takes = json.loads(os.environ.get("STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS") or "{}")
+    if takes.get(Path(workflow).name, 0) > plugin_timeout:
+        raise Usage(f"a plugin of {workflow} timed out")
     scanned: list[str] = []
     if "--json" in options.valued:
         text = read_text(options.valued["--json"])
@@ -426,7 +437,8 @@ def main(argv: list[str]) -> int:
                     raise Usage(problem)
                 status = 0
             case ["scan", *arguments]:
-                status = scan(scan_options(arguments), record)
+                timeout = int(globals_.get("--plugins-timeout-secs", DEFAULT_PLUGIN_TIMEOUT))
+                status = scan(scan_options(arguments), record, timeout)
             case ["ignores", "sync", *arguments]:
                 status = sync_ignores(arguments, record)
             case _:

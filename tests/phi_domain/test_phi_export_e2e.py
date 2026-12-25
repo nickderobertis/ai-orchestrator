@@ -657,6 +657,26 @@ def test_a_scan_that_errors_holds_the_export(world: World, workflow: str) -> Non
     assert _verdict(ran)["deidentify"] == "fail"
 
 
+@pytest.mark.parametrize(("seconds", "verdict"), [(500, "pass"), (3600, "fail")])
+def test_a_slow_extraction_of_the_touched_values_finishes_within_the_checks_own_bound(
+    world: World, seconds: int, verdict: str
+) -> None:
+    """Several real turns' session text takes Presidio minutes on a busy host, past the
+    CLI's default plugin timeout, and must not hold a clean export; one no bound inside the
+    check's could wait for still does."""
+    content = _content(world, "reply", extra=f"extraction takes {seconds}")
+
+    ran = _export(
+        world,
+        "reply",
+        content,
+        STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS=json.dumps({"touched.yaml": seconds}),
+    )
+
+    assert _verdict(ran)["deidentify"] == verdict, ran.stderr
+    assert _verdict(ran)["verdict"] == verdict
+
+
 def test_a_branch_whose_file_name_scan_errors_is_held(world: World) -> None:
     # Content of its own: a pass is cached by content, and the error is no input of it.
     content = _content(world, "branch", extra="paths.yaml errors")

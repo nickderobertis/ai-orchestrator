@@ -10,7 +10,7 @@ dependencies = [
     "onetaskgraph-sdk==0.21.1",
     "onebudgetspec-cli==0.3.4",
     "oneagentgraph-cli==0.22.0",
-    "oneharness-cli==0.41.1",
+    "oneharness-cli==0.41.4",
     "onejudge==0.31.0",
     "onemessagebus-cli==0.11.2",
     "onevcs-cli==0.76.2",

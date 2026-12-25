@@ -41,6 +41,8 @@
   "targets": {
     "test": {
       "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/session_setup --deselect tests/session_setup/test_locked_plan_store_setup_e2e.py::test_a_warm_session_start_is_timed_for_its_budget --no-cov",
+      "// scheduling": "This installs a whole toolchain of its own, about 1 GiB, and two such installs at once exceed the gate's temporary disk budget; run it alone.",
+      "parallelism": false,
       "options": {
         "cwd": "."
       },

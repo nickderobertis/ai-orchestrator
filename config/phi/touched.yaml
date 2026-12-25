@@ -1,6 +1,6 @@
 # The workflow `scripts/phi-export-check.sh` extracts the values a sealed session touched
 # with (`oneanonymizer scan --emit values` over the session's tool outputs): Presidio
-# alone, about 5 s per MB, run once per export. Each value it emits becomes a known value
+# alone, about a minute of processor time per MB, run once per export. Each value it emits becomes a known value
 # of the export scan.
 schema_version: 1
 steps:

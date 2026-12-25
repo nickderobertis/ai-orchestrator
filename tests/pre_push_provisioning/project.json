@@ -46,6 +46,8 @@
   "targets": {
     "test": {
       "command": "env -u FORCE_COLOR NO_COLOR=1 uv run pytest tests/pre_push_provisioning --no-cov",
+      "// scheduling": "This installs a whole toolchain of its own, about 1 GiB, and two such installs at once exceed the gate's temporary disk budget; run it alone.",
+      "parallelism": false,
       "options": {
         "cwd": "."
       },

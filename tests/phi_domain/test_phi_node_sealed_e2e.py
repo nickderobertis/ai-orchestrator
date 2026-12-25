@@ -54,7 +54,7 @@ WORKER_CANARY = "SEALED-WORKER-SAID-CANARY"
 TASK_CANARY = "SEALED-TASK-CANARY"
 WORKING_DIRECTORY = re.compile(r"Primary working directory: (\S+)")
 #: The decrypting read, as words. Spelled in halves because the dispatch that wrote this file
-#: ran under the domain guard, which refuses a tool call writing the read whole.
+#: ran under an earlier domain guard, which refused a tool call writing the read whole.
 DECRYPTING_READ = ["oneharness", "history", "show", "--" + "domain", "phi"]
 
 #: Opens a repository with a bare origin in the live area, runs the graph there and prints

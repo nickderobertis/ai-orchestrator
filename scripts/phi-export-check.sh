@@ -15,6 +15,7 @@
 #      that session's anonymizer printed.
 #   2. The values those sessions touched are extracted with `config/phi/touched.yaml`
 #      (`--emit values`, Presidio alone), once per export, less every fake a map names.
+#      Its plugin timeout is `touched_timeout` seconds rather than the CLI's own.
 #   3. The export's content is scanned with `config/phi/export.yaml`, every real value of
 #      every map and every touched value as `--known-values` (which no ignore or policy
 #      silences), and for `branch` the ignore file as it stands at the branch tip: the base
@@ -76,9 +77,15 @@ phi_export_session_strings "$harness_config" "$work/tool-outputs.txt" || fail "t
 : >"$work/known.txt" || fail "could not write $work/known.txt; $phi_export_write_fix"
 phi_export_replacement_maps "$work/tool-outputs.txt" keys "$work/known.txt" || fail "the export was held"
 
+# Seconds the extraction may take. A node of several turns records megabytes of session
+# text, which Presidio reads at about a minute per MB of processor time, so the CLI's own
+# plugin timeout holds a clean export on a busy host. It stays under the `timeout_secs` of
+# this check in `oneharness.identities.toml`, leaving the export's own scan the rest.
+touched_timeout=600
 if [ -s "$work/tool-outputs.txt" ]; then
     status=0
-    (cd "$work" && "$anonymizer" --privateterms-levels "$declaration" scan \
+    (cd "$work" && "$anonymizer" --privateterms-levels "$declaration" \
+        --plugins-timeout-secs "$touched_timeout" scan \
         --workflow "$here/config/phi/touched.yaml" --emit values tool-outputs.txt) \
         >"$work/touched.txt" || status=$?
     [ "$status" -le 1 ] ||
