@@ -22,16 +22,6 @@
         ]
       }
     ],
-    "PreToolUse": [
-      {
-        "hooks": [
-          {
-            "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" domain guard --format claude-code",
-            "type": "command"
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "hooks": [

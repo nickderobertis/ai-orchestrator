@@ -444,7 +444,7 @@ release binary needs a newer glibc than the host provides, and the crates.io bui
 lags behind the 0.3.x releases that added `init`. The **PyPI `oneharness-cli`
 wheel** (a manylinux build) is the one that both runs on the host's glibc and
 carries `init`, so `scripts/session-setup.sh` installs the exact
-`config/oneharness.version` release and rejects a stale binary. Version 0.41.6 is
+`config/oneharness.version` release and rejects a stale binary. Version 0.42.0 is
 the adopted release. Up to 0.28.8 the releases since 0.17.0 change how a reader meets the
 CLI and what a Codex process it starts downloads, and none of it moves what this host's
 configs select. 0.29.0 moves every sync-policy field into a `[sync]` section
@@ -476,10 +476,14 @@ opens the key, naming each reader in the audit
 resume a session an earlier run in its live area started
 ([#1747](https://github.com/nickderobertis/oneharness/pull/1747)), 0.41.4 has the guard let
 a file-writing tool write a line that enters a domain while still refusing a command that runs
-one ([#1820](https://github.com/nickderobertis/oneharness/pull/1820)), and 0.41.6 seals each
+one ([#1820](https://github.com/nickderobertis/oneharness/pull/1820)), 0.41.6 seals each
 archived file once per domain, as raw encrypted bytes under the domain's `content/`, which no
 older release reads and which stays as long as any session naming it
-([#1823](https://github.com/nickderobertis/oneharness/pull/1823)) — none of which changes
+([#1823](https://github.com/nickderobertis/oneharness/pull/1823)), and 0.42.0 hands a run
+outside every domain no hook that inspects its tool calls, only [file-tool path
+refusals](phi-domain.md#what-is-refused-outside-phi-and-what-is-not), and makes the guard an
+earlier release registered answer nothing there
+([#1832](https://github.com/nickderobertis/oneharness/pull/1832)) — none of which changes
 a run of a config declaring no domain. 0.23.0 launches every Codex run and usage probe with plugins off
 (`-c features.plugins=false`) unless a config's typed `plugins = true` opts in
 ([oneharness#1457](https://github.com/nickderobertis/oneharness/pull/1457)), which
@@ -1202,7 +1206,7 @@ than quietly running something else.
 
 `ONEHARNESS_MODEL` is *not* the counterpart of `ONEHARNESS_HARNESSES`, and reading it
 as one is the trap this section exists for. Measured against the adopted oneharness
-0.41.6, a config's per-harness `model` **beats** the variable, while the `--model`
+0.42.0, a config's per-harness `model` **beats** the variable, while the `--model`
 flag on an invocation's own argv beats the config — a precedence that is a fact about
 one release, so the literal above is derived from `config/oneharness.version` by
 `tests/release_pins/test_onejudge_version.py::test_the_model_precedence_claim_names_the_adopted_oneharness`
@@ -1339,7 +1343,7 @@ anything. A side that could prompt must keep a finite deadline, or pass
 
 oneharness passes `ONEHARNESS_HARNESSES` to the provider it spawns **verbatim**, and
 sets nothing when nothing selected one. It does *not* narrow the variable to the
-candidate it ended up running — through oneharness 0.41.6, confirmed against the binary:
+candidate it ended up running — through oneharness 0.42.0, confirmed against the binary:
 
 ```
 $ ONEHARNESS_HARNESSES=codex,claude-code oneharness run --prompt hi   # fell through to codex

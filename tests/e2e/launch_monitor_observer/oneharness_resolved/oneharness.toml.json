@@ -57,14 +57,6 @@
                 "matcher": null,
                 "plugin_name": null,
                 "timeout": null
-              },
-              {
-                "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" domain guard --format {harness}",
-                "event": "pre-tool",
-                "harnesses": null,
-                "matcher": null,
-                "plugin_name": null,
-                "timeout": null
               }
             ],
             "settings": null
@@ -124,14 +116,6 @@
               {
                 "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}",
                 "event": "turn-end",
-                "harnesses": null,
-                "matcher": null,
-                "plugin_name": null,
-                "timeout": null
-              },
-              {
-                "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" domain guard --format {harness}",
-                "event": "pre-tool",
                 "harnesses": null,
                 "matcher": null,
                 "plugin_name": null,
@@ -1263,17 +1247,6 @@
         {
           "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" history record {harness}",
           "event": "turn-end",
-          "harnesses": [
-            "claude-code",
-            "codex"
-          ],
-          "matcher": null,
-          "plugin_name": null,
-          "timeout": null
-        },
-        {
-          "command": "\"$(git rev-parse --show-toplevel)/.venv/bin/oneharness\" domain guard --format {harness}",
-          "event": "pre-tool",
           "harnesses": [
             "claude-code",
             "codex"

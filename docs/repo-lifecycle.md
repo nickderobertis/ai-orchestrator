@@ -486,6 +486,11 @@ decision and category that release reads. An earlier engine refuses a record car
 `held_by`, so a run holding a branch is never adopted by one. It links the same sibling
 releases as 0.141.1, and its events schema 2.17.0 adds only that optional property and its
 definitions, so the read API divergence is restated against 0.141.2.
+The adoption after that moves the host's `oneharness` to 0.42.0, whose core is 0.45.0, with
+`skilltest` 0.17.3, the first release that accepts it, and leaves the engine at 0.141.2 on core 0.44.4. The two differ only in what a run outside
+every domain is handed, so each reads what the other writes, and a drafter, follow-up or
+review-reply turn the engine starts still carries a hook that refuses nothing
+([what is refused outside `phi`](phi-domain.md#what-is-refused-outside-phi-and-what-is-not)).
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

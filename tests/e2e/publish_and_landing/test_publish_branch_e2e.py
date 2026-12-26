@@ -386,10 +386,9 @@ def _publication(
     attempts = tmp_path / "launches"
     environment["FAKE_CODEX_ATTEMPT_LOG"] = str(attempts)
     environment["FAKE_CODEX_PROMPT_LOG"] = str(tmp_path / "prompts.jsonl")
-    # Codex serves `app-server` whenever it is launched, and oneharness launches it around
-    # every Codex turn on this host: `oneharness.identities.toml` declares a confidentiality
-    # domain, so each unsealed run is held out of it through a per-run home overlay whose
-    # thread index a helper `app-server` seeds (`thread/list`) and repairs (`thread/read`).
+    # Codex serves `app-server` whenever it is launched, and oneharness launches it beside a
+    # Codex turn: for its shared model catalog, and to seed (`thread/list`) and repair
+    # (`thread/read`) the thread index of the overlay home a run-level grant needs.
     # Served, those exchanges are not turns; answered as a launch, each would be counted as one.
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment["FAKE_CODEX_SERVES_APP_SERVER"] = "1"
@@ -1199,10 +1198,9 @@ def _hosted_environment(
     environment["PATH"] = f"{PAID_PROVIDER_GUARD}{os.pathsep}{environment['PATH']}"
     environment["FAKE_CODEX_ANSWERS"] = json.dumps(answers)
     environment["FAKE_CODEX_PROMPT_LOG"] = str(tmp_path / "prompts.jsonl")
-    # Codex serves `app-server` whenever it is launched, and oneharness launches it around
-    # every Codex turn on this host: `oneharness.identities.toml` declares a confidentiality
-    # domain, so each unsealed run is held out of it through a per-run home overlay whose
-    # thread index a helper `app-server` seeds (`thread/list`) and repairs (`thread/read`).
+    # Codex serves `app-server` whenever it is launched, and oneharness launches it beside a
+    # Codex turn: for its shared model catalog, and to seed (`thread/list`) and repair
+    # (`thread/read`) the thread index of the overlay home a run-level grant needs.
     # Served, those exchanges are not turns; answered as a launch, each would be counted as one.
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment["FAKE_CODEX_SERVES_APP_SERVER"] = "1"

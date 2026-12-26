@@ -220,8 +220,7 @@ instead: `/var/lib/oneharness/keys/phi.key`, mode 600, owned by the host user.
 That is because a dispatch runs headless. A keyring lookup from a background process
 either prompts for a password nobody can answer or fails outright. A file under a
 directory only the host user can read gives the same isolation, and dispatches can open
-it. `oneharness domain guard` denies any tool call that names the key or runs a keyring
-lookup from outside the domain.
+it.
 
 To unseal a node in the DAG view, read the key with `xxd -p -c 32
 /var/lib/oneharness/keys/phi.key`. Back the file up the way you
@@ -235,28 +234,51 @@ as `onepipeline-api serve --domain-key-ttl-days` says, which is a month by defau
 password manager can fill the field, because it is a standard password field. Every later
 unseal in that browser then uses the remembered key, and the domain audits each read.
 
-### Other agents are kept out
+### What is refused outside `phi`, and what is not
 
-Every agent outside the domain is turned away from it. That covers a person's own
-subscription sessions, every dispatch and every monitor:
+**No hook inspects a tool call made outside `phi`.** That covers a person's own sessions,
+every dispatch and every monitor, on Claude Code and Codex alike. So oneharness does not
+refuse a shell command that:
 
-- **A pre-tool hook.** `oneharness.toml` registers `oneharness domain guard` for Claude
-  Code and Codex, and `oneharness sync` renders it into `.claude/settings.json` and
-  `.codex/hooks.json`. It denies any tool call that names the domain root, the key file
-  or a browser profile that `protect` in `[domains.phi]` lists, unless the session runs
-  inside `phi`. It denies a keyring lookup inside `phi` too, because the key is read from
-  its file. A command that enters the domain is denied from outside it, while a
-  file-writing tool may write that command into a script or a document.
-- **Static deny rules.** `config/manager-allowlist.toml` has a `denied_tools` list that
-  `just sync-allowlist` renders. It denies Claude Code's file tools the key directory,
-  the domain's encrypted stores (`history/`, `content/`, `files/`, `audit.jsonl`) and the protected
-  profiles, each profile both under `~` and at its absolute path, so the rule binds
-  whichever user runs Claude Code. These rules never cover the root as a whole, because
-  a sealed run works in its `live/` area.
+- names the domain's key or its root;
+- looks a key up in the OS keyring;
+- steps into the domain, with `oneharness domain exec` or by setting `ONEHARNESS_DOMAIN`.
 
-`protect` holds this host's browser profile directories as literal absolute paths.
-Another host edits that list to name its own browsers. Only agents' tool calls are
-denied: the browser reads its own profile directly and still fills in the key.
+A file write is not refused for holding any of those words either.
+
+**What still holds outside the domain:**
+
+- **Claude Code's file tools are refused the domain's paths.** oneharness hands each Claude
+  Code run `Read` and `Edit` denies for the root, the key file and every browser profile
+  `protect` in `[domains.phi]` lists. A person's own session gets the static `denied_tools`
+  of `config/manager-allowlist.toml`, which `just sync-allowlist` renders: the key directory,
+  the domain's encrypted stores (`history/`, `content/`, `files/`, `audit.jsonl`) and the
+  protected profiles, each profile both under `~` and at its absolute path, so the rule binds
+  whichever user runs Claude Code. The static rules never cover the root as a whole, because
+  a sealed run works in its `live/` area. Claude Code also applies its `Read` denies to a
+  shell command it recognises as reading a file, such as `cat`. Codex gets no such refusals,
+  except that a run with a run-level grant, such as the dispatch judge's, may not name those
+  paths first in common file commands.
+- **The records stay encrypted.** `oneharness history show --domain` is refused outside the
+  domain before anything is decrypted, and every read made inside it is audited.
+- **Everything around a sealed session is unchanged**: API-key billing, its allowlist, its
+  sandbox, and both export checks on anything that leaves. A sealed Codex turn is still held
+  to its allowlist by a hook of its own.
+
+None of this stops a determined process running as the host user, which can read the key
+file itself.
+
+**Three roles are still handed a hook, and it refuses nothing.** The change-request drafter,
+the follow-up role and the review-reply role run the oneharness library built into the
+engine, which hands every run the hook that earlier releases did until the engine next moves
+that library. The hook runs the adopted `oneharness domain guard`, which, outside every
+domain, prints nothing and exits 0. The follow-up role's names it by a path relative to a
+checkout (`.venv/bin/oneharness`), so from the role's own directory, which is none, it does
+not start at all. Neither harness refuses a call over that.
+
+`protect` holds this host's browser profile directories as literal absolute paths. Another
+host edits that list to name its own browsers. Only agents' tool calls are refused: the
+browser reads its own profile directly and still fills in the key.
 
 ### The private-terms declaration
 

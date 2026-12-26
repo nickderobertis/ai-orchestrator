@@ -129,8 +129,8 @@ class Launch(NamedTuple):
     #: The `CODEX_HOME` it was handed.
     home: str | None
     #: Where that home's `config.toml` resolves, which says which identity started it: a
-    #: run oneharness gives a per-run overlay home (as it does every Codex turn once this
-    #: host declares a confidentiality domain) links each entry to the identity's own home.
+    #: run oneharness gives a per-run overlay home (as it does a Codex turn carrying a
+    #: run-level grant) links each entry to the identity's own home.
     config: str | None = None
 
 

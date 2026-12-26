@@ -450,9 +450,9 @@ skills = [
 # at `$ONEHARNESS_DOMAIN_FILES/privateterms.yaml` while a live area is open.
 files = ["privateterms.yaml"]
 # The browser profiles holding the DAG view's remembered domain key, this host's literal
-# paths since `protect` takes only absolute ones: every agent outside the domain is denied a
-# tool call naming them (`oneharness domain guard`), while the browser reads its own profile
-# and still unlocks the view.
+# paths since `protect` takes only absolute ones: a Claude Code turn outside the domain is
+# refused its file tools on them, and a turn sealed in another domain any call naming them,
+# while the browser reads its own profile and still unlocks the view.
 protect = [
     "/home/nick.guest/.config/chromium",
     "/home/nick.guest/.config/google-chrome",

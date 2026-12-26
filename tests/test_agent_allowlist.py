@@ -218,7 +218,7 @@ def test_the_source_holds_an_allow_list_and_the_domain_deny_list_and_nothing_els
     """One allow list and one `denied_tools` list: a deny rule binds a bypass-mode dispatch,
     and Codex's rendering reaches a dispatched Codex side, so the only deny rules are the `phi`
     domain's file-tool rules every agent is held to alike (manager ruling a278), which
-    `tests/phi_domain/test_phi_guard_e2e.py` holds to exactly the domain's paths. No hooks,
+    `tests/phi_domain/test_phi_unguarded_e2e.py` holds to exactly the domain's paths. No hooks,
     settings, or run configuration either — a top-level `allowed_tools` among them, which
     oneharness reads as a run-level allowlist that `sync` never renders."""
     source = _source()
