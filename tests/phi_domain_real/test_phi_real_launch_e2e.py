@@ -134,7 +134,7 @@ def test_every_sealed_turn_used_only_the_api_key_identity(cleaned: Cleaned) -> N
         for request in endpoint.requests
         # The HTTP double has no process environment: use the same export-check
         # discriminator as answer_the_other_parties. Export checks are not graph turns.
-        if "Answer with exactly one word" not in request.shown
+        if "Answer with exactly one line" not in request.shown
     }
     assert len(served) == len(completed) == 4, (served, completed)
     for record in sealed:

@@ -315,8 +315,8 @@ alone fails on this host rather than in what the browser then reads.
 
 One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
 admits exactly the linked and pinned engines it names with its reason and what retires
-it. The current pair is reader engine 0.135.1 and dispatching engine 0.141.1:
-events schema 2.16.0 adds only optional properties to 2.15.0. Unequal versions pass
+it. The current pair is reader engine 0.135.1 and dispatching engine 0.141.2:
+events schema 2.17.0 adds only optional properties to 2.15.0. Unequal versions pass
 only for additive changes within the same major version, naming the same event
 schemas and preserving every known definition without removing, retyping or
 tightening a known shape or requiring a new property; a new event kind is not

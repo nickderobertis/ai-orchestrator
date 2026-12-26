@@ -64,7 +64,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple, cast
 
 import jsonschema
 import onejudge_bundle
@@ -2951,6 +2951,23 @@ def test_event_divergence_accepts_only_additive_documents(change: str) -> None:
         case "older-version":
             writer["version"] = "2.14.0"
     assert _readable_events(reader, writer) is (change in {"optional-property", "definition"})
+
+
+def test_the_export_judge_reports_in_the_words_the_engine_publishes() -> None:
+    """`scripts/phi-export-judge.sh` prints words the engine reads by its own enumerations,
+    where a renamed one would silently reach a held branch's records as `other`."""
+
+    def published(definition: str) -> set[str]:
+        for entry in cast("list[dict[str, Any]]", _events_schema(ONEPIPELINE.ref)["schemas"]):
+            if definition in (known := entry["schema"].get("$defs", {})):
+                return {word["const"] for word in known[definition]["oneOf"]}
+        raise AssertionError(f"onepipeline {ONEPIPELINE.ref} publishes no {definition}")
+
+    script = (REPO_ROOT / "scripts" / "phi-export-judge.sh").read_text(encoding="utf-8")
+    (categories,) = re.findall(r"^judge_categories=\((.+)\)$", script, re.MULTILINE)
+    assert set(categories.split()) == published("JudgeCategory") - {"unreported", "other"}
+    assert set(re.findall(r"\bdecision=([a-z]+)", script)) == published("JudgeDecision")
+    assert set(re.findall(r"^ *category=([a-z]+)$", script, re.MULTILINE)) == {"unreported"}
 
 
 @pytest.mark.parametrize("kind", ["edit-committed", "edit-rejected"])

@@ -39,7 +39,10 @@ checks are:
 - **The export judge** ([`scripts/phi-export-judge.sh`](../scripts/phi-export-judge.sh)).
   This is one sealed, read-only turn on the supervisor's role file, which runs on its
   API-key twins. It is handed the export's complete content and must answer exactly
-  `NO`. Any other answer fails the export, and so do an error and a timeout.
+  `NO`. Any other answer fails the export, and so do an error and a timeout. A judge that
+  holds an export answers `YES` or `UNSURE` with one category of value, such as
+  `health-detail`. The check prints that as one `{"decision", "category"}` line of fixed
+  words, never the judge's own text.
 
 A pass is cached. It is checked again whenever anything the checks read changes: the
 workflows, the scripts, the installed `oneanonymizer` and its plugins, the judge's role
@@ -291,8 +294,10 @@ When either check fails, nothing leaves the domain:
 
 - the export is kept encrypted in the domain store;
 - the node waits, settled `export-held`;
-- a human item is raised that says only which node and kind were held, never the
-  content.
+- a human item is raised that says which node and kind were held and, for a branch, which
+  check held it and the kinds of value it found, such as `held by: export-judge; decision:
+  protected; category: health-detail`. The node's settlement carries the same as `held_by`.
+  Neither ever holds the content. `unreported` means the check never reached an answer.
 
 **There is no override.** To resolve it, a person cleared for the domain:
 

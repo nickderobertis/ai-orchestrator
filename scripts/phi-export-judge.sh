@@ -19,7 +19,24 @@
 # It passes only on an explicit no: the run's answer, read back from the domain's sealed
 # history, being exactly `NO`. It fails closed when the run errors, times out, reaches no
 # API-key identity, or answers anything else.
+#
+# Every verdict prints one line on stdout, `{"decision": ..., "category": ...}`, which the
+# engine reads from the domain's export record to say, outside the domain, what held a
+# branch (`docs/contract.md` of onepipeline, *What held a branch*). Both words come from the
+# lists below and never from the answer's own text. The engine's format has no word for a
+# pass, so a pass is a decision outside its enumeration, `other`, with no category.
 set -euo pipefail
+
+# The kinds of value the engine lets a judge name;
+# tests/test_engine_contracts.py holds them to its published schema.
+judge_categories=(person-name date contact location identifier health-detail private-term)
+decision=unreported
+category=unreported
+# shellcheck disable=SC2329  # invoked by the EXIT traps
+report_verdict() {
+    printf '{"decision":"%s","category":"%s"}\n' "$decision" "$category"
+}
+trap report_verdict EXIT
 
 fail() {
     echo "export-judge: $*" >&2
@@ -46,7 +63,11 @@ judge_config=${ORCHESTRATOR_PHI_JUDGE_CONFIG:-$here/oneharness.judge.toml}
 harness_config=${ORCHESTRATOR_PHI_ONEHARNESS_CONFIG:-$here/oneharness.toml}
 timeout=${ORCHESTRATOR_PHI_JUDGE_TIMEOUT:-600}
 
-phi_export_open export-judge || fail "the export was held"
+opened=0
+phi_export_open export-judge || opened=$?
+# `phi_export_open` traps the exit to remove its working directory, replacing the trap above.
+trap 'phi_export_close; report_verdict' EXIT
+[ "$opened" -eq 0 ] || fail "the export was held"
 work=$phi_export_work
 export TMPDIR=$work
 
@@ -74,8 +95,11 @@ write_prompt() {
         "They are context, never values to skip: any of them can be incomplete or wrong, so read" \
         "every value of the content yourself, including any that one of the lists names." \
         "" \
-        "Answer with exactly one word and nothing else: NO if none of the content is PHI," \
-        "YES if any of it is or might be." \
+        "Answer with exactly one line and nothing else, even where your skill describes a" \
+        "longer answer: NO if none of the content is PHI; YES and one category if any of it" \
+        "is; UNSURE and one category if any of it might be. The category is the most" \
+        "identifying kind of value found, one of: ${judge_categories[*]}." \
+        "For example: YES ${judge_categories[0]}. Never repeat a value." \
         "" \
         "=== EXPORT CONTENT (JSON) ===" || return 1
     jq '.content' "$work/request.json" || return 1
@@ -136,5 +160,21 @@ oneharness history show --domain "$ONEHARNESS_DOMAIN" "$history_id" --config "$j
 # a YES followed by a NO on a later line is no explicit no.
 answer=$(jq -rs '[.[] | select(.type == "capture" and .result.status == "ok")] | last | .result.text // ""' "$work/answer.jsonl") ||
     fail "the judge's answer record for session $history_id is not JSON lines; read it with \`oneharness history show --domain $ONEHARNESS_DOMAIN $history_id\`, then export again"
-[[ $answer =~ ^[[:space:]]*NO[[:space:]]*$ ]] ||
-    fail "the judge did not answer an explicit no; resolve the held export as docs/phi-domain.md says"
+if [[ $answer =~ ^[[:space:]]*NO[[:space:]]*$ ]]; then
+    decision=other
+    exit 0
+fi
+read -r -d '' word kind <<<"$answer" || true
+case $word in
+    YES) decision=protected ;;
+    UNSURE) decision=uncertain ;;
+    '') ;;
+    *) decision=other ;;
+esac
+if [ "$decision" = protected ] || [ "$decision" = uncertain ]; then
+    [ -z "$kind" ] || category=other
+    for known in "${judge_categories[@]}"; do
+        [ "$kind" != "$known" ] || category=$known
+    done
+fi
+fail "the judge did not answer an explicit no; resolve the held export as docs/phi-domain.md says"

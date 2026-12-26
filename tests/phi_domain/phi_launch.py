@@ -112,7 +112,7 @@ def answer_the_other_parties(request: Request) -> Reply | None:
     The export judge answers `NO`, the drafter its change-request body, and the reviewer
     completes the turn and passes its criterion.
     """
-    if "Answer with exactly one word" in request.shown:
+    if "Answer with exactly one line" in request.shown:
         return Reply(text="NO")
     if "StructuredOutput" in request.prompt or "write the change request's body" in request.prompt:
         return Reply(tool=ToolCall("StructuredOutput", {"body": "Adds the synthetic fixtures."}))

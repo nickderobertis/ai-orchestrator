@@ -874,14 +874,28 @@ def test_a_check_refuses_what_is_not_an_export_request(
 ) -> None:
     """Run as the export runner runs it, with a request only a caller other than oneharness
     could hand it: refused, naming the request, before any session is read."""
-    host = world.host
-    files = host.root / "live" / "refused-request" / "files"
-    files.mkdir(parents=True)
+    ran = _run_check(world.host, script, request_body)
+
+    assert ran.returncode == 1, ran.stderr
+    assert "is not an export request" in ran.stderr, ran.stderr
+    assert "only `oneharness domain export` calls this check" in ran.stderr
+    if script == "phi-export-judge.sh":
+        assert ran.stdout == _verdict_line("unreported", "unreported")
+
+
+def _run_check(
+    host: PhiHost, script: str, request_body: str, **env: str
+) -> subprocess.CompletedProcess[str]:
+    """One export check run as the export runner runs it, its own output read back: the
+    runner keeps that in the domain's encrypted record and answers with the verdict alone."""
+    live = Path(tempfile.mkdtemp(prefix="check-", dir=host.root / "live"))
+    files = live / "files"
+    files.mkdir()
     shutil.copy(
         REPO_ROOT / "config" / "phi" / "privateterms.template.yaml", files / "privateterms.yaml"
     )
     try:
-        ran = subprocess.run(
+        return subprocess.run(
             [str(host.checkout / "scripts" / script)],
             input=request_body,
             env={
@@ -890,6 +904,7 @@ def test_a_check_refuses_what_is_not_an_export_request(
                 "ONEHARNESS_DOMAIN_ROOT": str(host.root),
                 "ONEHARNESS_EXPORT_KIND": "question",
                 "ONEHARNESS_DOMAIN_FILES": str(files),
+                **env,
             },
             cwd=host.root,
             capture_output=True,
@@ -897,11 +912,43 @@ def test_a_check_refuses_what_is_not_an_export_request(
             timeout=120,
             check=False,
         )
-        assert ran.returncode == 1, ran.stderr
-        assert "is not an export request" in ran.stderr, ran.stderr
-        assert "only `oneharness domain export` calls this check" in ran.stderr
     finally:
-        shutil.rmtree(files.parent)
+        shutil.rmtree(live)
+
+
+def _verdict_line(decision: str, category: str) -> str:
+    return f'{{"decision":"{decision}","category":"{category}"}}\n'
+
+
+# llmlint: ignore-block[shell_test_tiers_stay_split] A pytest journey, not a shell suite: it runs the `oneharness` this workspace's own lockfile installs against local stand-ins, in this module's existing phi-domain:test-host target, and phi-domain's inputs are the phi scripts it exercises, so no unrelated script edit pays for it.  # noqa: E501 - a directive is one line
+@pytest.mark.parametrize(
+    ("env", "status", "decision", "category"),
+    [
+        ({"STAND_IN_CLAUDE_ANSWER": "NO"}, 0, "other", "unreported"),
+        ({"STAND_IN_CLAUDE_ANSWER": "YES health-detail"}, 1, "protected", "health-detail"),
+        ({"STAND_IN_CLAUDE_ANSWER": "UNSURE person-name\n"}, 1, "uncertain", "person-name"),
+        ({"STAND_IN_CLAUDE_ANSWER": "YES"}, 1, "protected", "unreported"),
+        ({"STAND_IN_CLAUDE_ANSWER": f"YES {JUDGE_ONLY}"}, 1, "protected", "other"),
+        ({"STAND_IN_CLAUDE_ANSWER": f"It names {JUDGE_ONLY}"}, 1, "other", "unreported"),
+        ({"STAND_IN_CLAUDE_FAIL_ON_MARKER": "PHI export judge"}, 1, "unreported", "unreported"),
+    ],
+)
+def test_the_judge_prints_its_verdict_as_one_line_of_fixed_words(
+    world: World, env: dict[str, str], status: int, decision: str, category: str
+) -> None:
+    """The line the engine reads to name what held a branch outside the domain, so it is the
+    whole of stdout on a pass and on every hold, and repeats nothing the judge answered."""
+    request = json.dumps(
+        {"schema_version": 1, "content": {"text": "a clean question"}, "history_ids": []}
+    )
+
+    ran = _run_check(world.host, "phi-export-judge.sh", request, **env)
+
+    assert (ran.returncode, ran.stdout) == (status, _verdict_line(decision, category)), ran.stderr
+    assert JUDGE_ONLY not in ran.stderr
+
+
+# llmlint: ignore-end[shell_test_tiers_stay_split]
 
 
 def _branch_without_ignores(world: World, tmp_path: Path) -> dict[str, Any]:
