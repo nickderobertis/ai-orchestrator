@@ -40,6 +40,8 @@
           "apps": false,
           "args": [
             "-c",
+            "project_doc_max_bytes=131072",
+            "-c",
             "background_terminal_max_timeout=3600000"
           ],
           "auto_compact_tokens": null,
@@ -797,6 +799,8 @@
       },
       "args": {
         "value": [
+          "-c",
+          "project_doc_max_bytes=131072",
           "-c",
           "background_terminal_max_timeout=3600000"
         ]

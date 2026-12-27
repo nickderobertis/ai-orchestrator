@@ -32,6 +32,7 @@ import tomllib
 from typing import Any
 
 import pytest
+from harness_configs import shared_codex_args
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -431,13 +432,13 @@ def test_every_supervisory_codex_role_switches_the_connector_tools_off(
 def test_the_llmlint_role_passes_codex_the_switch_and_no_sandbox_grant(
     oneharness_bin: str,
 ) -> None:
-    """The lint judge hands Codex the connector switch alone, and no sandbox grant.
+    """The lint judge hands Codex the shared limit and the connector switch, no sandbox grant.
 
     Codex 0.175.0 and later refuse `sandbox_permissions`, so a grant here stops the judge
     before its first turn and errors every judged lint on the host.
     """
     args = _resolved(oneharness_bin, "oneharness.llmlint.toml")["harness"]["codex"]["args"]
-    assert args["value"] == CONNECTORS_OFF, args
+    assert args["value"] == [*shared_codex_args(REPO_ROOT), *CONNECTORS_OFF], args
 
 
 @pytest.mark.parametrize("config", ALL_ROLE_FILES)

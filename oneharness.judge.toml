@@ -62,7 +62,7 @@ harnesses = [
 # rather than refused as untrusted, while a dispatch's supervisor, which runs `codex
 # app-server` and rejects the flag, never receives it. Raw `args` reach both launches.
 [harness.codex]
-args = ["-c", "features.apps=false"]
+args = ["-c", "project_doc_max_bytes=131072", "-c", "features.apps=false"]
 skip_git_repo_check = true
 
 # The one remaining fill. The `read-only` mode hands Claude Code its own reading tool set
@@ -195,15 +195,16 @@ unset_env = [
 # `read-only`, and a sealed `read-only` run grants only `Bash(<abs>)` / `Bash(<abs>:*)`
 # rules, refusing the whole run for any other. Reading needs no grant under `read-only`.
 #
-# `args = []` on the Codex twin replaces the harness-level `-c features.apps=false` above,
-# as a variant's own `args` do: a sealed run refuses every Codex feature switch, since one
+# The Codex twin's `args` keep the instruction limit `oneharness.identities.toml` states and
+# drop the harness-level `-c features.apps=false` above, which a variant's own `args`
+# replace: a sealed run refuses every Codex feature switch, since one
 # could turn off the hooks its domain guard runs through, so the supervisor's apps switch
 # would refuse the export judge's whole sealed run on its first entry. The sealed Codex
 # home oneharness writes is its own configuration, and the twin needs no switch of ours.
 # Each twin restates its `unset_env` from `oneharness.identities.toml` because a child that
 # names a variant at all is reported with an empty inherited mask (docs/onejudge-integration.md).
 [harness.codex.variant.api-key]
-args = []
+args = ["-c", "project_doc_max_bytes=131072"]
 unset_env = [
     "ANTHROPIC_API_KEY",
     "ORCHESTRATOR_PHI_ANTHROPIC_API_KEY",

@@ -40,8 +40,15 @@ history = true
 # explicitly rather than a bare family name, which can alias to whichever tier the
 # provider picks and so drift under us. The three roles that run on the GPT-6 Astra
 # tier restate it, and say why.
+#
+# `project_doc_max_bytes` is Codex's cap on the project instructions it loads: past it, it
+# cuts `AGENTS.md` with no message, and its default is well under this repository's file.
+# A child's `args` REPLACES this list whole, so every role stating its own restates this
+# pair too. `tests/e2e/launch_monitor_observer/test_codex_instructions_e2e.py` holds every
+# role's launched command to it, and the limit to the size of `AGENTS.md`.
 [harness.codex]
 model = "gpt-6.1-sol"
+args = ["-c", "project_doc_max_bytes=131072"]
 
 # **Every variant states its own `model`, even where it equals the harness-level value
 # directly above.** This is deliberate and must stay. A variant that named no `model`

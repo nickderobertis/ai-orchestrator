@@ -67,7 +67,7 @@ env = { BASH_MAX_TIMEOUT_MS = "3600000" }
 # a `[harness.codex]` argument rather than a trailing passthrough, which would reach
 # Claude Code as `--continue` (`oneharness.llmlint.toml` says why).
 [harness.codex]
-args = ["-c", "background_terminal_max_timeout=3600000"]
+args = ["-c", "project_doc_max_bytes=131072", "-c", "background_terminal_max_timeout=3600000"]
 
 # The plan store's credentials — the board token and the Linear key — are the store's,
 # and this role never reaches the store, so they stop here rather than travelling to the provider. Stated per role rather than in the

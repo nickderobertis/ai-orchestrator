@@ -78,7 +78,7 @@ env = { BASH_MAX_TIMEOUT_MS = "3600000" }
 # arguments still turn it off. A role's `args` replaces an inherited list whole, so the
 # list is stated here in full.
 [harness.codex]
-args = ["-c", "background_terminal_max_timeout=3600000", "-c", "features.reasoning_effort_override=false"]
+args = ["-c", "project_doc_max_bytes=131072", "-c", "background_terminal_max_timeout=3600000", "-c", "features.reasoning_effort_override=false"]
 
 # **Each variant below restates a whole `unset_env` to leave `GH_PROJECTS_TOKEN`
 # and an organization's production Linear key travelling, which is this role's whole point** — the board credential is this role's deliverable and a masked one writes no ticket. A child replaces the parent's

@@ -48,6 +48,8 @@
           "apps": false,
           "args": [
             "-c",
+            "project_doc_max_bytes=131072",
+            "-c",
             "features.apps=false"
           ],
           "auto_compact_tokens": null,
@@ -806,6 +808,8 @@
       "args": {
         "value": [
           "-c",
+          "project_doc_max_bytes=131072",
+          "-c",
           "features.apps=false"
         ]
       },
@@ -933,7 +937,10 @@
             "value": false
           },
           "args": {
-            "value": []
+            "value": [
+              "-c",
+              "project_doc_max_bytes=131072"
+            ]
           },
           "billing": {
             "value": "api-key"

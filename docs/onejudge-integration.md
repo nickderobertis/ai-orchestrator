@@ -891,7 +891,8 @@ quota that is left. It does mean this tier can contend for the workers'
 subscriptions once both Codex accounts are exhausted.
 
 The lint judge's Codex harness passes **no sandbox grant**. Its `[harness.codex] args`
-in `oneharness.llmlint.toml` are the connector switch alone, `-c features.apps=false`:
+in `oneharness.llmlint.toml` are the instruction limit every role passes and the connector
+switch, `-c features.apps=false`:
 Codex's read-only sandbox reads the repository with no grant, and the judge reaches its
 model from Codex's own process. The `sandbox_permissions` grant it once passed was
 removed because Codex 0.175.0 and later refuse that setting, which stopped the judge
@@ -930,7 +931,8 @@ not the process. Both settings sit at the
 harness level, never on a variant, for the reporting reason [`unset_env`'s merge
 rule](#how-unset_env-merges-and-the-one-mask-a-parent-cannot-hold) gives. `env` merges
 key by key, so `IS_SANDBOX` stands beside the ceiling. `args` replaces an inherited list
-whole, and neither shared parent declares one.
+whole, so a role stating its own also restates the instruction limit
+[below](#how-codex-is-given-the-whole-of-agentsmd).
 `tests/e2e/launch_monitor_observer/test_dispatch_environment_e2e.py` reads both settings off a real turn on every
 identity of both worker roles, and their absence on every other role's.
 
@@ -994,6 +996,15 @@ was the same identity and prompt with `sleep 400`, under a child config restatin
 `background_terminal_max_timeout=300000`, the unset value. Its single `write_stdin` with
 `yield_time_ms: 900000` returned at `wall_time_seconds` 300.000778181, with no exit code
 and the process still running.
+
+### How Codex is given the whole of `AGENTS.md`
+
+Codex loads project instructions only up to `project_doc_max_bytes` and cuts the rest with
+no message, and its default is well under the size of `AGENTS.md`. `oneharness.identities.toml`
+raises the limit in `[harness.codex] args`, and every role file or variant that states `args`
+of its own restates it, because a child's list replaces its parent's whole.
+`tests/e2e/launch_monitor_observer/test_codex_instructions_e2e.py` reads the limit off the
+command each role launches, and fails when a role drops it or `AGENTS.md` outgrows it.
 
 ### Why the follow-up role turns Codex's effort override off
 

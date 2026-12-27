@@ -45,6 +45,7 @@ from typing import Any
 
 import plan_store_credentials
 from command_ceiling import CEILING_MS, CLAUDE_CODE_CEILING, FOLLOW_UP_CODEX_ARGS
+from harness_configs import shared_codex_args
 from waits import deadline
 from waits import timeout as e2e_timeout
 
@@ -373,7 +374,7 @@ def _with_follow_up_harness_settings(harness: dict[str, Any]) -> dict[str, Any]:
         },
         "codex": {
             **codex,
-            "args": {"value": list(FOLLOW_UP_CODEX_ARGS)},
+            "args": {"value": [*shared_codex_args(REPO_ROOT), *FOLLOW_UP_CODEX_ARGS]},
             "skip_git_repo_check": no_skip,
             "variant": {
                 name: {**variant, "skip_git_repo_check": no_skip}

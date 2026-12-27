@@ -13,7 +13,10 @@
         "settings": {
           "allowed_tools": [],
           "apps": false,
-          "args": [],
+          "args": [
+            "-c",
+            "project_doc_max_bytes=131072"
+          ],
           "auto_compact_tokens": null,
           "load_mcp": true,
           "load_skills": true,
@@ -753,7 +756,10 @@
         "value": false
       },
       "args": {
-        "value": null
+        "value": [
+          "-c",
+          "project_doc_max_bytes=131072"
+        ]
       },
       "bin": {
         "value": null

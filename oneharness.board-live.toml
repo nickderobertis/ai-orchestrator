@@ -30,7 +30,7 @@ harnesses = [
 env = { BASH_MAX_TIMEOUT_MS = "3600000" }
 
 [harness.codex]
-args = ["-c", "background_terminal_max_timeout=3600000"]
+args = ["-c", "project_doc_max_bytes=131072", "-c", "background_terminal_max_timeout=3600000"]
 
 # Each variant restates `oneharness.dispatch.toml`'s mask without `GH_PROJECTS_TOKEN`,
 # since a parent's mask is one no child can remove.

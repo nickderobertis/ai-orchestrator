@@ -64,7 +64,7 @@ harnesses = [
 # sentence or two. The ChatGPT-app connector tools are switched off for this
 # supervisory role, for the reason `oneharness.judge.toml` states at the same table.
 [harness.codex]
-args = ["-c", "features.apps=false"]
+args = ["-c", "project_doc_max_bytes=131072", "-c", "features.apps=false"]
 
 # The plan-store credential mask, which no parent may hold: `oneharness.identities.toml`
 # says why this variant has to state it in every role that masks.

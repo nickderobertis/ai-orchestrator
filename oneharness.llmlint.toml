@@ -56,7 +56,7 @@ harnesses = [
 # Both settings are `oneharness.judge.toml`'s, for the reasons it states at the same table;
 # here `skip_git_repo_check` serves the planner's `plan-checklist` judge, which runs this
 # config in `scripts/review-plan-item.sh`'s `mktemp -d` scratch directory.
-args = ["-c", "features.apps=false"]
+args = ["-c", "project_doc_max_bytes=131072", "-c", "features.apps=false"]
 skip_git_repo_check = true
 
 # The plan store's credentials — the board token and the Linear key — are the store's,

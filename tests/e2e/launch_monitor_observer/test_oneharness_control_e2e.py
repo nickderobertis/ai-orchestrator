@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from command_ceiling import CODEX_CEILING_ARGS
-from harness_configs import copied_with_its_parents
+from harness_configs import copied_with_its_parents, shared_codex_args
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -40,8 +40,9 @@ STREAM_ARGV = ("--output-format", "stream-json")
 #: `codex-app-server` speaks its protocol over stdio, so the argv IS the server — followed
 #: by the settings oneharness puts on every Codex process it starts — from 0.23.0 plugins
 #: off, from 0.24.0 apps and analytics off and the shared model catalog — and then by the
-#: worker role's `[harness.codex] args`, the one-hour command ceiling, which reaches a
-#: controlled turn's server exactly as it reaches a one-shot `exec`.
+#: worker role's `[harness.codex] args`, the project-instruction limit and the one-hour
+#: command ceiling, which reach a controlled turn's server exactly as they reach a one-shot
+#: `exec`.
 CODEX_DEFAULT_SETTINGS_ARGV = (
     "-c",
     "features.plugins=false",
@@ -52,7 +53,13 @@ CODEX_DEFAULT_SETTINGS_ARGV = (
     "-c",
     'model_catalog_json="<shared model catalog>"',
 )
-CODEX_CONTROL_ARGV = ("codex", "app-server", *CODEX_DEFAULT_SETTINGS_ARGV, *CODEX_CEILING_ARGS)
+CODEX_CONTROL_ARGV = (
+    "codex",
+    "app-server",
+    *CODEX_DEFAULT_SETTINGS_ARGV,
+    *shared_codex_args(REPO_ROOT),
+    *CODEX_CEILING_ARGS,
+)
 #: The prompt every plan below is rendered for. A controlled turn moves it off argv.
 PROMPT = "hi"
 

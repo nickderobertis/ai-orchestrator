@@ -29,11 +29,13 @@ class Variant(TypedDict, total=False):
     """
 
     env_from: dict[str, str]
+    billing: str
 
 
 class Harness(TypedDict, total=False):
-    """One harness's routing, narrowed to its variants."""
+    """One harness's routing, narrowed to its variants and the arguments it adds."""
 
+    args: list[str]
     variant: dict[str, Variant]
 
 
@@ -49,6 +51,8 @@ class HarnessRouting(TypedDict, total=False):
     extends: str
     harness: dict[str, Harness]
     harnesses: list[str]
+    #: The answer's schema, which a role stating one is held to.
+    schema_file: str
     #: The run-level allowlist, whose `$NAME` commands a run resolves from its environment.
     allowed_tools: list[str]
 
@@ -61,6 +65,14 @@ def harness_routing(config: Path) -> HarnessRouting:
     consulted here instead of restating somebody else's validation.
     """
     return cast(HarnessRouting, tomllib.loads(config.read_text(encoding="utf-8")))
+
+
+def shared_codex_args(repository: Path) -> tuple[str, ...]:
+    """The Codex arguments `repository`'s shared identities state for every role: the
+    project-instruction limit. A role's own `args` replace that list whole, so each role
+    restates it, and a journey expecting a role's arguments expects these ahead of them."""
+    identities = harness_routing(repository / "oneharness.identities.toml")
+    return tuple(identities["harness"]["codex"]["args"])
 
 
 def extends_chain(config: Path) -> tuple[Path, ...]:

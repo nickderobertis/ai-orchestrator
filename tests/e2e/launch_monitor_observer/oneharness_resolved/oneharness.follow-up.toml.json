@@ -40,6 +40,8 @@
           "apps": false,
           "args": [
             "-c",
+            "project_doc_max_bytes=131072",
+            "-c",
             "background_terminal_max_timeout=3600000",
             "-c",
             "features.reasoning_effort_override=false"
@@ -793,6 +795,8 @@
       },
       "args": {
         "value": [
+          "-c",
+          "project_doc_max_bytes=131072",
           "-c",
           "background_terminal_max_timeout=3600000",
           "-c",
