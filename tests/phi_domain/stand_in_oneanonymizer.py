@@ -40,6 +40,9 @@ executable wrapper (`write_stand_in`), and does what a journey needs to read bac
   seconds declares how long that workflow's plugins take. Nothing waits: a scan whose
   ``--plugins-timeout-secs``, or the CLI's own default when it names none, is shorter exits
   2, as the real CLI does on a plugin that times out.
+* ``STAND_IN_ONEANONYMIZER_DETECTOR_WAIT`` is the seconds each detector plugin really takes:
+  the scan waits that long for every plugin on its workflow's longest `needs` chain, since
+  the real CLI runs steps at once unless one needs another.
 
 It writes nothing but the record and, for `ignores sync`, the ignore file, and reaches no
 network.
@@ -52,6 +55,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -87,6 +91,10 @@ SCAN_VALUED = frozenset(
     }
 )
 
+
+#: The steps the real CLI runs itself; every other `uses` starts a detector plugin, which
+#: `--plugins-timeout-secs` limits.
+BUILT_IN_STEPS = frozenset({"known-values", "patterns", "privateterms"})
 
 #: The seconds the real CLI gives a plugin when `--plugins-timeout-secs` names none.
 DEFAULT_PLUGIN_TIMEOUT = 120
@@ -189,6 +197,18 @@ def workflow_problem(document: object) -> str | None:
     if any(cyclic(step_id) for step_id in steps):
         return "the steps' needs form a cycle"
     return None
+
+
+def detector_runs_in_sequence(workflow_text: str) -> int:
+    """The most detector plugins one scan of a valid workflow runs one after another."""
+    steps = yaml.safe_load(workflow_text)["steps"]
+
+    def ending_at(step_id: str) -> int:
+        step = steps[step_id]
+        runs = int(step["uses"].partition("@")[0] not in BUILT_IN_STEPS)
+        return runs + max((ending_at(need) for need in step.get("needs", [])), default=0)
+
+    return max(ending_at(step_id) for step_id in steps)
 
 
 def read_text(path: str) -> str:
@@ -296,6 +316,10 @@ def scan(options: ScanOptions, record: CallRecord, plugin_timeout: int) -> int:
     takes = json.loads(os.environ.get("STAND_IN_ONEANONYMIZER_PLUGIN_SECONDS") or "{}")
     if takes.get(Path(workflow).name, 0) > plugin_timeout:
         raise Usage("plugin presidio timed out")
+    wait = float(os.environ.get("STAND_IN_ONEANONYMIZER_DETECTOR_WAIT") or 0)
+    if wait > plugin_timeout:
+        raise Usage("a detector plugin timed out")
+    time.sleep(wait * detector_runs_in_sequence(workflow_text))
     scanned: list[str] = []
     if "--json" in options.valued:
         text = read_text(options.valued["--json"])

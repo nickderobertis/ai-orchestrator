@@ -91,7 +91,9 @@ compares each fixture with its record. This host adds the following around it:
 - **Every scan waits for a slow detector, and none passes without it.** Each scan, the
   export check's included, gives a detector plugin the limit
   `scripts/phi-sealed-env.sh` states as `PHI_PLUGIN_TIMEOUT_SECS`. A plugin that outlasts
-  it is a scan error.
+  it is a scan error. The export check's own deadline covers every detector it runs in
+  sequence, plus an allowance for its other steps; `oneharness.identities.toml` states the
+  sum. An export that reaches the deadline is held.
 
 The map, the ignore file and the reserved ranges only silence scan findings. The
 reviewer reads all three as context it is told can be incomplete, so a real value left in

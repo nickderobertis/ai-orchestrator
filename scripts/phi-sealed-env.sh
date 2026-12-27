@@ -67,8 +67,8 @@ PHI_PLUGINS_DIRECTORY=.oneanonymizer-plugins
 # How long one detector plugin may take before a scan gives up on it and fails, for every
 # scan here and in `scripts/phi-export-check.sh`. A node of several turns records megabytes
 # of session text, which Presidio reads at about a minute per MB of processor time, so the
-# CLI's default of 120 holds a clean export on a busy host. It stays under the `timeout_secs`
-# of the export check in `oneharness.identities.toml`.
+# CLI's default of 120 holds a clean export on a busy host. Each `deidentify` `timeout_secs`
+# in `oneharness.identities.toml` is worked out from it, so the two change together.
 PHI_PLUGIN_TIMEOUT_SECS=600
 
 # The host's one oneanonymizer plugin directory, kept when already exported, else

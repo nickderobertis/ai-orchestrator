@@ -474,11 +474,21 @@ protect = [
 # than this file, so the script itself is a cache input; unset, the check fails closed.
 # The shared private-terms file is in every cache key already (oneharness digests the
 # domain files the checks see).
+#
+# Each `deidentify` deadline covers the longest sequence of detector runs
+# `scripts/phi-export-check.sh` allows, the same for every kind: Presidio over the
+# sessions' text (`config/phi/touched.yaml`), then Presidio and Stanford over the content
+# (`config/phi/export.yaml`), each allowed `PHI_PLUGIN_TIMEOUT_SECS`. A branch's file-name
+# scan (`config/phi/paths.yaml`) runs no detector. The allowance is for the script's other
+# steps: reading session history, extracting strings, preparing branch files, starting and
+# stopping the detectors, and cleaning up. oneanonymizer restarts its limit for each request
+# (a file or a string), so one detector run over several can exceed 600 s in total and still
+# reach this deadline; the export is then held, never let through.
 
 [[domains.phi.export.branch]]
 name = "deidentify"
 command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
-timeout_secs = 900
+timeout_secs = 2400 # 3 detector runs x 600 s + 600 s allowance
 cacheable = true
 cache_inputs = [
     "config/phi",
@@ -503,7 +513,7 @@ cache_inputs = [
 [[domains.phi.export.question]]
 name = "deidentify"
 command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
-timeout_secs = 900
+timeout_secs = 2400 # 3 detector runs x 600 s + 600 s allowance
 cacheable = true
 cache_inputs = [
     "config/phi",
@@ -528,7 +538,7 @@ cache_inputs = [
 [[domains.phi.export.proposal]]
 name = "deidentify"
 command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
-timeout_secs = 900
+timeout_secs = 2400 # 3 detector runs x 600 s + 600 s allowance
 cacheable = true
 cache_inputs = [
     "config/phi",
@@ -553,7 +563,7 @@ cache_inputs = [
 [[domains.phi.export.reply]]
 name = "deidentify"
 command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
-timeout_secs = 900
+timeout_secs = 2400 # 3 detector runs x 600 s + 600 s allowance
 cacheable = true
 cache_inputs = [
     "config/phi",
@@ -578,7 +588,7 @@ cache_inputs = [
 [[domains.phi.export.follow-up]]
 name = "deidentify"
 command = ["sh", "-c", "exec \"${ORCHESTRATOR_PHI_DEIDENTIFY_CHECK:?}\"", "deidentify"]
-timeout_secs = 900
+timeout_secs = 2400 # 3 detector runs x 600 s + 600 s allowance
 cacheable = true
 cache_inputs = [
     "config/phi",

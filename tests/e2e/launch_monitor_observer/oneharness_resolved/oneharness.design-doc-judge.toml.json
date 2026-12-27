@@ -103,7 +103,7 @@
               "deidentify"
             ],
             "name": "deidentify",
-            "timeout_secs": 900
+            "timeout_secs": 2400
           },
           {
             "cache_inputs": [
@@ -144,7 +144,7 @@
               "deidentify"
             ],
             "name": "deidentify",
-            "timeout_secs": 900
+            "timeout_secs": 2400
           },
           {
             "cache_inputs": [
@@ -185,7 +185,7 @@
               "deidentify"
             ],
             "name": "deidentify",
-            "timeout_secs": 900
+            "timeout_secs": 2400
           },
           {
             "cache_inputs": [
@@ -226,7 +226,7 @@
               "deidentify"
             ],
             "name": "deidentify",
-            "timeout_secs": 900
+            "timeout_secs": 2400
           },
           {
             "cache_inputs": [
@@ -267,7 +267,7 @@
               "deidentify"
             ],
             "name": "deidentify",
-            "timeout_secs": 900
+            "timeout_secs": 2400
           },
           {
             "cache_inputs": [
