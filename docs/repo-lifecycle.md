@@ -493,6 +493,10 @@ properties to the reader engine's 2.16.0. The divergence gate preserves every kn
 and constraint, and the takeover journey serves the new records through the installed API.
 The browser drives no run and writes no driver claim. A read API release linking the pinned
 engine retires this gap; `tests/test_linked_libraries.py` declares it.
+The adoption after that moves onefollowup alone to 0.31.0, which links onetaskgraph 0.22.0,
+the release the engine and the host's plan-store CLI already run, so the follow-up loop reads
+the reviews that bind their images' content. That ends the plan-store divergence
+`tests/linked_divergences.py` declared for it, and no command this host runs changes.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

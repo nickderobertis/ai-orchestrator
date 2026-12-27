@@ -38,17 +38,4 @@ ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
 #: is declared under its pin's name, as `tests/test_linked_libraries.py`'s
 #: `RECONCILED_FAMILIES` keys it, and the plan store onefollowup links under
 #: `ONEFOLLOWUP_PLAN_STORE`.
-DECLARED_DIVERGENCES: dict[str, Divergence] = {
-    # onefollowup links its own plan store rather than the engine's: keyed by the linking
-    # tool and the family, so `tests/test_linked_libraries.py`'s onefollowup gate reads it.
-    ONEFOLLOWUP_PLAN_STORE: Divergence(
-        linked="0.21.0",
-        pinned="0.22.0",
-        because=(
-            "onefollowup-cli 0.30.0, the newest published, links onetaskgraph 0.21.0, while "
-            "the engine and this host's plan-store CLI are at 0.22.0, which binds a review to "
-            "its images' content (onetaskgraph #4257); a onefollowup-cli release linking "
-            "onetaskgraph 0.22.0, adopted between runs, retires it"
-        ),
-    ),
-}
+DECLARED_DIVERGENCES: dict[str, Divergence] = {}
