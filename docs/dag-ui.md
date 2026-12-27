@@ -185,13 +185,14 @@ nothing can act on.
 **Those controls are the whole of what the view acts through.** A run is acted on by
 its per-run **Stop**, a sealed node by its unseal with its domain's key, a human
 item by its raise, answer, batch of answers, completion and dismissal, its reopen and its note, and the host by its one host-wide
-shutdown; every other route the view calls reads. The unseal is
+shutdown, and the budget history by its look for newer results; every other route the
+view calls reads. The unseal is
 `POST /api/v2/runs/{run}/nodes/{node}/unsealed`, whose body alone carries the domain's
 key, read with `xxd -p -c 32` from the key file [docs/phi-domain.md](phi-domain.md) names;
 the page keeps it in the browser's password field for as long as `onepipeline-api serve
 --domain-key-ttl-days` says, and the domain audits every read. Every
-read lives in the project sidebar, the run's two tabs, **Run details**, **Host** and
-**Action items**.
+read lives in the project sidebar, the run's two tabs, **Run details**, **Host**,
+**Action items** and **Budgets**.
 **Watching, adopting and shutting down one run or one session's runs are not the
 browser's**: onepipeline-ui 0.45.0 removed them, because a person at a tab cannot tell how
 they would affect another manager already watching or driving the run, and each removed
@@ -278,6 +279,71 @@ without shutting anything down. That the *view* carries these controls and draws
 provision; what every promise above is held to here is that repository's published
 `docs/contract.md`, reconciled at the pinned tag by `tests/test_ui_api_contract.py`.
 
+## Budget changes and their history
+
+The view shows what each node's change did to its repository's budgets, and the history
+those figures sit in. Every figure and every word for one (worse, better, normal, learning)
+is [onebudgetspec](https://github.com/nickderobertis/onebudgetspec)'s own; what the view
+adds is which node made which change.
+
+| Where | What it shows | Read from |
+| --- | --- | --- |
+| A node's card on the **Graph** | one line: how many budgets it made worse or better, or why there is no figure yet | `GET /api/v2/runs/{run}/budgets` |
+| **Overall** | the run's **Budgets** tile, and its largest changes, each drawn against its baseline and naming its node | the same answer |
+| A node's **Budgets** tab | every budget its change measured, largest change first, against the baseline before it and its expected range; searchable | `GET /api/v2/runs/{run}/nodes/{node}/budgets` |
+| The **Budgets** page, `/budgets` | every covered repository's history: what is still worse, the largest changes, each budget over time, and the commits suspected of a change, linked to GitHub and to the node here that landed them | `/api/v2/budgets/units`, `/api/v2/budgets/list`, `/api/v2/budgets/tree`, `/api/v2/budgets/budget`, `/api/v2/budgets/shifts`, `/api/v2/budgets/change` and `GET /api/v2/commit-nodes` |
+
+A node with a change on GitHub shows **Budgets come with CI** until its checks end, and
+**Not measured** when they ended with no saved result for that exact head. A node with no
+change, or whose repository never saved a result, shows nothing.
+
+**Newer results are looked for, never polled.** `POST /api/v2/budgets/refresh` is the one
+budget route that is not a read: it asks GitHub for newer results and stores them in the
+cache below, and it changes nothing in any repository or run. The view sends it when a page
+showing budgets opens, when you come back to one after ten minutes, when a node's
+publication or checks move, and when you press **Look for newer budget results**.
+
+**The server needs a GitHub token.** Set `GITHUB_TOKEN` or `GH_TOKEN` in its environment or
+in this checkout's `.env`, to a token with `actions: read`, `contents: read` and
+`pull-requests: read` on every repository covered, then restart it. A logged-in `gh` is not
+enough. What the cache holds answers without one. A covered repository that is neither
+cached nor readable with the token refuses the whole **Budgets** page, and the refusal names
+it; the rest of the view is unaffected.
+
+**Which repositories it covers.** Every GitHub repository that a run under the served runs
+root changed, with nothing to configure, plus those onebudgetspec's configuration names. To
+add one, list it in the user file, `~/.config/onebudgetspec/config.yaml`:
+
+```yaml
+repositories:
+  - repository: github.com/owner/name
+    base_ref: main # the default
+```
+
+The file is read again on each request, so an addition needs no restart. `repositories` is
+taken whole from the highest layer that states it, so an `onebudgetspec.yaml` at this
+checkout's root, or an `ONEBUDGETSPEC_REPOSITORIES` variable, would replace that list rather
+than extend it; this repository tracks neither.
+
+**Where the cache lives.** `~/.cache/onebudgetspec`, or `onebudgetspec` under
+`XDG_CACHE_HOME`, or the directory `ONEBUDGETSPEC_CACHE_DIR` names. Every onebudgetspec
+program this user runs shares it, so a result one of them fetched is not fetched again.
+Losing it costs only fetching again.
+
+**What counts as a change is each repository's own to say.** A repository's history is
+judged by the `analysis` settings saved with its newest base result, and a node's change by
+those saved with its own result. On this host an `ONEBUDGETSPEC_ANALYSIS__` variable
+overrides them for every repository at once, while `analysis` in the user file decides only
+what a repository's saved settings leave unstated. **Settings**, beside a run's or a node's
+budgets, shows each value in force and the layer it came from.
+
+**This repository's own budgets are not recorded here.** Its gate measures them on a branch
+commit that its squash replaces, so no commit of `main` ever carries them, and this host is
+rarely quiet enough to wait for and measure `main` itself. `ai-orchestrator` therefore
+appears on the **Budgets** page with no budgets, and its nodes show none.
+
+`tests/test_ui_api_contract.py` holds the routes and views named here to the pinned release.
+
 ## Which release is answering
 
 Moving `config/onepipeline-ui.version` installs a release; it does not put one in
@@ -315,8 +381,8 @@ alone fails on this host rather than in what the browser then reads.
 
 One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
 admits exactly the linked and pinned engines it names with its reason and what retires
-it. The current pair is reader engine 0.135.1 and dispatching engine 0.141.2:
-events schema 2.17.0 adds only optional properties to 2.15.0. Unequal versions pass
+it. The current pair is reader engine 0.141.0 and dispatching engine 0.141.2:
+events schema 2.17.0 adds only optional properties to 2.16.0. Unequal versions pass
 only for additive changes within the same major version, naming the same event
 schemas and preserving every known definition without removing, retyping or
 tightening a known shape or requiring a new property; a new event kind is not
@@ -347,7 +413,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.101.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.102.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, a project's page listing the plan's registered
 outputs, each launching session above the runs it launched
@@ -359,8 +425,9 @@ resolver, and a reference whose file this host no longer holds reads as **transc
 unavailable** rather than as an empty turn. A node's timeline always finishes loading,
 and its transcript reads in the order the turns were recorded. A node's **Task** tab
 lists each skill its plan task requires, each linked to the `SKILL.md` at the commit its
-worker received, from the links the engine's `skills-linked` record carries. The whole of that
-is [Supervising from the browser](#supervising-from-the-browser) above; what belongs
+worker received, from the links the engine's `skills-linked` record carries. It also shows
+[what each node did to budgets](#budget-changes-and-their-history). The whole of the
+supervising half is [Supervising from the browser](#supervising-from-the-browser) above; what belongs
 here is what the view has to *render* and may find nothing behind.
 
 It still carries what 0.6.3 added: it shows which release carried each landed node,

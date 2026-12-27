@@ -4,8 +4,10 @@ With that feature on, the role's turn ends having verified nothing of its batch
 (`docs/onejudge-integration.md`), and every other journey only checks that oneharness
 forwards the setting, which it would do for one Codex has dropped. This gate asks the
 installed Codex itself, with no paid turn: `codex features list` prints each feature's
-state under the arguments it is given and refuses a feature it does not know. Its subject
-is outside this workspace and every cache key, hence `reads_checkouts`.
+state under the arguments it is given. A renamed feature is refused by some releases
+(0.180.0) and ignored by others (0.159.2), so what catches one everywhere is the listing no
+longer naming it. Its subject is outside this workspace and every cache key, hence
+`reads_checkouts`.
 """
 
 from __future__ import annotations
@@ -82,9 +84,9 @@ def test_the_follow_up_roles_arguments_turn_the_effort_override_off(tmp_path: Pa
     ("setting", "refusal"),
     [
         (f"features.{CODEX_EFFORT_OVERRIDE}=true", r"reports reasoning_effort_override as"),
-        (f"features.{CODEX_EFFORT_OVERRIDE}_renamed=false", r"codex refused"),
+        (f'features.{CODEX_EFFORT_OVERRIDE}="off"', r"codex refused"),
     ],
-    ids=["left-on", "unknown-feature"],
+    ids=["left-on", "not-a-boolean"],
 )
 def test_a_setting_that_does_not_turn_it_off_fails_the_check(
     tmp_path: Path, setting: str, refusal: str

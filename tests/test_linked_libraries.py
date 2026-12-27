@@ -640,11 +640,15 @@ def test_the_linked_onevcs_merges_bases_on_conflict_and_arms_elapsed_check_waits
 def test_the_linked_onevcs_answers_a_warm_host_wide_read_without_rederiving(
     distribution: str,
 ) -> None:
-    """Both packages carrying an engine link the onevcs whose warm host reads are reused."""
+    """Both packages carrying an engine link the onevcs whose warm host reads are reused.
+
+    Every copy a package links is held to the floors, because the read API links a second
+    one for its budget provider and the bill of materials does not say which answers a read.
+    """
     document = json.loads(npm_sbom(distribution).read_text("utf-8"))
     declared = {c["version"] for c in document["components"] if c["name"] == "onevcs"}
-    assert len(declared) == 1, f"{distribution}'s SBOM declares onevcs at {sorted(declared)}"
-    linked = Release.parse(declared.pop(), f"{distribution}'s SBOM")
+    assert declared, f"{distribution}'s SBOM declares no onevcs"
+    linked = min(Release.parse(version, f"{distribution}'s SBOM") for version in declared)
     assert linked >= WARM_HOST_READS_ONEVCS_FLOOR, (
         f"{distribution} links onevcs {linked}, below the {WARM_HOST_READS_ONEVCS_FLOOR} "
         "that reuses a recovery decision per branch and checkout; every host-wide "
@@ -1044,16 +1048,16 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: gate below admits, measured against both numbers so it goes stale the moment either
 #: moves. Set to `None` again once the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
-    linked="0.135.1",
+    linked="0.141.0",
     pinned="0.141.2",
     because=(
-        "the adopted engine 0.141.2 retains this mismatch. onepipeline-api-cli 0.101.0 is the "
-        "newest published read API, the release whose navigation draws a plan's runs under "
-        "its one project row and whose project page lists the plan's registered outputs, "
-        "and it links the engine 0.135.1, while the dispatching engine is 0.141.2, which "
+        "the adopted engine 0.141.2 retains this mismatch. onepipeline-api-cli 0.102.0 is the "
+        "newest published read API, the release that shows what each node's change did to "
+        "its repository's budgets beside their history, "
+        "and it links the engine 0.141.0, while the dispatching engine is 0.141.2, which "
         "names the check that held a sealed branch. Its `schemas/events.json` is "
         "2.17.0, which only adds optional properties and definitions to "
-        "the reader engine's 2.15.0; the divergence "
+        "the reader engine's 2.16.0; the divergence "
         "gate checks both documents and refuses removed or tightened known shapes. The "
         "takeover launch journey also holds the installed read API to serving the newer "
         "records. The browser drives no run and writes no driver claim; an "

@@ -28,11 +28,13 @@ reason, and this module borrows its checkout reader rather than opening a second
 
 from __future__ import annotations
 
+import json
 import re
 from typing import NamedTuple
 
 import pytest
 from test_engine_contracts import Engine, _pinned_tag, _source
+from test_linked_libraries import UI_API_DISTRIBUTION, npm_sbom
 
 from orchestrator.root import REPO_ROOT
 
@@ -42,6 +44,8 @@ pytestmark = pytest.mark.reads_checkouts
 UI_API = Engine("onepipeline-ui", _pinned_tag("onepipeline-ui"), "docs")
 #: The view's own application shell at that release, where its run tabs are declared.
 UI_VIEW = Engine("onepipeline-ui", _pinned_tag("onepipeline-ui"), "apps/dag-ui/src/app")
+#: The view's whole source at that release, where its budget surfaces are declared.
+UI_SOURCE = Engine("onepipeline-ui", _pinned_tag("onepipeline-ui"), "apps/dag-ui/src")
 CONTRACT = "contract.md"
 #: This repository's page that restates the surface.
 PAGE = REPO_ROOT / "docs" / "dag-ui.md"
@@ -86,6 +90,7 @@ CONTROLS = {
     "POST /api/human-items/{id}/dismiss": "and dismissal",
     "POST /api/human-items/{id}/reopen": "its reopen",
     "POST /api/human-items/{id}/note": "and its note",
+    "POST /api/v2/budgets/refresh": "the budget history by its look for newer results",
 }
 #: The write routes a tab reads its state through, which act on no run and no host.
 SUBSCRIPTION_ROUTES = {
@@ -117,6 +122,30 @@ def _routes() -> str:
     )
     # Padded so a fragment anchored on spaces can match the first and last route too.
     return f" {blocks[0]} "
+
+
+#: The one route-block entry that stands for a mounted router's paths rather than one route.
+BUDGET_MOUNT = "/api/v2/budgets/..."
+#: The contract's sentence naming each path of that router, a write spelled with its method.
+MOUNTED_BUDGETS = re.compile(r"\*\*`/api/v2/budgets/\.\.\.`\*\* is the [^:]*: (.*?)\. Its units")
+
+
+def _budget_routes() -> set[str]:
+    """Every budget route the contract declares, as `METHOD path`, the mounted ones included."""
+    mounts = re.findall(r"^\* (\S+)", _routes(), re.MULTILINE)
+    assert mounts == [BUDGET_MOUNT], (
+        f"{UI_API.crate} {UI_API.ref} mounts {mounts}, not the budget router alone; a mounted "
+        "router's writes are in no other line of the route block, so read what each answers"
+    )
+    sentence = MOUNTED_BUDGETS.search(" ".join(_source(UI_API, CONTRACT).split()))
+    assert sentence is not None, (
+        f"{UI_API.crate} {UI_API.ref}'s contract no longer names what {BUDGET_MOUNT} answers"
+    )
+    mounted = re.findall(r"`(?:([A-Z]+) )?([a-z-]+)`", sentence[1])
+    block = re.findall(r"^\s*([A-Z]+) (\S*(?:/budgets|/commit-nodes))\s", _routes(), re.MULTILINE)
+    return {f"{method or 'GET'} /api/v2/budgets/{name}" for method, name in mounted} | {
+        f"{method} {path}" for method, path in block
+    }
 
 
 def _page() -> str:
@@ -167,6 +196,7 @@ def test_every_route_the_page_spells_in_full_is_one_the_reader_declares() -> Non
     """A path written out on the page is a path a reader will type, so it has to exist."""
     routes = _routes()
     declared = set(re.findall(r"/api/v2/[A-Za-z0-9_{}/.-]*[A-Za-z0-9_}]", routes))
+    declared |= {route.split()[1] for route in _budget_routes()}
     spelled = set(re.findall(r"/api/v2/[A-Za-z0-9_{}/-]*[A-Za-z0-9_}]", _page()))
 
     missing = sorted(spelled - declared)
@@ -196,7 +226,7 @@ def test_the_controls_the_page_lists_are_every_write_route_and_tab_the_release_d
     writes = {
         f"{method} {path}"
         for method, path in re.findall(r"^(POST|PUT|PATCH|DELETE) (\S+)", _routes(), re.MULTILINE)
-    }
+    } | {route for route in _budget_routes() if not route.startswith("GET ")}
     controls = writes - SUBSCRIPTION_ROUTES
     assert controls == set(CONTROLS), (
         f"{UI_API.crate} {UI_API.ref} declares the write routes {sorted(controls)} beside "
@@ -405,3 +435,172 @@ def test_the_plan_outputs_the_page_names_resolve_as_the_release_says() -> None:
             "its plan-outputs route resolves its listing, and correct "
             "scripts/telemetry-server.sh and docs/dag-ui.md in the same change"
         )
+
+
+def test_the_budget_routes_the_page_lists_are_the_ones_the_release_declares() -> None:
+    """The page's budget section lists every budget route of the release and no other."""
+    _, _, section = PAGE.read_text(encoding="utf-8").partition(
+        "\n## Budget changes and their history\n"
+    )
+    assert section, "docs/dag-ui.md no longer has its budget section"
+    listed = set(
+        re.findall(r"/api/v2/[A-Za-z0-9_{}/-]*[A-Za-z0-9_}]", section.partition("\n## ")[0])
+    )
+    declared = {route.split()[1] for route in _budget_routes()}
+    assert listed == declared, (
+        f"docs/dag-ui.md's budget section lists {sorted(listed)}, and {UI_API.crate} "
+        f"{UI_API.ref} declares {sorted(declared)}; correct the page in the same change"
+    )
+
+
+class BudgetView(NamedTuple):
+    """A budget surface the page names, and the view's own declaration of it."""
+
+    named: str
+    file: str
+    declared: str
+
+
+BUDGET_VIEWS = (
+    BudgetView("A node's card on the **Graph**", "app/App.tsx", "budgets={graphBudgets}"),
+    BudgetView(
+        "the run's **Budgets** tile", "features/budgets/OverallBudgets.tsx", "<p>Budgets</p>"
+    ),
+    BudgetView(
+        "its largest changes",
+        "features/budgets/OverallBudgets.tsx",
+        'aria-label="Budgets this run changed"',
+    ),
+    BudgetView("A node's **Budgets** tab", "lib/useUrlSelection.ts", 'budgets: "Budgets"'),
+    BudgetView(
+        "The **Budgets** page, `/budgets`", "lib/budgetsRoute.ts", 'BUDGETS_PATH = "/budgets"'
+    ),
+    BudgetView(
+        "**Budgets come with CI**", "features/budgets/budget-model.ts", "Budgets come with CI"
+    ),
+    BudgetView("**Not measured**", "features/budgets/budget-model.ts", '"Not measured"'),
+    BudgetView(
+        "**Look for newer budget results**",
+        "features/budgets/LookAgain.tsx",
+        'aria-label="Look for newer budget results"',
+    ),
+    BudgetView(
+        "when you come back to one after ten minutes",
+        "features/budgets/useBudgetLooks.ts",
+        "LOOK_AGAIN_AFTER_MS = 10 * 60 * 1000",
+    ),
+)
+
+
+@pytest.mark.parametrize("view", BUDGET_VIEWS, ids=[view.named for view in BUDGET_VIEWS])
+def test_each_budget_view_the_page_names_is_one_the_release_draws(view: BudgetView) -> None:
+    """Both halves: the page still names the surface, and the pinned view still declares it."""
+    assert view.named in _page(), f"docs/dag-ui.md no longer names {view.named!r}"
+    assert view.declared in _source(UI_SOURCE, view.file), (
+        f"{UI_SOURCE.crate} {UI_SOURCE.ref}'s {view.file} no longer declares {view.declared!r}, "
+        f"and docs/dag-ui.md names {view.named!r}; correct the page in the same change"
+    )
+
+
+#: What the page says of the budget routes' coverage, looks and settings, against the
+#: contract's words.
+BUDGET_STATEMENTS = {
+    "plus those onebudgetspec's configuration names": (
+        "Its units are the repositories the runs under this root changed plus the host's "
+        "onebudgetspec configuration"
+    ),
+    "looked for, never polled": (
+        "is the one look for newer results, and nothing here looks on a timer"
+    ),
+    "a node's change by those saved with its own result": (
+        "the settings saved with that change's own result, under onebudgetspec's variables "
+        "and user file"
+    ),
+    "saved result for that exact head": "The newest saved result for that branch and head",
+}
+
+
+def test_what_the_page_says_budgets_cover_is_what_the_release_says() -> None:
+    """Which repositories, when newer results are looked for, and whose settings judge."""
+    page = _page()
+    contract = " ".join(_source(UI_API, CONTRACT).split())
+    for said, stated in BUDGET_STATEMENTS.items():
+        assert said in page, f"docs/dag-ui.md no longer says {said!r}"
+        assert stated in contract, (
+            f"{UI_API.crate} {UI_API.ref}'s contract no longer says {stated!r}, and "
+            f"docs/dag-ui.md says {said!r}; correct the page in the same change"
+        )
+
+
+class BudgetSetting(NamedTuple):
+    """What the page says of onebudgetspec's configuration or cache, and where that is stated."""
+
+    said: str
+    file: str
+    stated: str
+
+
+BUDGET_SETTINGS = (
+    BudgetSetting(
+        "`~/.config/onebudgetspec/config.yaml`",
+        "README.md",
+        "`onebudgetspec/config.yaml` in the user's configuration directory",
+    ),
+    BudgetSetting(
+        "- repository: github.com/owner/name base_ref: main # the default",
+        "README.md",
+        "- repository: github.com/owner/name base_ref: main # default main",
+    ),
+    BudgetSetting(
+        "`repositories` is taken whole from the highest layer that states it",
+        "README.md",
+        "replaced whole by the highest layer that states it",
+    ),
+    BudgetSetting(
+        "an `onebudgetspec.yaml` at this checkout's root",
+        "README.md",
+        "the nearest `onebudgetspec.yaml` from the working directory up",
+    ),
+    BudgetSetting(
+        "an `ONEBUDGETSPEC_REPOSITORIES` variable",
+        "crates/onebudgetspec-core/tests/sources.rs",
+        '"ONEBUDGETSPEC_REPOSITORIES"',
+    ),
+    BudgetSetting(
+        "an `ONEBUDGETSPEC_ANALYSIS__` variable",
+        "README.md",
+        "`ONEBUDGETSPEC_ANALYSIS__MIN_NOISE_RATIO=4`",
+    ),
+    BudgetSetting(
+        "`analysis` settings saved with its newest base result",
+        "README.md",
+        "The `analysis` its newest saved base result states stands as the project layer",
+    ),
+    BudgetSetting(
+        "the directory `ONEBUDGETSPEC_CACHE_DIR` names",
+        "README.md",
+        "`ONEBUDGETSPEC_CACHE_DIR`, else `onebudgetspec` in the user's cache directory",
+    ),
+    BudgetSetting(
+        "`~/.cache/onebudgetspec`, or `onebudgetspec` under `XDG_CACHE_HOME`",
+        "crates/onebudgetspec-core/src/history/cache.rs",
+        "(`XDG_CACHE_HOME` when it is an /// absolute path; else `%LOCALAPPDATA%` on Windows, "
+        "`$HOME/Library/Caches` on macOS and /// `$HOME/.cache` elsewhere)",
+    ),
+)
+
+
+@pytest.mark.parametrize("setting", BUDGET_SETTINGS, ids=[s.said for s in BUDGET_SETTINGS])
+def test_the_budget_settings_the_page_names_are_the_linked_onebudgetspecs(
+    setting: BudgetSetting,
+) -> None:
+    """Held at the release the installed read API links, not the CLI this host pins."""
+    components = json.loads(npm_sbom(UI_API_DISTRIBUTION).read_text("utf-8"))["components"]
+    linked = {c["version"] for c in components if c["name"] == "onebudgetspec-core"}
+    assert len(linked) == 1, f"{UI_API_DISTRIBUTION} links onebudgetspec-core at {sorted(linked)}"
+    onebudgetspec = Engine("onebudgetspec", f"v{linked.pop()}", ".")
+    assert setting.said in _page(), f"docs/dag-ui.md no longer says {setting.said!r}"
+    assert setting.stated in " ".join(_source(onebudgetspec, setting.file).split()), (
+        f"onebudgetspec {onebudgetspec.ref}'s {setting.file} no longer states "
+        f"{setting.stated!r}, and docs/dag-ui.md says {setting.said!r}; correct the page"
+    )

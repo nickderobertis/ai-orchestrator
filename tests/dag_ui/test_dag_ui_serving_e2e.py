@@ -181,7 +181,7 @@ TURN_USAGE_FIGURES = (
 TIMELINE_SCHEMA_VERSION = 19
 #: The envelope's telemetry schema, restated for the same reason and moved with the same
 #: paragraph.
-TELEMETRY_SCHEMA_VERSION = 33
+TELEMETRY_SCHEMA_VERSION = 34
 
 #: The session the ownership journeys act as. Not any run's recorded launcher, which
 #: is the whole point: what is asserted is the refusal a *stranger* meets.

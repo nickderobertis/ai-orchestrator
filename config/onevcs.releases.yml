@@ -47,6 +47,8 @@
 #         rewrite private terms build against. `onetaskgraph-ui`'s `npm` is the React
 #         component package `onepipeline-ui` installs; it releases with semantic-release
 #         and opens no release change request, so its rule names no `release_change`.
+#         `onebudgetspec-ui`'s `crate` is the budget-history server `onepipeline-ui` links;
+#         the release publishes it last, so its npm components are out by then too.
 #
 # `release_change.head` finds the producer's open release change request by its
 # release-plz head-branch prefix, so `release holdup` can name its failing checks.
@@ -121,6 +123,10 @@ repositories:
   - match: {host: github.com, owner: nickderobertis, name: onetaskgraph-ui}
     declaration: merge
     default_target: npm
+  - match: {host: github.com, owner: nickderobertis, name: onebudgetspec-ui}
+    release_change: {head: "release-plz-*"}
+    declaration: merge
+    default_target: crate
   - match: {host: github.com, owner: nickderobertis, name: onefollowup}
     release_change: {head: "release-plz-*"}
     declaration: merge

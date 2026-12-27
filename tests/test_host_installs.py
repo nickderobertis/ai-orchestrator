@@ -310,13 +310,15 @@ def _override_default_targets() -> dict[RepoIdentity, str]:
 ONEFOLLOWUP: RepoIdentity = "github.com/nickderobertis/onefollowup"
 #: The producers whose override default is the artifact a consumer outside this repository
 #: waits on, stated in full for the same reason: printobserver, whose `github-release` is the
-#: program's own release, privateterms, whose `crate` is the specification's Rust crate, and
-#: onetaskgraph-ui, whose `npm` is the component package `onepipeline-ui` installs.
+#: program's own release, privateterms, whose `crate` is the specification's Rust crate,
+#: onetaskgraph-ui, whose `npm` is the component package `onepipeline-ui` installs, and
+#: onebudgetspec-ui, whose `crate` is the budget-history server `onepipeline-ui` links.
 PRINTOBSERVER: RepoIdentity = "github.com/nickderobertis/printobserver"
 PRIVATETERMS: RepoIdentity = "github.com/nickderobertis/privateterms"
 TASK_UI: RepoIdentity = "github.com/nickderobertis/onetaskgraph-ui"
+BUDGET_UI: RepoIdentity = "github.com/nickderobertis/onebudgetspec-ui"
 EXPECTED_CONSUMER_DEFAULTS: frozenset[RepoIdentity] = frozenset(
-    {PRINTOBSERVER, PRIVATETERMS, TASK_UI}
+    {PRINTOBSERVER, PRIVATETERMS, TASK_UI, BUDGET_UI}
 )
 #: The row the "in both sets" cases below also put in `CONSUMER_DEFAULTS`.
 ONEBUDGETSPEC: RepoIdentity = "github.com/nickderobertis/onebudgetspec"
@@ -357,6 +359,7 @@ def test_the_overrides_default_target_per_producer_is_the_rows_target() -> None:
     assert _override_default_targets()[PRINTOBSERVER] == "github-release"
     assert _override_default_targets()[PRIVATETERMS] == "crate"
     assert _override_default_targets()[TASK_UI] == "npm"
+    assert _override_default_targets()[BUDGET_UI] == "crate"
     assert _override_default_targets()[ONEFOLLOWUP] == "pypi"
     assert override_complaints(_override_default_targets(), INSTALLED) == []
 
@@ -373,8 +376,13 @@ def test_a_producer_in_the_override_with_neither_a_row_nor_an_entry_is_refused()
 
 @pytest.mark.parametrize(
     "producer,target",
-    ((PRINTOBSERVER, "github-release"), (PRIVATETERMS, "crate"), (TASK_UI, "npm")),
-    ids=("printobserver", "privateterms", "onetaskgraph-ui"),
+    (
+        (PRINTOBSERVER, "github-release"),
+        (PRIVATETERMS, "crate"),
+        (TASK_UI, "npm"),
+        (BUDGET_UI, "crate"),
+    ),
+    ids=("printobserver", "privateterms", "onetaskgraph-ui", "onebudgetspec-ui"),
 )
 def test_a_consumer_defaults_rule_is_accounted_for_by_the_consumer_set_alone(
     producer: RepoIdentity, target: str

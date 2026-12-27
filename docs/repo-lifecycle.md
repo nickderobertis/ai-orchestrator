@@ -429,12 +429,7 @@ and the host CLI stays at 0.73.5; the store schema is version 7 at both 0.73.7 a
 0.73.5, so this adoption migrates no shared registry.
 The adoption after that moves the read API alone to 0.101.0, linking engine 0.135.1, whose
 navigation draws a plan's planning runs under the plan's one project row and whose
-project page lists the plan's registered outputs. The dispatching engine is 0.141.2,
-whose events schema 2.17.0 adds only optional properties to the reader engine's
-2.15.0. The divergence gate preserves every known schema and constraint, and the
-takeover journey serves the new records through the installed API. The browser
-drives no run and writes no driver claim. A read API release linking the pinned
-engine retires this gap; `tests/test_linked_libraries.py` declares it.
+project page lists the plan's registered outputs.
 The adoption after that moves the engine to 0.139.1, a release that only relinks
 `onevcs` 0.76.2, which drops a cached recovery answer once its base or branch has moved
 on and removes old-format cache files, and moves the host `onevcs` CLI to the same 0.76.2.
@@ -491,6 +486,13 @@ The adoption after that moves the host's `oneharness` to 0.42.0, whose core is 0
 every domain is handed, so each reads what the other writes, and a drafter, follow-up or
 review-reply turn the engine starts still carries a hook that refuses nothing
 ([what is refused outside `phi`](phi-domain.md#what-is-refused-outside-phi-and-what-is-not)).
+The adoption after that moves the read API alone to 0.102.0, linking engine 0.141.0, which
+shows [what each node's change did to budgets](dag-ui.md#budget-changes-and-their-history).
+The dispatching engine stays at 0.141.2, whose events schema 2.17.0 adds only optional
+properties to the reader engine's 2.16.0. The divergence gate preserves every known schema
+and constraint, and the takeover journey serves the new records through the installed API.
+The browser drives no run and writes no driver claim. A read API release linking the pinned
+engine retires this gap; `tests/test_linked_libraries.py` declares it.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

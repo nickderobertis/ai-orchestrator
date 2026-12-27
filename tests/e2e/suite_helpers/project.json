@@ -9,6 +9,7 @@
   ],
   "implicitDependencies": [
     "support-conftest",
+    "support-fake-gh",
     "support-follow-up-variables",
     "support-nx-inputs",
     "support-onejudge-bundle",

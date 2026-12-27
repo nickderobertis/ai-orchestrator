@@ -37,8 +37,9 @@ Not every producer the override gives a ``default_target`` is one this host inst
 from. ``CONSUMER_DEFAULTS`` names the producers whose default is instead the artifact a
 consumer *outside* this repository waits on — `printobserver`'s `github-release`, which a
 `local-direct` repository elsewhere adopts the program from, `privateterms`' `crate`,
-which the tools that detect or rewrite private terms build against, and `onetaskgraph-ui`'s
-`npm`, the component package `onepipeline-ui` installs — so a `published` node of such a
+which the tools that detect or rewrite private terms build against, `onetaskgraph-ui`'s
+`npm`, the component package `onepipeline-ui` installs, and `onebudgetspec-ui`'s `crate`,
+the budget-history server `onepipeline-ui` links — so a `published` node of such a
 repository can wait on that release naming no ``consumes``, which `local-direct` refuses.
 Such a producer has no row, because nothing here installs it, and every
 producer the override gives a default is in exactly one of ``INSTALLED`` and
@@ -198,6 +199,7 @@ INSTALLED: tuple[Installed, ...] = (
 # for the reason the block above `Installed` gives.
 CONSUMER_DEFAULTS: frozenset[str] = frozenset(
     {
+        "github.com/nickderobertis/onebudgetspec-ui",
         "github.com/nickderobertis/onetaskgraph-ui",
         "github.com/nickderobertis/printobserver",
         "github.com/nickderobertis/privateterms",

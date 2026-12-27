@@ -181,6 +181,13 @@ def records(state: Path, repository: Repository) -> Path:
     return held
 
 
+def _store(path: Path, change: Change) -> None:
+    """Record `change` at `path` whole: a journey polls these while this host rewrites them."""
+    staged = path.with_name(f".{path.name}.{os.getpid()}")
+    staged.write_text(json.dumps(change), encoding="utf-8")
+    staged.replace(path)
+
+
 def _repository(argv: list[str]) -> Repository:
     """The repository a call is about: the one it names, or `REPOSITORY`."""
     for flag in ("--repo", "-R"):
@@ -418,7 +425,7 @@ def hold(
         "mergedAt": None,
     }
     path = records(state, repository) / f"pr-{number}.json"
-    path.write_text(json.dumps(opened), encoding="utf-8")
+    _store(path, opened)
     return opened
 
 
@@ -434,7 +441,7 @@ def merge(state: Path, repository: Repository, *, number: int, commit: Commit) -
     record["state"] = "MERGED"
     record["isDraft"] = False
     record["mergeCommit"] = {"oid": commit}
-    path.write_text(json.dumps(record), encoding="utf-8")
+    _store(path, record)
     return record
 
 
@@ -451,7 +458,7 @@ def merged_by_person(
     # `cast` for the same reason as in `_remembered`: `hold` wrote this file.
     record = cast(Change, json.loads(path.read_text(encoding="utf-8")))
     record["closes"] = closes
-    path.write_text(json.dumps(record), encoding="utf-8")
+    _store(path, record)
     return _merge_now(path, record, repository, origin=str(origin))
 
 
@@ -473,7 +480,7 @@ def close(state: Path, repository: Repository, *, number: int) -> Change:
     # `cast` for the same reason as in `_remembered`: `hold` wrote this file.
     record = cast(Change, json.loads(path.read_text(encoding="utf-8")))
     record["state"] = "CLOSED"
-    path.write_text(json.dumps(record), encoding="utf-8")
+    _store(path, record)
     return record
 
 
@@ -663,7 +670,7 @@ def _ready(number: str, call: Call) -> int:
         (_state() / "ready-poll").write_text(
             (_state() / "poll").read_text(encoding="utf-8"), encoding="utf-8"
         )
-    path.write_text(json.dumps(record), encoding="utf-8")
+    _store(path, record)
     return 0
 
 
@@ -676,7 +683,7 @@ def _merge(number: str, call: Call, *, auto: bool) -> int:
         return 0
     if auto and not (_state() / MERGE_PERMIT).exists():
         record["armed"] = True
-        path.write_text(json.dumps(record), encoding="utf-8")
+        _store(path, record)
         return 0
     _merge_now(path, record, call.repository)
     return 0
@@ -712,7 +719,7 @@ def _merge_now(
     record["armed"] = False
     record["mergeCommit"] = {"oid": squashed}
     record["mergedAt"] = "2026-01-01T00:10:00Z"
-    path.write_text(json.dumps(record), encoding="utf-8")
+    _store(path, record)
     return record
 
 
@@ -779,7 +786,7 @@ def _merge_scripted(number: str, call: Call) -> int:
     )
     record["state"] = "MERGED"
     record["mergeCommit"] = {"oid": record["headRefOid"]}
-    record_path.write_text(json.dumps(record), encoding="utf-8")
+    _store(record_path, record)
     return 0
 
 
