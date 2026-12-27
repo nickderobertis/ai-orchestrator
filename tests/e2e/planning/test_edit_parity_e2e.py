@@ -19,6 +19,9 @@ driven to their end — the live one by releasing `hold`, the ended one by `just
 --adopt` — and every node a passing edit added or replaced is dispatched, while none a refused
 or unjudged edit named exists.
 
+Every assertion about a run's nodes says why each failed one failed, read while the run still
+exists: the fixture stops the runs, and their directory goes with it.
+
 Everything is real but the paid model: the recipes, the engine, the plan-edit hook and the
 plan store run as installed in a copy of this checkout.
 """
@@ -27,11 +30,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import secrets
 import shutil
 import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import design_approval
 import plan_words
@@ -41,6 +46,8 @@ from drafting import RESOLVE, STORE, design_commands, fixed_words_commands, plan
 from planning_bench import Bench, bench, just, mark, run, runs_of
 from post_launch import said
 from waits import until
+
+from orchestrator.redaction import redact
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("edit-parity")]
 
@@ -55,6 +62,10 @@ OPS = ("add", "amend", "requeue", "retry")
 OUTCOMES = ("refused", "unjudged", "accepted")
 #: The marker the held worker's task carries.
 HOLD_MARKER = "Hold the route."
+#: The most characters of one log a failure message carries.
+LOG_EXCERPT_LIMIT = 4000
+#: A log as a settlement's prose names it: `preserved at /…/gate-0001.log.`
+NAMED_LOG = re.compile(r"/[^\s`'\"]+\.log\b")
 
 Build = Callable[[str, str], list[dict[str, object]]]
 
@@ -68,17 +79,24 @@ class Sent(NamedTuple):
 
 
 class Walked(NamedTuple):
-    """One run's edits by op and outcome, and its nodes once driven to its end."""
+    """One run's edits by op and outcome, and its nodes once driven to its end; ``standing``
+    is those nodes and why any failed, for an assertion to say."""
 
     run: str
     live_while_edited: bool
     sent: dict[str, dict[str, Sent]]
     nodes: dict[str, str]
+    standing: str
 
 
 class Both(NamedTuple):
+    bench: Bench
     live: Walked
     ended: Walked
+
+    def __repr__(self) -> str:
+        """The runs alone: pytest prints this on a failure, and the bench holds an environment."""
+        return f"Both(live={self.live.run}, ended={self.ended.run})"
 
 
 def _task(what: str) -> str:
@@ -136,13 +154,67 @@ def _planned(bench_: Bench, native: str, first: str, what: str, extra: tuple[str
     return plan
 
 
+def _journal(bench_: Bench, run_id: str) -> Path:
+    return bench_.runs / run_id / "events.jsonl"
+
+
+# `Any` because an event's payload is the engine's JSON, shaped by its kind.
+def _events(journal: Path) -> list[dict[str, Any]]:
+    """The events in ``journal``, but for a last line its live driver is still writing."""
+    complete = journal.read_text(encoding="utf-8").split("\n")[:-1]
+    return [json.loads(line) for line in complete if line.strip()]
+
+
 def _committed(bench_: Bench, run_id: str) -> int:
-    journal = bench_.runs / run_id / "events.jsonl"
-    return sum(
-        1
-        for line in journal.read_text(encoding="utf-8").splitlines()
-        if line.strip() and json.loads(line).get("kind") == "edit-committed"
-    )
+    events = _events(_journal(bench_, run_id))
+    return sum(1 for event in events if event.get("kind") == "edit-committed")
+
+
+def _log_end(log: Path) -> str:
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError as unread:
+        return f"(could not be read: {unread})"
+    # Redacted before it is cut, or a cut through a credential would leave part of it.
+    return redact(text)[-LOG_EXCERPT_LIMIT:]
+
+
+def _failures(journal: Path) -> str:
+    """Each node whose last settlement in ``journal`` is a failure, superseded ones included:
+    its outcome, its detail, and the end of every log that detail names.
+
+    A dispatch its provider killed settles with a `cause` and no `detail`; the detail is on the
+    `member-died` event behind that settlement, so it is read from there.
+    """
+    deaths: dict[str, str] = {}
+    failed: dict[str, str] = {}
+    for event in _events(journal):
+        node, payload = event.get("labels", {}).get("node"), event.get("payload", {})
+        match event.get("kind"):
+            case "node-dispatched":
+                deaths.pop(node, None)
+            case "member-died":
+                deaths[node] = payload.get("detail") or ""
+            case "node-settled":
+                failed.pop(node, None)
+                if payload.get("status") != "failed":
+                    continue
+                outcome = ", ".join(filter(None, (payload.get("outcome"), payload.get("cause"))))
+                detail = "\n".join(filter(None, (payload.get("detail"), deaths.get(node))))
+                logs = [
+                    f"\nthe end of {log}:\n{_log_end(Path(log))}"
+                    for log in dict.fromkeys(NAMED_LOG.findall(detail))
+                ]
+                failed[node] = (
+                    f"{node} failed ({outcome or 'no outcome recorded'}): "
+                    f"{redact(detail) or 'no detail recorded'}{''.join(logs)}"
+                )
+    return "\n".join(failed.values())
+
+
+def _standing(bench_: Bench, run_id: str) -> str:
+    """Every node's status in ``run_id``, and why each failed one failed."""
+    return f"{node_states(bench_, run_id)}\n{_failures(_journal(bench_, run_id))}"
 
 
 def _reply(bench_: Bench, run_id: str, *commands: dict[str, object]) -> Sent:
@@ -222,6 +294,15 @@ def _started(bench_: Bench, before: set[str]) -> str:
     return found[0]
 
 
+def _running(bench_: Bench, run_id: str, node: str, *, seconds: float) -> None:
+    until(
+        f"{node}'s worker to start",
+        lambda: node_states(bench_, run_id).get(node) == "running",
+        seconds=seconds,
+        state=lambda: _standing(bench_, run_id),
+    )
+
+
 def _settled(bench_: Bench, run_id: str) -> None:
     watched = run(
         bench_,
@@ -229,7 +310,7 @@ def _settled(bench_: Bench, run_id: str) -> None:
         *("--timeout", "900"),
         seconds=1000,
     )
-    assert watched.returncode in (0, 3), said(watched)
+    assert watched.returncode in (0, 3), f"{said(watched)}\n{_standing(bench_, run_id)}"
 
 
 def _live(bench_: Bench, native: str, down: Path) -> Walked:
@@ -240,12 +321,7 @@ def _live(bench_: Bench, native: str, down: Path) -> Walked:
     launched = just(bench_, "orchestrate", plan, "--dag-graph", "off", "--detach")
     assert launched.returncode == 0, said(launched)
     run_id = _started(bench_, before)
-    until(
-        "hold's worker to start",
-        lambda: node_states(bench_, run_id).get("hold") == "running",
-        seconds=300,
-        state=lambda: str(node_states(bench_, run_id)),
-    )
+    _running(bench_, run_id, "hold", seconds=300)
     _parked(bench_, run_id, "extra")
     sent, held = _edited(
         bench_,
@@ -257,7 +333,7 @@ def _live(bench_: Bench, native: str, down: Path) -> Walked:
     live = all(held)
     released.write_text("", encoding="utf-8")
     _settled(bench_, run_id)
-    return Walked(run_id, live, sent, node_states(bench_, run_id))
+    return Walked(run_id, live, sent, node_states(bench_, run_id), _standing(bench_, run_id))
 
 
 def _ended(bench_: Bench, native: str, down: Path) -> Walked:
@@ -272,13 +348,15 @@ def _ended(bench_: Bench, native: str, down: Path) -> Walked:
         bench_._replace(environment=losing), "orchestrate", plan, "--dag-graph", "off", seconds=1500
     )
     run_id = _started(bench_, before)
-    assert node_states(bench_, run_id).get("flaky") == "failed", said(launched)
+    assert node_states(bench_, run_id).get("flaky") == "failed", (
+        f"{said(launched)}\n{_standing(bench_, run_id)}"
+    )
     _parked(bench_, run_id, "extra")
     sent, _ = _edited(bench_, run_id, _ops("extra", "flaky", "docs", "route"), down, lambda: True)
     adopted = just(bench_, "orchestrate", "--adopt", run_id, seconds=1500)
-    assert adopted.returncode in (0, 1), said(adopted)
+    assert adopted.returncode in (0, 1), f"{said(adopted)}\n{_standing(bench_, run_id)}"
     _settled(bench_, run_id)
-    return Walked(run_id, False, sent, node_states(bench_, run_id))
+    return Walked(run_id, False, sent, node_states(bench_, run_id), _standing(bench_, run_id))
 
 
 @pytest.fixture(scope="module")
@@ -296,6 +374,7 @@ def both(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Itera
     )
     try:
         yield Both(
+            bench_,
             _live(bench_, f"parity-live-{os.getpid()}", down),
             _ended(bench_, f"parity-ended-{os.getpid()}", down),
         )
@@ -306,7 +385,7 @@ def both(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Itera
 
 
 def test_the_live_runs_edits_were_sent_while_its_driver_drove_it(both: Both) -> None:
-    assert both.live.live_while_edited, both.live.nodes
+    assert both.live.live_while_edited, both.live.standing
 
 
 @pytest.mark.parametrize("state", ["live", "ended"])
@@ -339,9 +418,52 @@ def test_an_accepted_edit_applies(both: Both, state: str, name: str) -> None:
 def test_accepted_work_is_dispatched_and_rejected_work_never_exists(both: Both, state: str) -> None:
     walked: Walked = getattr(both, state)
     replaced = {"live": "hold", "ended": "flaky"}[state]
-    assert walked.nodes.get("probe-b") == "done", walked.nodes
-    assert walked.nodes.get(f"{replaced}-b") == "done", walked.nodes
-    assert walked.nodes.get("extra") == "done", walked.nodes
-    assert walked.nodes.get("docs") == "done", walked.nodes
+    assert walked.nodes.get("probe-b") == "done", walked.standing
+    assert walked.nodes.get(f"{replaced}-b") == "done", walked.standing
+    assert walked.nodes.get("extra") == "done", walked.standing
+    assert walked.nodes.get("docs") == "done", walked.standing
     rejected = [f"probe-{suffix}" for suffix in "au"] + [f"{replaced}-{suffix}" for suffix in "au"]
-    assert not [node for node in rejected if node in walked.nodes], walked.nodes
+    assert not [node for node in rejected if node in walked.nodes], walked.standing
+
+
+def _assert_says_why_flaky_failed(message: str) -> None:
+    assert "flaky failed (provider-failed, overloaded): " in message
+    assert "no oneharness fallback candidate could run the turn" in message
+
+
+def test_a_node_state_failure_says_why_the_node_failed(both: Both) -> None:
+    _assert_says_why_flaky_failed(both.ended.standing)
+
+
+def test_a_wait_that_expires_mid_walk_says_why_the_node_failed(both: Both) -> None:
+    with pytest.raises(AssertionError) as expired:
+        _running(both.bench, both.ended.run, "flaky", seconds=0)
+    _assert_says_why_flaky_failed(str(expired.value))
+
+
+def test_a_failure_carries_the_bounded_redacted_end_of_the_log_its_settlement_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = secrets.token_hex(16)
+    monkeypatch.setenv("EDIT_PARITY_PROBE_TOKEN", secret)
+    log, journal = tmp_path / "gate-0001.log", tmp_path / "events.jsonl"
+    # Nothing but the secret for longer than the limit, so any cut of the raw text splits one.
+    log.write_text(f"the first line\n{secret * LOG_EXCERPT_LIMIT}\nthe last line", "utf-8")
+    settlement = {
+        "kind": "node-settled",
+        "labels": {"node": "docs"},
+        "payload": {
+            "status": "failed",
+            "outcome": "push-rejected",
+            "detail": f"the push was rejected. Its output is preserved at {log}.",
+        },
+    }
+    journal.write_text(f"{json.dumps(settlement)}\n", encoding="utf-8")
+
+    said_why, _, excerpt = _failures(journal).partition(f"\nthe end of {log}:\n")
+
+    assert said_why.startswith("docs failed (push-rejected): the push was rejected.")
+    assert excerpt.endswith("<redacted:EDIT_PARITY_PROBE_TOKEN>\nthe last line")
+    assert len(excerpt) <= LOG_EXCERPT_LIMIT
+    assert "the first line" not in excerpt
+    assert secret[-6:] not in excerpt
