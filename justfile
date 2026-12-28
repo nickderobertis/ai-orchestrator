@@ -50,7 +50,8 @@ default:
 # `bootstrap` targets and heals nothing.
 #
 # Then `github-usage-install` puts onevcs's `gh` usage shim in front of this host's real
-# `gh`. Last, after everything else is provisioned, `phi-plugins` installs oneanonymizer's
+# `gh`, and `oneharness-history` turns oneharness's history on in this user's own config
+# where that says nothing about it. Last, after everything else is provisioned, `phi-plugins` installs oneanonymizer's
 # detector plugins for the `phi` domain, or reports a host not set up for it as not ready.
 # llmlint: ignore[changed_behavior_has_e2e] This provisioning journey is run on every clean-clone bootstrap; recursively bootstrapping from its own e2e would replace the active test environment.
 bootstrap:
@@ -62,6 +63,7 @@ bootstrap:
     # Allow local-mode lifecycle pushes into this non-bare checkout.
     git config receive.denyCurrentBranch updateInstead
     just github-usage-install --bootstrap
+    just oneharness-history
     just phi-plugins
 
 # Install oneanonymizer's `presidio` and `stanford` plugins into the host's one plugin
@@ -69,6 +71,12 @@ bootstrap:
 # (docs/phi-domain.md); `just bootstrap`'s last step, and idempotent.
 phi-plugins:
     @./scripts/phi-plugins.sh
+
+# Turn oneharness's history on in this user's own oneharness config where that file says
+# nothing about it, so a run in any repository keeps its conversation (docs/host-setup.md,
+# "Conversations"); `just bootstrap`'s step, and idempotent.
+oneharness-history:
+    @./scripts/oneharness-history.sh
 
 # Write onevcs's `gh` usage shim, which records every request a `gh` call makes in this
 # host's own store, into `~/.local/share/onevcs/shim`, and put that

@@ -23,6 +23,7 @@
       "{workspaceRoot}/bun.lock",
       "{workspaceRoot}/uv.lock",
       "{workspaceRoot}/config/read-api.address",
+      "{workspaceRoot}/config/llmlint-test.version",
       "{workspaceRoot}/config/onepipeline-ui.version",
       "{workspaceRoot}/scripts/launcher-session.sh",
       "{workspaceRoot}/scripts/telemetry-server.sh",

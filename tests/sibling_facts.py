@@ -48,6 +48,7 @@ from registered_checkouts import (
 )
 
 from orchestrator.host_installs import (
+    ALSO_INSTALLED,
     CONSUMER_DEFAULTS,
     INSTALLED,
     Installed,
@@ -301,6 +302,7 @@ def release_contradictions(
     declarations: Mapping[RepoIdentity, dict[str, str] | None],
     rows: Sequence[Installed],
     consumers: Collection[RepoIdentity],
+    also: Sequence[Installed] = (),
 ) -> list[str]:
     """Every way the override, the table and the sets disagree, and producers contradict them.
 
@@ -313,6 +315,8 @@ def release_contradictions(
     no contradiction.
     A producer in ``consumers`` has no row, so its one contradiction is a base that does
     not declare its default target, declaring nothing at all among them.
+    ``also`` holds the second artifacts, whose targets no default names: each is one its
+    producer still declares under that artifact.
     """
     installed = {row.producer: row for row in rows}
     found = default_target_accounting(defaults, rows, consumers)
@@ -338,6 +342,14 @@ def release_contradictions(
                 f"{producer} declares its {target!r} target as {declared[target]!r}, and "
                 f"orchestrator/host_installs.py says this host installs {row.artifact!r} "
                 "under it"
+            )
+    for second in also:
+        declared = declarations.get(second.producer)
+        if declared is not None and declared.get(second.target) != second.artifact:
+            found.append(
+                f"{second.producer} declares its {second.target!r} target as "
+                f"{declared.get(second.target)!r}, and orchestrator/host_installs.py says this "
+                f"host installs {second.artifact!r} under it"
             )
     return found
 
@@ -507,7 +519,9 @@ def check_release_contradictions(
     settle_drift(
         [
             *read.unreadable,
-            *release_contradictions(defaults, read.found, INSTALLED, CONSUMER_DEFAULTS),
+            *release_contradictions(
+                defaults, read.found, INSTALLED, CONSUMER_DEFAULTS, ALSO_INSTALLED
+            ),
         ],
         root=root,
         comparison=comparison,

@@ -202,6 +202,14 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
     for double in (binaries / "uv", binaries / "oneanonymizer", scripts / "session-setup.sh"):
         double.write_text(TRACED_COMMAND)
         double.chmod(0o755)
+    # The oneharness bootstrap's history step asks, at the path the checkout installs it: a
+    # user config that already sets history, so the step ends there.
+    oneharness = checkout / ".venv" / "bin" / "oneharness"
+    oneharness.parent.mkdir(parents=True)
+    oneharness.write_text(
+        '#!/bin/sh\nprintf \'%s\' \'{"history": {"value": true, "source": "stand-in"}}\'\n'
+    )
+    oneharness.chmod(0o755)
     # Nx is the shared recording stand-in, writing its calls into the same trace; the
     # wrapper in front of it is the real one, and resolves the repository identity it
     # keys its caches on through git.
@@ -234,6 +242,8 @@ def _recipe_checkout(tmp_path: Path) -> tuple[Path, Path]:
         "credentials-env.sh",
         # `just bootstrap`'s usage step, which reports a copy with no origin as not ready.
         "github-usage.sh",
+        # Its history step, run against the oneharness stand-in below.
+        "oneharness-history.sh",
         # `just bootstrap`'s last step, and the helper naming the plugin directory it fills.
         "phi-plugins.sh",
         "phi-sealed-env.sh",
@@ -249,6 +259,8 @@ def _recipe_env(checkout: Path, trace: Path, **overrides: str) -> dict[str, str]
     # The plugin step installs into the host's one plugin directory unless this names
     # another; a copy writes nothing to the host.
     env["ONEANONYMIZER_PLUGINS_DATA_DIR"] = str(checkout / "oneanonymizer-plugins")
+    # The history step writes into the user's own oneharness config unless this names another.
+    env["ONEHARNESS_CONFIG"] = str(checkout / "oneharness-user.toml")
     # An enclosing gate's claims and scratch belong to another checkout: inherited, the
     # real wrapper would divert this checkout's logs or register a socket directory there.
     for inherited in ("ORCHESTRATOR_PRESERVED_LOGS", "ORCHESTRATOR_GATE_SCRATCH"):

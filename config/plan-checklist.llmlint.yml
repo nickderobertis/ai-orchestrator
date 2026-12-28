@@ -32,8 +32,6 @@
 files:
   include: ["tasks/**/*.md", "projects/**/*.md"]
 rationales: true
-history:
-  max_runs: 200
 oneharness:
   config: ["oneharness.llmlint.toml"]
 plugins:

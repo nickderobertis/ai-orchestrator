@@ -135,6 +135,8 @@ def bootstrapped(
         REGISTERED_CHECKOUTS_OVERRIDE: str(listing),
         "PLAYWRIGHT_BROWSERS_PATH": _browsers_path(),
         "XDG_CACHE_HOME": str(base / "cache"),
+        # The home is this host's, so its own user-level configs are never written.
+        "XDG_CONFIG_HOME": str(base / "config"),
         "ONEVCS_HOME": str(base / "onevcs-home"),
         "ONEAGENTGRAPH_STATE_DIR": str(base / "oneagentgraph-state"),
         "TMPDIR": str(base / "tmp"),
@@ -210,6 +212,14 @@ def test_bootstrap_provisions_a_locked_toolchain_in_a_fresh_checkout(
     problems = pinned_nx_installation_problems(root, bootstrapped.installed_nx)
     assert not problems, problems
     assert bootstrapped.nx.argvs() == [["run-many", "-t", "bootstrap"]], bootstrapped.nx.argvs()
+
+
+def test_bootstrap_turns_history_on_in_the_users_oneharness_config(
+    bootstrapped: Bootstrapped,
+) -> None:
+    """The recipe runs the step `tests/e2e/oneharness_history` proves case by case."""
+    config = Path(bootstrapped.env["XDG_CONFIG_HOME"]) / "oneharness" / "config.toml"
+    assert "history = true" in config.read_text(encoding="utf-8").splitlines()
 
 
 def test_bootstrap_leaves_every_plan_root_the_store_reads(bootstrapped: Bootstrapped) -> None:

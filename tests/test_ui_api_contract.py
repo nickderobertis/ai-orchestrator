@@ -124,8 +124,9 @@ def _routes() -> str:
     return f" {blocks[0]} "
 
 
-#: The one route-block entry that stands for a mounted router's paths rather than one route.
+#: The two route-block entries that stand for a mounted router's paths rather than one route.
 BUDGET_MOUNT = "/api/v2/budgets/..."
+LLMLINT_MOUNT = "/api/v2/llmlint/..."
 #: The contract's sentence naming each path of that router, a write spelled with its method.
 MOUNTED_BUDGETS = re.compile(r"\*\*`/api/v2/budgets/\.\.\.`\*\* is the [^:]*: (.*?)\. Its units")
 
@@ -133,9 +134,9 @@ MOUNTED_BUDGETS = re.compile(r"\*\*`/api/v2/budgets/\.\.\.`\*\* is the [^:]*: (.
 def _budget_routes() -> set[str]:
     """Every budget route the contract declares, as `METHOD path`, the mounted ones included."""
     mounts = re.findall(r"^\* (\S+)", _routes(), re.MULTILINE)
-    assert mounts == [BUDGET_MOUNT], (
-        f"{UI_API.crate} {UI_API.ref} mounts {mounts}, not the budget router alone; a mounted "
-        "router's writes are in no other line of the route block, so read what each answers"
+    assert mounts == [BUDGET_MOUNT, LLMLINT_MOUNT], (
+        f"{UI_API.crate} {UI_API.ref} mounts {mounts}, not the budget and llmlint routers alone; a "
+        "mounted router's writes are in no other line of the route block, so read what each answers"
     )
     sentence = MOUNTED_BUDGETS.search(" ".join(_source(UI_API, CONTRACT).split()))
     assert sentence is not None, (
@@ -453,8 +454,8 @@ def test_the_budget_routes_the_page_lists_are_the_ones_the_release_declares() ->
     )
 
 
-class BudgetView(NamedTuple):
-    """A budget surface the page names, and the view's own declaration of it."""
+class PageView(NamedTuple):
+    """A surface of the view the page names, and the view's own declaration of it."""
 
     named: str
     file: str
@@ -462,29 +463,27 @@ class BudgetView(NamedTuple):
 
 
 BUDGET_VIEWS = (
-    BudgetView("A node's card on the **Graph**", "app/App.tsx", "budgets={graphBudgets}"),
-    BudgetView(
-        "the run's **Budgets** tile", "features/budgets/OverallBudgets.tsx", "<p>Budgets</p>"
-    ),
-    BudgetView(
+    PageView("A node's card on the **Graph**", "app/App.tsx", "budgets={graphBudgets}"),
+    PageView("the run's **Budgets** tile", "features/budgets/OverallBudgets.tsx", "<p>Budgets</p>"),
+    PageView(
         "its largest changes",
         "features/budgets/OverallBudgets.tsx",
         'aria-label="Budgets this run changed"',
     ),
-    BudgetView("A node's **Budgets** tab", "lib/useUrlSelection.ts", 'budgets: "Budgets"'),
-    BudgetView(
+    PageView("A node's **Budgets** tab", "lib/useUrlSelection.ts", 'budgets: "Budgets"'),
+    PageView(
         "The **Budgets** page, `/budgets`", "lib/budgetsRoute.ts", 'BUDGETS_PATH = "/budgets"'
     ),
-    BudgetView(
+    PageView(
         "**Budgets come with CI**", "features/budgets/budget-model.ts", "Budgets come with CI"
     ),
-    BudgetView("**Not measured**", "features/budgets/budget-model.ts", '"Not measured"'),
-    BudgetView(
+    PageView("**Not measured**", "features/budgets/budget-model.ts", '"Not measured"'),
+    PageView(
         "**Look for newer budget results**",
         "features/budgets/LookAgain.tsx",
         'aria-label="Look for newer budget results"',
     ),
-    BudgetView(
+    PageView(
         "when you come back to one after ten minutes",
         "features/budgets/useBudgetLooks.ts",
         "LOOK_AGAIN_AFTER_MS = 10 * 60 * 1000",
@@ -492,8 +491,17 @@ BUDGET_VIEWS = (
 )
 
 
-@pytest.mark.parametrize("view", BUDGET_VIEWS, ids=[view.named for view in BUDGET_VIEWS])
-def test_each_budget_view_the_page_names_is_one_the_release_draws(view: BudgetView) -> None:
+#: The llmlint surfaces the page names.
+LLMLINT_VIEWS = (
+    PageView("**Results not recorded**", "lib/llmlint/SessionResult.tsx", '"Results not recorded"'),
+    PageView("**Results unavailable**", "lib/llmlint/SessionResult.tsx", '"Results unavailable"'),
+    PageView("**The Rules page**, `/rules`", "lib/rulesRoute.ts", 'RULES_PATH = "/rules"'),
+)
+DRAWN_VIEWS = (*BUDGET_VIEWS, *LLMLINT_VIEWS)
+
+
+@pytest.mark.parametrize("view", DRAWN_VIEWS, ids=[view.named for view in DRAWN_VIEWS])
+def test_each_view_the_page_names_is_one_the_release_draws(view: PageView) -> None:
     """Both halves: the page still names the surface, and the pinned view still declares it."""
     assert view.named in _page(), f"docs/dag-ui.md no longer names {view.named!r}"
     assert view.declared in _source(UI_SOURCE, view.file), (
@@ -525,6 +533,29 @@ def test_what_the_page_says_budgets_cover_is_what_the_release_says() -> None:
     page = _page()
     contract = " ".join(_source(UI_API, CONTRACT).split())
     for said, stated in BUDGET_STATEMENTS.items():
+        assert said in page, f"docs/dag-ui.md no longer says {said!r}"
+        assert stated in contract, (
+            f"{UI_API.crate} {UI_API.ref}'s contract no longer says {stated!r}, and "
+            f"docs/dag-ui.md says {said!r}; correct the page in the same change"
+        )
+
+
+#: What the page says of the llmlint views, against the contract's words.
+LLMLINT_STATEMENTS = {
+    "and it removes nothing": "It removes nothing: a request to remove is refused",
+    "those of any discovery plugin registered with either tool": (
+        "over the history and the discovery plugins llmlint and llmlint-test themselves would use"
+    ),
+    "neither tool has a record of that session": "Neither tool's record names the session",
+    "the history could not be read": "The history cannot be read",
+    "first on the server's `PATH`": "each found on the server's `PATH`",
+}
+
+
+def test_what_the_page_says_of_llmlint_is_what_the_release_says() -> None:
+    page = _page()
+    contract = " ".join(_source(UI_API, CONTRACT).split())
+    for said, stated in LLMLINT_STATEMENTS.items():
         assert said in page, f"docs/dag-ui.md no longer says {said!r}"
         assert stated in contract, (
             f"{UI_API.crate} {UI_API.ref}'s contract no longer says {stated!r}, and "

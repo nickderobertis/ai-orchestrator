@@ -935,6 +935,9 @@ E2E_JOURNEYS: tuple[JourneyProject, ...] = (
     ),
     JourneyProject("release-adoption", f"{E2E_ROOT}/release_adoption", "releaseAdoptionWorkspace"),
     JourneyProject("github-usage", f"{E2E_ROOT}/github_usage", "githubUsageWorkspace"),
+    JourneyProject(
+        "oneharness-history", f"{E2E_ROOT}/oneharness_history", "oneharnessHistoryWorkspace"
+    ),
     # The journey modules left directly under `tests/e2e/`, which the families above leave
     # alone: today the registry installer's, kept at its path because the docs and the
     # scripts it covers name it there. The nested projects own their own

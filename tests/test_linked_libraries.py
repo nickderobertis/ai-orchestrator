@@ -1051,9 +1051,9 @@ DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
     linked="0.141.0",
     pinned="0.141.2",
     because=(
-        "the adopted engine 0.141.2 retains this mismatch. onepipeline-api-cli 0.102.0 is the "
-        "newest published read API, the release that shows what each node's change did to "
-        "its repository's budgets beside their history, "
+        "the adopted engine 0.141.2 retains this mismatch. onepipeline-api-cli 0.102.1 is the "
+        "newest published read API, the release that shows what llmlint decided above each "
+        "judge's transcript and every rule's history, "
         "and it links the engine 0.141.0, while the dispatching engine is 0.141.2, which "
         "names the check that held a sealed branch. Its `schemas/events.json` is "
         "2.17.0, which only adds optional properties and definitions to "

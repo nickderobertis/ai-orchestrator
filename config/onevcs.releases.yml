@@ -19,8 +19,8 @@
 #     refuses by name, since it opens no change request and would land the pin the
 #     draft exists to hold back. So a `fast` node of this repository behind a release
 #     could never land; a `published` one waits, then lands the released version.
-#     Its `installs` lists the one artifact this host installs from each producer — exactly
-#     the `INSTALLED` rows of `orchestrator/host_installs.py`, which
+#     Its `installs` lists every artifact this host installs from a producer — exactly the
+#     `INSTALLED` rows of `orchestrator/host_installs.py`, then its `ALSO_INSTALLED`, which
 #     `tests/test_host_installs.py` holds equal — and the onevcs the engine links holds every
 #     plan's release waits against it on load: a node of this repository waiting on a target
 #     none of them is refused `uninstalled`, and a `published` node of another repository
@@ -36,7 +36,8 @@
 #       - A producer this host installs, whose `default_target` is the wheel this host
 #         installs — a row of `INSTALLED`. `llmlint` is one of them: its `cli` is the
 #         `llmlint-cli` wheel `pyproject.toml` pins and `uv.lock` installs into this
-#         checkout's `.venv`, at the release `config/llmlint.version` names.
+#         checkout's `.venv`, at the release `config/llmlint.version` names. Its `test-cli`,
+#         installed too, is no default: a node waits on it only by naming it in `consumes`.
 #
 #       - A producer this host installs nothing of, whose `default_target` is the
 #         artifact a consumer outside this repository waits on — named in
@@ -72,6 +73,7 @@ repositories:
     - pypi:onefollowup-cli
     - pypi:skilltest-sdk
     - pypi:oneanonymizer-cli
+    - pypi:llmlint-test-cli
   - match: {host: github.com, owner: nickderobertis, name: onepipeline}
     release_change: {head: "release-plz-*"}
     declaration: merge

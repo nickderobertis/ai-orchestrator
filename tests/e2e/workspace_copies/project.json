@@ -50,6 +50,7 @@
       "{workspaceRoot}/scripts/install-lock.sh",
       "{workspaceRoot}/scripts/nx-selection.sh",
       "{workspaceRoot}/scripts/nx.sh",
+      "{workspaceRoot}/scripts/oneharness-history.sh",
       "{workspaceRoot}/scripts/phi-plugins.sh",
       "{workspaceRoot}/scripts/phi-sealed-env.sh",
       "{workspaceRoot}/scripts/preserved-log.sh",

@@ -18,9 +18,9 @@ that source on every `just check` rather than restated: **`onepipeline` v0.141.2
 and the copy `just publish-branch`, `just repo-recover` and `just integrate` land
 through, since all three run the engine's own landing verbs, each supervised as its
 manager's work. The other manager verbs — `just recoverable`, `just work-status` — run
-the `onevcs` CLI `config/onevcs.version` pins, 0.78.1, matching the linked copy.
-`tests/test_linked_libraries.py` holds that CLI to the engine's linked library, and the
-UI to the same engine. Read a version with the tool beside it: each pin
+the `onevcs` CLI `config/onevcs.version` pins, 0.80.1, ahead of the linked copy.
+`tests/test_linked_libraries.py` holds that CLI to the engine's linked library, or to the
+pair `tests/linked_divergences.py` declares, and the UI to the same engine. Read a version with the tool beside it: each pin
 governs a different artifact. Re-read the source before trusting a claim here against
 a later pin.
 
@@ -497,6 +497,13 @@ The adoption after that moves onefollowup alone to 0.31.0, which links onetaskgr
 the release the engine and the host's plan-store CLI already run, so the follow-up loop reads
 the reviews that bind their images' content. That ends the plan-store divergence
 `tests/linked_divergences.py` declared for it, and no command this host runs changes.
+The adoption after that moves the read API alone to 0.102.1, `llmlint` to 0.4.31 and the
+host's `onevcs` to 0.80.1, and installs `llmlint-test` 0.2.6, so the DAG view shows
+[what llmlint decided](dag-ui.md#what-llmlint-decided-and-each-rules-history). That API
+still links engine 0.141.0, so its divergence is restated unchanged. No engine links an
+onevcs above 0.78.1, while `onevcs link`, which makes the view's links, arrived in 0.80.0:
+`tests/linked_divergences.py` declares that pair. The onevcs store schema is version 7 at
+both 0.78.1 and 0.80.1, so the move migrates no shared registry.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
@@ -1468,8 +1475,11 @@ lever — could not displace the poisoned entry, and `main` stayed blocked until
 full `nx reset`. Caching the run directly gets non-caching of broken runs, output
 replay, and race-freedom from Nx for free. The trade is explicit and was the
 operator's call: a branch working through a red pays an honest re-roll each time,
-and every roll lands in `llmlint history` (retained at `history.max_runs` in
-`llmlint.yml`).
+and every roll lands in `llmlint history`, which keeps every run until somebody removes
+it ([what it takes and how to reduce it](dag-ui.md#the-space-each-history-takes)). The
+conversation behind a run is kept in any repository on this host, because `just
+oneharness-history`, a step of `just bootstrap`, turns oneharness's history on in the user's
+own config where that says nothing about it ([Conversations](host-setup.md#conversations)).
 
 That only holds while the key is a function of the judged question alone, so the
 judge part of it is llmlint's own: `llmlint fingerprint` prints one digest of

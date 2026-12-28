@@ -27,7 +27,9 @@ logins](#4-the-eight-harness-logins) applies.
    lifecycle push land in this non-bare checkout,
 6. `just github-usage-install` — puts onevcs's `gh` usage shim first on this host's PATH
    ([GitHub usage](#github-usage)),
-7. last, `just phi-plugins` — installs `oneanonymizer`'s `presidio` and `stanford` plugins
+7. `just oneharness-history` — turns oneharness's history on in this user's own config
+   where that says nothing about it ([Conversations](#conversations)),
+8. last, `just phi-plugins` — installs `oneanonymizer`'s `presidio` and `stanford` plugins
    into the host's one plugin directory, which every `phi` scan only reads.
 
 `scripts/session-setup.sh` also runs on every Claude Code SessionStart hook, and is
@@ -37,7 +39,7 @@ idempotent. It:
   (`config/oneharness.version`) versions into the worktree's `.venv` and verifies
   each as both a distribution and a CLI;
 - brings the published tools this repository configures — `oneagentgraph`, `onevcs`
-  and the judged-lint tier's `llmlint` from PyPI through that same `uv sync`, into
+  and the judged-lint tier's `llmlint` with its `llmlint-test` from PyPI through that same `uv sync`, into
   the worktree's own `.venv` rather than anywhere the host shares, verified the same
   two ways, and the
   engine `onepipeline` (`onepipeline-cli`) and the read API `onepipeline-ui`
@@ -123,6 +125,20 @@ most 60, and none for an ended window asked about again, whose listing it keeps.
 path (`~/.local/bin/gh` here). **Removing it**: `just github-usage-uninstall` deletes the
 shim (`onevcs usage shim remove`) and exactly the two marked lines, and nothing else; the
 records stay in the store.
+
+### Conversations
+
+llmlint and llmlint-test record which conversation reached each verdict, and oneharness
+keeps that conversation only where its history is on. This repository's role files turn it
+on for orchestrated work; most repositories' own `oneharness.toml` says nothing about it.
+
+So `just oneharness-history`, a step of `just bootstrap`, writes `history = true` into this
+user's own oneharness config, `~/.config/oneharness/config.toml` (under `XDG_CONFIG_HOME`
+when set, or the file `ONEHARNESS_CONFIG` names), where that file is absent or says nothing
+about history. A file that sets it either way, itself or through a file it `extends`, is
+left byte for byte, so to keep no conversations set `history = false` there. A repository's
+own `oneharness.toml` still wins over it. What llmlint's own records take, and how to reduce
+it, is [the DAG view's page](dag-ui.md#the-space-each-history-takes).
 
 ### The host sweep: detached, one at a time, once an hour
 

@@ -80,6 +80,7 @@ PUBLISHED_TOOLS = (
     PublishedTool("onebudgetspec.version", "onebudgetspec-cli", "onebudgetspec"),
     PublishedTool("onefollowup.version", "onefollowup-cli", "onefollowup"),
     PublishedTool("llmlint.version", "llmlint-cli", "llmlint"),
+    PublishedTool("llmlint-test.version", "llmlint-test-cli", "llmlint-test"),
 )
 #: onejudge and oneharness are pinned here too, but each is read and verified by its
 #: own named function — onejudge's check also proves the `onejudge_sdk` import — so

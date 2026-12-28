@@ -44,6 +44,7 @@ from sibling_facts import (
 )
 
 from orchestrator.host_installs import (
+    ALSO_INSTALLED,
     CONSUMER_DEFAULTS,
     INSTALLED,
     Installed,
@@ -135,6 +136,18 @@ EXPECTED_ROWS = (
 )
 
 PYPROJECT = REPO_ROOT / "pyproject.toml"
+#: The second artifact this host installs from a producer that has a row, in full likewise.
+EXPECTED_ALSO_INSTALLED = (
+    Installed(
+        "github.com/nickderobertis/llmlint",
+        "test-cli",
+        "pypi:llmlint-test-cli",
+        "llmlint-test",
+        False,
+    ),
+)
+#: Everything this host installs from a producer, in the order `installs` lists it.
+EVERY_ARTIFACT = (*INSTALLED, *ALSO_INSTALLED)
 PACKAGE_JSON = REPO_ROOT / "package.json"
 VERSION_FILES = REPO_ROOT / "config"
 RELEASES = REPO_ROOT / "config" / "onevcs.releases.yml"
@@ -159,6 +172,7 @@ SDK_CARRYING_A_ROWS_WHEEL = {
 
 def test_the_table_holds_exactly_the_expected_rows_in_the_overrides_order() -> None:
     assert INSTALLED == EXPECTED_ROWS
+    assert ALSO_INSTALLED == EXPECTED_ALSO_INSTALLED
     assert [row.producer for row in INSTALLED if row.governs_dispatch] == [
         "github.com/nickderobertis/onepipeline"
     ]
@@ -178,8 +192,8 @@ def test_by_producer_answers_none_for_a_producer_no_row_names(unknown: str) -> N
 
 def test_rendered_names_every_rows_four_names_and_marks_the_one_a_dispatch_runs() -> None:
     lines = rendered().splitlines()
-    assert len(lines) == len(INSTALLED)
-    for line, row in zip(lines, INSTALLED, strict=True):
+    assert len(lines) == len(EVERY_ARTIFACT)
+    for line, row in zip(lines, EVERY_ARTIFACT, strict=True):
         assert row.producer in line
         assert f"`{row.target}`" in line
         assert f"`{row.artifact}`" in line
@@ -256,7 +270,7 @@ def test_npm_rows_are_exactly_the_runtime_npm_dependencies_at_their_pins() -> No
 
 def test_every_pin_file_has_a_row_and_every_pinned_row_a_pin_file() -> None:
     pins = {path.stem for path in VERSION_FILES.glob("*.version")}
-    rows = {row.pin for row in INSTALLED}
+    rows = {row.pin for row in EVERY_ARTIFACT}
     assert pins == rows, (
         f"config/*.version names {sorted(pins - rows)} with no row, and the table names "
         f"{sorted(rows - pins)} with no such file"
@@ -274,7 +288,7 @@ def test_pinned_wheels_are_rows_and_rows_are_pinned_or_a_stated_exception() -> N
     the wheels and named as the library it is.
     """
     pinned = _pinned_distributions()
-    wheels = {_distribution(row) for row in INSTALLED if _registry(row) == "pypi"}
+    wheels = {_distribution(row) for row in EVERY_ARTIFACT if _registry(row) == "pypi"}
 
     carried: dict[str, str] = {}
     for sdk, wheel in SDK_CARRYING_A_ROWS_WHEEL.items():
@@ -458,7 +472,7 @@ THIS_REPOSITORY = {"host": "github.com", "owner": "nickderobertis", "name": "ai-
 
 
 def test_this_repositorys_installs_are_exactly_the_tables_artifacts() -> None:
-    """The override's `installs` for this repository is the table's artifacts, one per row.
+    """The override's `installs` for this repository is the table's artifacts, the rows' first.
 
     The engine's linked onevcs refuses a wait on a target this list does not hold
     (`uninstalled`) and a `published` wait elsewhere taking a default it holds
@@ -467,7 +481,7 @@ def test_this_repositorys_installs_are_exactly_the_tables_artifacts() -> None:
     """
     rules = yaml.safe_load(RELEASES.read_text(encoding="utf-8"))["repositories"]
     (rule,) = [rule for rule in rules if rule["match"] == THIS_REPOSITORY]
-    assert rule["installs"] == [row.artifact for row in INSTALLED]
+    assert rule["installs"] == [row.artifact for row in EVERY_ARTIFACT]
     assert [one["match"]["name"] for one in rules if one is not rule and "installs" in one] == []
 
 
@@ -506,7 +520,12 @@ def _scratch_producers(root: Path, defaults: dict[RepoIdentity, str] | None = No
                     {
                         target: rows[producer].artifact
                         if producer in rows
-                        else f"pypi:{producer.rpartition('/')[2]}-cli"
+                        else f"pypi:{producer.rpartition('/')[2]}-cli",
+                        **{
+                            second.target: second.artifact
+                            for second in ALSO_INSTALLED
+                            if second.producer == producer
+                        },
                     }
                 )
             },
@@ -534,6 +553,7 @@ def _contradictions(
         declarations,
         INSTALLED,
         consumers,
+        ALSO_INSTALLED,
     )
 
 
@@ -607,6 +627,27 @@ def test_a_producer_renaming_the_artifact_a_row_installs_contradicts_the_table(
         f"{row.producer} declares its {row.target!r} target as 'pypi:renamed-cli', and "
         f"orchestrator/host_installs.py says this host installs {row.artifact!r} under it"
     ]
+
+
+def test_a_producer_renaming_or_dropping_a_second_artifact_contradicts_the_table(
+    tmp_path: Path,
+) -> None:
+    """Its default is untouched, so nothing but the second artifact's own row can say so."""
+    home = _scratch_producers(tmp_path)
+    (second,) = ALSO_INSTALLED
+    row = by_producer(second.producer)
+    assert row is not None
+    kept = {row.target: row.artifact}
+
+    for declared, named in (({second.target: "pypi:renamed-cli"}, "pypi:renamed-cli"), ({}, None)):
+        advance(
+            _checkout(home, second.producer),
+            {"release-targets.toml": declaration({**kept, **declared})},
+        )
+        assert _contradictions(home) == [
+            f"{second.producer} declares its {second.target!r} target as {named!r}, and "
+            f"orchestrator/host_installs.py says this host installs {second.artifact!r} under it"
+        ]
 
 
 def test_an_installed_producer_declaring_no_release_target_contradicts_the_override(

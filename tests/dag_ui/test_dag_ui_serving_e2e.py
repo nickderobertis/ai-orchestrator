@@ -181,7 +181,7 @@ TURN_USAGE_FIGURES = (
 TIMELINE_SCHEMA_VERSION = 19
 #: The envelope's telemetry schema, restated for the same reason and moved with the same
 #: paragraph.
-TELEMETRY_SCHEMA_VERSION = 34
+TELEMETRY_SCHEMA_VERSION = 35
 
 #: The session the ownership journeys act as. Not any run's recorded launcher, which
 #: is the whole point: what is asserted is the refusal a *stranger* meets.
@@ -385,6 +385,120 @@ def _graph_records(root: Path) -> Path:
 
 # llmlint: ignore-end[tests_mirror_real_usage]
 # llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
+
+
+#: The model a judge would call, and the only thing doubled: codex's own JSON lines, holding
+#: the one rule of :func:`_a_recorded_suite_run`.
+STAND_IN_CODEX = """\
+import json, sys
+if "--version" in sys.argv:
+    print("codex-cli 0.150.0")
+    sys.exit()
+sys.stdin.read()
+rule = {"name": "a_rule", "rationale": "a.md is one word.", "holds": True, "violations": []}
+message = {"id": "item_0", "type": "agent_message", "text": json.dumps({"a_rule": rule})}
+usage = {"input_tokens": 1, "cached_input_tokens": 0, "output_tokens": 1}
+for event in (
+    {"type": "thread.started", "thread_id": "0199a213-81c0-7800-8aa1-bbab2a035a53"},
+    {"type": "turn.started"},
+    {"type": "item.completed", "item": message},
+    {"type": "turn.completed", "usage": usage},
+):
+    print(json.dumps(event))
+"""
+
+
+def _a_recorded_suite_run(root: Path) -> str:
+    """One case run by this checkout's own llmlint-test and kept with its conversation."""
+    repository = root / "repository"
+    repository.mkdir(parents=True)
+    # llmlint: ignore-block[e2e_not_mocked] Only the paid provider process is substituted, as `AGENTS.md`'s "Tests are realistic, not mocked" permits: llmlint-test, llmlint and oneharness are this checkout's own, and a real codex turn would bill every gate run.  # noqa: E501 - a directive is one line
+    codex = root / "codex"
+    codex.write_text(f"#!{sys.executable} -I\n{STAND_IN_CODEX}", encoding="utf-8")
+    codex.chmod(0o755)
+    environment = {
+        **{name: value for name, value in os.environ.items() if not name.startswith("ONEHARNESS_")},
+        "PATH": f"{REPO_ROOT / '.venv' / 'bin'}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(root),
+        "ONEHARNESS_HISTORY": "1",
+        "ONEHARNESS_HISTORY_DIR": str(root / "conversations"),
+    }
+
+    def ran(*command: str) -> str:
+        completed = subprocess.run(
+            command,
+            cwd=repository,
+            env=environment,
+            text=True,
+            capture_output=True,
+            timeout=e2e_timeout(120),
+        )
+        assert completed.returncode == 0, f"{command}: {completed.stdout}{completed.stderr}"
+        return completed.stdout
+
+    def committed(subject: str) -> None:
+        ran("git", "add", "-A")
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        ran("git", *identity, "-c", "commit.gpgsign=false", "commit", "-qm", subject)
+
+    ran("git", "init", "-q")
+    (repository / "oneharness.toml").write_text(
+        f'harnesses = ["codex"]\n[harness.codex]\nbin = "{codex}"\n', encoding="utf-8"
+    )
+    # llmlint: ignore-end[e2e_not_mocked]
+    (repository / "llmlint.yml").write_text(
+        'files:\n  include: ["*.md"]\nrules:\n'
+        "  - name: a_rule\n    description: Every document is short.\n",
+        encoding="utf-8",
+    )
+    committed("chore: one rule")
+    (repository / "a.md").write_text("short\n", encoding="utf-8")
+    committed("docs: a short document")
+    ran("llmlint-test", "register", "HEAD", "--name", "a-short-document")
+    cases = repository / "llmlint-tests" / "cases.yaml"
+    cases.write_text(
+        cases.read_text(encoding="utf-8").replace(
+            "expect: []", "expect:\n  - {rule: a_rule, result: pass}"
+        ),
+        encoding="utf-8",
+    )
+    return str(json.loads(ran("llmlint-test", "run", "--format", "json"))["history_id"])
+
+
+def test_the_llmlint_pages_are_answered_by_this_checkouts_own_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Older copies first on the caller's PATH, as a host-wide install can be, are not run.
+
+    Each would refuse: links need `onevcs link`, the cases an llmlint-test that keeps a
+    history, and a case's conversation the `oneharness history show` llmlint-test runs.
+    """
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    suite = _a_recorded_suite_run(tmp_path / "suite")
+    older = tmp_path / "older"
+    older.mkdir()
+    for name in ("onevcs", "llmlint-test", "oneharness"):
+        decoy = older / name
+        decoy.write_text(f"#!/bin/sh\necho '{name} 0.1.0'\n", encoding="utf-8")
+        decoy.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{older}{os.pathsep}{os.environ['PATH']}")
+    for named in ("LLMLINT_UI_ONEVCS", "LLMLINT_UI_LLMLINT_TEST", "LLMLINT_ONEHARNESS_BIN"):
+        monkeypatch.delenv(named, raising=False)
+    pinned = next(tool for tool in PUBLISHED_TOOLS if tool.binary == "llmlint-test")
+    runs_root = tmp_path / "runs"
+    runs_root.mkdir()
+
+    with the_recipe(runs_root) as served:
+        links = served.get("/api/v2/llmlint/links")
+        tests = served.get("/api/v2/llmlint/tests")
+        conversation = served.get(
+            f"/api/v2/llmlint/tests/conversation?suite={suite}&case=a-short-document&index=0"
+        )
+
+    assert links.status == 200 and json.loads(links.body)["state"] == "ready", links
+    answered = json.loads(tests.body)
+    assert (answered["state"], answered["version"]) == ("available", pinned.adopted_version), tests
+    assert conversation.status == 200 and b"a.md is one word." in conversation.body, conversation
 
 
 def testthe_recipe_serves_the_published_bundle(served: Served) -> None:

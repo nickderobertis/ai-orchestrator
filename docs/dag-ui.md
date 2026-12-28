@@ -344,6 +344,64 @@ appears on the **Budgets** page with no budgets, and its nodes show none.
 
 `tests/test_ui_api_contract.py` holds the routes and views named here to the pinned release.
 
+## What llmlint decided, and each rule's history
+
+**A session one of llmlint's judges had opens on its llmlint run**, above the transcript:
+how many rules failed and on what diff, every outcome, the failures with their reasons and
+lines, and the rule set it judged by. It is read from
+`GET /api/v2/runs/{run}/llmlint` when the panel opens. **Results not recorded** means that
+neither tool has a record of that session, and **Results unavailable** that the history
+could not be read; each says why.
+
+**The Rules page**, `/rules` in the sidebar, is llmlint's own page over everything recorded
+on this machine: every rule with a link to its definition, in a shared rule set's
+repository where it comes from one; when it was judged, on which diffs, and when it passed
+and failed; every run with its diff and conversations; and llmlint-test's cases and suite
+runs. A run that a node here made names that node. The page looks for new runs when it is
+opened, returned to or refreshed, and it removes nothing.
+
+**Which runs it covers.** This machine's, in every repository, orchestrated or not, with
+llmlint's own runs and those llmlint-test made for a case told apart; and those of any
+discovery plugin registered with either tool, each under its plugin's name. None is
+registered here yet; one for the runs made in CI is to follow. A plugin is registered under
+`history.discovery` in `~/.llmlint.yml` or `~/.llmlint-test.yaml`, and never in a
+repository's own config. A conversation is there only where oneharness's history was on,
+which [host setup sees to](host-setup.md#conversations).
+
+`scripts/telemetry-server.sh` puts this checkout's `.venv/bin` first on the server's `PATH`,
+so the `onevcs` that makes the links, the `llmlint-test` that answers for the cases and the
+`oneharness` it opens a case's conversation with are the pinned ones.
+
+**The same page without the DAG view** is llmlint's standalone app, which needs nothing
+installed first and prints the address to open:
+
+```sh
+uvx --from llmlint-ui-cli llmlint-ui serve
+```
+
+Everything either page shows, `llmlint history` and `llmlint-test history` answer too.
+
+### The space each history takes
+
+Every run is kept until somebody removes it: neither `llmlint.yml` nor
+`config/plan-checklist.llmlint.yml` sets a limit. See what each tool's history takes, by
+repository, with its `usage`, and reduce it with its `prune`, which only says what it would
+remove until it is given `--yes`:
+
+```sh
+.venv/bin/llmlint history usage
+.venv/bin/llmlint history prune --before 2026-01-01
+.venv/bin/llmlint history prune --keep 500 --repository github.com/owner/name --yes
+.venv/bin/llmlint-test history usage
+.venv/bin/llmlint-test history prune --keep 20 --yes
+```
+
+`--keep` counts each repository's newest. The standalone app's **Storage** page does the
+same. `history.max_runs` in `~/.llmlint.yml`, or `history.max_suites` in
+`~/.llmlint-test.yaml`, removes the oldest as new ones are made. The conversations are in
+oneharness's store and not in either of these, so pruning frees none of that space; only a
+person clears that store.
+
 ## Which release is answering
 
 Moving `config/onepipeline-ui.version` installs a release; it does not put one in
@@ -413,7 +471,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.102.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.102.1**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, a project's page listing the plan's registered
 outputs, each launching session above the runs it launched
@@ -426,7 +484,8 @@ unavailable** rather than as an empty turn. A node's timeline always finishes lo
 and its transcript reads in the order the turns were recorded. A node's **Task** tab
 lists each skill its plan task requires, each linked to the `SKILL.md` at the commit its
 worker received, from the links the engine's `skills-linked` record carries. It also shows
-[what each node did to budgets](#budget-changes-and-their-history). The whole of the
+[what each node did to budgets](#budget-changes-and-their-history) and
+[what llmlint decided](#what-llmlint-decided-and-each-rules-history). The whole of the
 supervising half is [Supervising from the browser](#supervising-from-the-browser) above; what belongs
 here is what the view has to *render* and may find nothing behind.
 

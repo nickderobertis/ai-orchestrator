@@ -2,20 +2,20 @@
 
 Twelve repositories publish the tools this harness configures, and each publishes
 several artifacts — a crate, a wheel, an npm launcher, an SDK — of which this host
-installs exactly one: the wheel `pyproject.toml` pins, or, for `onejudge` and
-`onetaskgraph`, the CLI wheel the pinned SDK carries from `uv.lock` at its own version,
-which is the one `config/onetaskgraph.version` names, or, for `onepipeline` and
-`onepipeline-ui`, the npm package `package.json` pins and `bun.lock` installs from
-npmjs.com — the engine's `onepipeline-cli` and the read API's `onepipeline-api-cli`,
-whose ``npm:`` artifacts are the only ones here not from PyPI. A node waiting on a release
-has to say *which* artifact it waits for, because "the crate is out" and "the wheel is
-out" are different waits, and `config/onevcs.releases.yml` says it once per producer as
-that producer's ``default_target``. This module is the one table the pieces of that
-answer are held to: the producer, the short target name the override names, the
-registry-qualified artifact the producer's own declaration gives that name, and the
-``config/<pin>.version`` file the installed artifact governs. `tests/test_host_installs.py`
-reconciles the table against `pyproject.toml` (or `package.json` for an ``npm:``
-artifact), `config/`, and the override; its
+installs one (and from `llmlint` a second, below): the wheel `pyproject.toml` pins, or,
+for `onejudge` and `onetaskgraph`, the CLI wheel the pinned SDK carries from `uv.lock`
+at its own version, which is the one `config/onetaskgraph.version` names, or, for
+`onepipeline` and `onepipeline-ui`, the npm package `package.json` pins and `bun.lock`
+installs from npmjs.com — the engine's `onepipeline-cli` and the read API's
+`onepipeline-api-cli`, whose ``npm:`` artifacts are the only ones here not from PyPI. A
+node waiting on a release has to say *which* artifact it waits for, because "the crate
+is out" and "the wheel is out" are different waits, and `config/onevcs.releases.yml`
+says it once per producer as that producer's ``default_target``. This module is the one
+table the pieces of that answer are held to: the producer, the short target name the
+override names, the registry-qualified artifact the producer's own declaration gives
+that name, and the ``config/<pin>.version`` file the installed artifact governs.
+`tests/test_host_installs.py` reconciles the table against `pyproject.toml` (or
+`package.json` for an ``npm:`` artifact), `config/`, and the override; its
 `reads_checkouts` tier reads each producer's own declaration for a contradiction of a
 row, which refuses a change that edits this registration and is reported for any other.
 
@@ -31,7 +31,11 @@ out empty; `AGENTS.md`'s "Which pin governs a dispatch" is the account of it.
 `llmlint` is pinned like the rest: `pyproject.toml` pins `llmlint-cli` exactly and
 `uv.lock` installs it into this checkout's `.venv`, so the lock is what holds its
 declared `oneharness-cli` requirement to the release `config/oneharness.version` pins,
-and nothing here installs a copy the whole host shares.
+and nothing here installs a copy the whole host shares. Its repository releases a second
+program this host installs the same way, `llmlint-test-cli`, on a cadence and a
+``config/llmlint-test.version`` of its own. A producer has one default target and so one
+row, so ``ALSO_INSTALLED`` holds that second artifact: it is among the `installs`, and no
+rule's ``default_target`` names it.
 
 Not every producer the override gives a ``default_target`` is one this host installs
 from. ``CONSUMER_DEFAULTS`` names the producers whose default is instead the artifact a
@@ -47,7 +51,7 @@ producer the override gives a default is in exactly one of ``INSTALLED`` and
 `tests/sibling_facts.py` holds each default to the producer's own declaration. The
 difference matters to onevcs's `default-taken` rule, which refuses a node elsewhere taking
 a default this host installs — the artifacts the override's own rule for this repository
-lists as its `installs`, held equal to the rows here — and none of these.
+lists as its `installs`, held equal to the artifacts here — and none of these.
 
 One thing this host runs is deliberately not a row. `oneharness-core` is a *crate* the
 engine links on its own account, published from the `oneharness` repository on a
@@ -60,6 +64,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 __all__ = [
+    "ALSO_INSTALLED",
     "CONSUMER_DEFAULTS",
     "INSTALLED",
     "Installed",
@@ -188,6 +193,18 @@ INSTALLED: tuple[Installed, ...] = (
     ),
 )
 
+#: A second artifact of a producer that already has a row, which is never that producer's
+#: default target, after the rows in the override's `installs`.
+ALSO_INSTALLED: tuple[Installed, ...] = (
+    Installed(
+        producer="github.com/nickderobertis/llmlint",
+        target="test-cli",
+        artifact="pypi:llmlint-test-cli",
+        pin="llmlint-test",
+        governs_dispatch=False,
+    ),
+)
+
 
 #: Producers `config/onevcs.releases.yml` gives a ``default_target`` that this host
 #: installs nothing of, each as ``github.com/<owner>/<name>``: each default names the
@@ -214,13 +231,13 @@ def by_producer(producer: str) -> Installed | None:
 
 
 def rendered() -> str:
-    """The table as prose, one line per row, for a prompt a judge reads.
+    """The table as prose, one line per artifact installed, for a prompt a judge reads.
 
     Each line names the producer, the target name a consumer waits on, the artifact
     that target is, and the pin it moves; the one row a dispatch runs says so,
     because that is the distinction a reader deciding which pin to move has to hold.
     """
-    return "".join(f"- {_governed(row)}.\n" for row in INSTALLED)
+    return "".join(f"- {_governed(row)}.\n" for row in (*INSTALLED, *ALSO_INSTALLED))
 
 
 def _governed(row: Installed) -> str:
