@@ -38,16 +38,4 @@ ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
 #: is declared under its pin's name, as `tests/test_linked_libraries.py`'s
 #: `RECONCILED_FAMILIES` keys it, and the plan store onefollowup links under
 #: `ONEFOLLOWUP_PLAN_STORE`.
-DECLARED_DIVERGENCES: dict[str, Divergence] = {
-    "onevcs": Divergence(
-        linked="0.78.1",
-        pinned="0.80.1",
-        because=(
-            "`onevcs link`, which gives the DAG view its links to a rule's definition and to "
-            "commits, arrived in 0.80.0, and the read API runs the host's onevcs for it, while "
-            "no onepipeline release links a onevcs above 0.78.1. Both releases read store "
-            "schema 7, so neither migrates the registry from under the other; an engine "
-            "linking 0.80.1, adopted between runs, retires it"
-        ),
-    ),
-}
+DECLARED_DIVERGENCES: dict[str, Divergence] = {}

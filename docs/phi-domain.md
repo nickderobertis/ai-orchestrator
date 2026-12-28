@@ -318,10 +318,12 @@ When either check fails, nothing leaves the domain:
 
 - the export is kept encrypted in the domain store;
 - the node waits, settled `export-held`;
-- a human item is raised that says which node and kind were held and, for a branch, which
-  check held it and the kinds of value it found, such as `held by: export-judge; decision:
-  protected; category: health-detail`. The node's settlement carries the same as `held_by`.
-  Neither ever holds the content. `unreported` means the check never reached an answer.
+- a human item is raised that says which node and kind were held, which check held it and
+  the kinds of value it found, such as `held by: export-judge; decision: protected;
+  category: health-detail`. A held reply or follow-up draft raises no item: its sender is
+  told the same lines instead. A held branch's settlement carries them as `held_by`, and so
+  does the run journal's `send-held` event for every other kind. None ever holds the
+  content. `unreported` means the check never reached an answer.
 
 **There is no override.** To resolve it, a person cleared for the domain:
 

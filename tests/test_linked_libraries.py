@@ -886,7 +886,7 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 LINKED_HARNESS_CORES = (
     LinkedCore(dependent="oneagentgraph", dependent_version="0.22.0", core="0.44.4"),
     LinkedCore(dependent="onejudge", dependent_version="0.31.0", core="0.44.4"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.141.2", core="0.44.4"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.141.5", core="0.44.4"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1046,24 +1046,8 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 
 #: The read API's engine held apart from `config/onepipeline.version`, the one pair the
 #: gate below admits, measured against both numbers so it goes stale the moment either
-#: moves. Set to `None` again once the adopted read-API release links the adopted engine.
-DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
-    linked="0.141.0",
-    pinned="0.141.2",
-    because=(
-        "the adopted engine 0.141.2 retains this mismatch. onepipeline-api-cli 0.102.1 is the "
-        "newest published read API, the release that shows what llmlint decided above each "
-        "judge's transcript and every rule's history, "
-        "and it links the engine 0.141.0, while the dispatching engine is 0.141.2, which "
-        "names the check that held a sealed branch. Its `schemas/events.json` is "
-        "2.17.0, which only adds optional properties and definitions to "
-        "the reader engine's 2.16.0; the divergence "
-        "gate checks both documents and refuses removed or tightened known shapes. The "
-        "takeover launch journey also holds the installed read API to serving the newer "
-        "records. The browser drives no run and writes no driver claim; an "
-        "onepipeline-api-cli release linking 0.141.2, adopted between runs, retires it"
-    ),
-)
+#: moves. `None` while the adopted read-API release links the adopted engine, as now.
+DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = None
 
 
 def _ui_api_linked_engine() -> str:

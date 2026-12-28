@@ -622,3 +622,25 @@ def test_the_launched_relay_files_only_the_clean_draft_once_as_its_node(relayed:
     text = filed.read_text(encoding="utf-8")
     assert SOURCE_VALUE not in text
     _names_nothing_sealed(relayed.world.host, text)
+
+
+def test_the_held_draft_names_the_check_that_held_it_to_its_worker_and_the_run(
+    relayed: Relayed,
+) -> None:
+    """The worker's answer and the run's one `send-held` event each name `deidentify`, whose
+    findings on stdout are what the engine reads, and neither repeats the value."""
+    answered = relayed.results["screened-draft"]
+    assert "held by: deidentify; kinds: " in answered, answered
+    assert "KNOWN_VALUE 1" in answered, answered
+    held = [
+        event
+        for event in map(json.loads, relayed.launched.journal.splitlines())
+        if event["kind"] == "send-held"
+    ]
+    (event,) = held
+    assert event["labels"]["node"] == LAUNCHED_NODE, event
+    assert event["payload"]["export"] == "follow-up", event
+    (check,) = event["payload"]["held_by"]
+    assert check["check"] == "deidentify", event
+    assert {"kind": "KNOWN_VALUE", "count": 1} in check["kinds"], event
+    assert SOURCE_VALUE not in answered + json.dumps(event)

@@ -439,15 +439,16 @@ alone fails on this host rather than in what the browser then reads.
 
 One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
 admits exactly the linked and pinned engines it names with its reason and what retires
-it. The current pair is reader engine 0.141.0 and dispatching engine 0.141.2:
-events schema 2.17.0 adds only optional properties to 2.16.0. Unequal versions pass
-only for additive changes within the same major version, naming the same event
-schemas and preserving every known definition without removing, retyping or
-tightening a known shape or requiring a new property; a new event kind is not
-additive, and waits for a read API release. The takeover launch journey also proves the installed
-API serves the newer takeover records. The browser drives no run and writes no
-driver claim. A read API release linking the pinned engine retires this gap;
-otherwise a change failing either proof waits for that release. What `/healthz` is for from
+it. It is `None` now: the adopted read API and the dispatching engine are both on engine
+0.141.5. When a pair is declared, unequal events schema versions pass only for additive
+changes within the same major version, naming the same event schemas and preserving
+every known definition without removing, retyping or tightening a known shape or
+requiring a new property; a new event kind is not additive, and waits for a read API
+release. The takeover launch journey also proves the installed API serves the newer
+takeover records. The browser drives no run and writes no driver claim. A read API
+release linking the pinned engine retires a declared gap; a change failing either proof
+waits for that release.
+What `/healthz` is for from
 here is the question that gate cannot answer — which release is answering **on this
 port right now**, since both pieces load once at start and a server left running from
 before a bump goes on serving what it loaded.
@@ -471,7 +472,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.102.1**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.102.2**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, a project's page listing the plan's registered
 outputs, each launching session above the runs it launched

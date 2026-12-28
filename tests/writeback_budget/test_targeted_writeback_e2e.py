@@ -25,8 +25,8 @@ CLI and byte for byte off disk, and the run's own `writeback-projections.jsonl` 
   changed — never a whole copy, and never a lineage that had already landed — and a
   settlement on the person-edited node writes its status without touching its title;
 * a node an `add` states is the one thing a copy is still made for: its attempt copies that
-  lineage alone, reads the project once to restate it, creates one item, and leaves every
-  other record byte for byte what it was;
+  lineage alone, creates one item, reads that item back once to mark it with the digest of
+  the body the edit wrote, and leaves every other record byte for byte what it was;
 * a `requeue` stating a new task for the parked node reaches its one item as one targeted
   update that writes the new body, and nothing else is rewritten.
 
@@ -41,6 +41,7 @@ the record: "a projection record is malformed".
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterator
@@ -354,8 +355,13 @@ def test_a_settlement_is_one_targeted_update_and_a_failure_carries_only_what_had
     (creation,) = creating
     assert (creation.scope, creation.whole_because) == ("members", None), creation
     # The adopted member-copy path adds only this node, without reading or rewriting
-    # its existing board project (onepipeline #1111).
-    assert creation.calls == {"project-copy": 1}, creation
+    # its existing board project (onepipeline #1111). Its one read is of the item it just
+    # created, to mark the body this edit wrote with the digest of what the store holds
+    # (entry 197), which is what lets another host take the task over.
+    assert creation.calls == {"project-copy": 1, "task-show": 1}, creation
+    assert created.metadata.get("onepipeline.body_digest") == (
+        f"sha256:{hashlib.sha256(created.body.encode('utf-8')).hexdigest()}"
+    ), created
     assert creation.actions is not None and creation.actions["created"] == 1, creation
     assert landed(driven)[ADDED_NODE].destination == created.identifier, landed(driven)
     now = _by_node(driven)

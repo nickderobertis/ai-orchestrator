@@ -16,9 +16,10 @@ executable wrapper (`write_stand_in`), and does what a journey needs to read bac
 * **It flags marker values.** A scanned string holding any value of the JSON list
   `STAND_IN_ONEANONYMIZER_MARKERS`, any known value, or any blocking term or pattern of a
   `privateterms.levels` declaration is a finding: exit 1, the findings in the requested
-  format. `--emit values` prints each finding's value on its own line, and the values of
-  `STAND_IN_ONEANONYMIZER_TOUCHED` found in the input are findings for that purpose,
-  which is how a journey scripts the values a session "touched".
+  format, whose JSON is one object per finding naming its `label`, then a summary, as the
+  real CLI prints them. `--emit values` prints each finding's value on its own line, and
+  the values of `STAND_IN_ONEANONYMIZER_TOUCHED` found in the input are findings for that
+  purpose, which is how a journey scripts the values a session "touched".
 * **It scans a diff.** `scan --git-diff BASE` scans what the working tree's diff against
   `BASE` adds — every added line of `git diff BASE` and every untracked file — in the
   directory it runs in. A value the repository's `.oneanonymizer-ignore.yaml` lists is no
@@ -154,6 +155,8 @@ class Finding:
 
     value: str
     rule: Literal["stand-in", "privateterms", "rejected"]
+    #: The kind the real CLI's JSON names it by; a detector plugin's, unless a step found it.
+    label: str = "PERSON"
 
 
 class Usage(Exception):
@@ -363,10 +366,10 @@ def scan(options: ScanOptions, record: CallRecord, plugin_timeout: int) -> int:
                 findings.append(Finding(value, "stand-in"))
         for value in known:
             if value and value in text:
-                findings.append(Finding(value, "stand-in"))
+                findings.append(Finding(value, "stand-in", "KNOWN_VALUE"))
         for pattern in lists.patterns:
             findings.extend(
-                Finding(match.group(0), "privateterms")
+                Finding(match.group(0), "privateterms", "PRIVATE_TERM")
                 for match in re.finditer(pattern, text)
                 if match.group(0) not in ignored and not lists.public(match.group(0))
             )
@@ -377,7 +380,9 @@ def scan(options: ScanOptions, record: CallRecord, plugin_timeout: int) -> int:
         for value in dict.fromkeys(finding.value for finding in findings if finding.value):
             print(value)
     elif options.valued.get("--format") == "json":
-        print(json.dumps({"findings": len(findings)}))
+        for finding in findings:
+            print(json.dumps({"label": finding.label, "value": finding.value}))
+        print(json.dumps({"summary": {"findings": len(findings)}}))
     else:
         print(f"{len(findings)} finding(s)")
         for finding in findings:
