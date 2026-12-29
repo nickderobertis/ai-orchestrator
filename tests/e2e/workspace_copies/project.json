@@ -81,6 +81,8 @@
   "targets": {
     "test": {
       "command": "env -u FORCE_COLOR NO_COLOR=1 COVERAGE_FILE=.coverage.workspace-copies uv run pytest tests/e2e/workspace_copies -m 'not reads_docs' -n 4 --dist loadgroup --cov=orchestrator --cov-report= --cov-fail-under=0",
+      "// scheduling": "This installs a whole workspace of its own, about 800 MiB, and two such installs at once exceed the gate's temporary disk budget; run it alone.",
+      "parallelism": false,
       "options": {
         "cwd": "."
       },

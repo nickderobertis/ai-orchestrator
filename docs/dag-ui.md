@@ -291,7 +291,7 @@ adds is which node made which change.
 | A node's card on the **Graph** | one line: how many budgets it made worse or better, or why there is no figure yet | `GET /api/v2/runs/{run}/budgets` |
 | **Overall** | the run's **Budgets** tile, and its largest changes, each drawn against its baseline and naming its node | the same answer |
 | A node's **Budgets** tab | every budget its change measured, largest change first, against the baseline before it and its expected range; searchable | `GET /api/v2/runs/{run}/nodes/{node}/budgets` |
-| The **Budgets** page, `/budgets` | every covered repository's history: what is still worse, the largest changes, each budget over time, and the commits suspected of a change, linked to GitHub and to the node here that landed them | `/api/v2/budgets/units`, `/api/v2/budgets/list`, `/api/v2/budgets/tree`, `/api/v2/budgets/budget`, `/api/v2/budgets/shifts`, `/api/v2/budgets/change` and `GET /api/v2/commit-nodes` |
+| The **Budgets** page, `/budgets` | every covered repository's history: what is still worse, the largest changes, each budget over time, and the commits suspected of a change, linked to GitHub and to the node here that landed them. A chart's points open their commits, and the expected range's percentage can be changed there | `/api/v2/budgets/units`, `/api/v2/budgets/list`, `/api/v2/budgets/tree`, `/api/v2/budgets/budget`, `/api/v2/budgets/shifts`, `/api/v2/budgets/change` and `GET /api/v2/commit-nodes` |
 
 A node with a change on GitHub shows **Budgets come with CI** until its checks end, and
 **Not measured** when they ended with no saved result for that exact head. A node with no
@@ -472,7 +472,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.102.2**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.102.5**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, a project's page listing the plan's registered
 outputs, each launching session above the runs it launched

@@ -513,6 +513,10 @@ held sealed question, reply, proposal and follow-up draft now [names the check t
 it](phi-domain.md#resolving-a-held-export), as a held branch already did. A takeover carries
 an open draft on under the repository's merge policy, and accepts a task body a live edit
 wrote, known by the new write-back key `onepipeline.body_digest`.
+The adoption after that moves the read API alone to 0.102.5, whose
+[budget charts](dag-ui.md#budget-changes-and-their-history) open a point's commit, read values
+at a cursor and redraw the expected range at another percentage. It links engine 0.141.5, the
+pinned one, so no divergence is declared.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole
