@@ -282,6 +282,7 @@ def test_plan_check_accepts_both_and_plan_task_composes_the_groups(tmp_path: Pat
 DESIGN: dict[str, object] = {
     "what": "W.",
     "why": "Y.",
+    "goals": ["The route answers."],
     "architecture": "A.",
     "units": [
         {

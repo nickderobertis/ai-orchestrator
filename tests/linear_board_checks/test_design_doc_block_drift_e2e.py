@@ -97,6 +97,7 @@ VISUAL_CHANGES: list[dict[str, object]] = [
 ANSWERS: Mapping[str, object] = {
     "what": "Preview a copy before it writes.",
     "why": "A copy that lands wrong is undone by hand.",
+    "goals": ["A preview writes nothing."],
     "architecture": "The copy planner stops after the plan and prints it.",
     "units": [
         {

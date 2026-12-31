@@ -103,6 +103,7 @@ def _planned_tasks(
     base: dict[str, object] = {
         "what": "W",
         "why": "Y",
+        "goals": ["Operators can poll the route."],
         "architecture": "A",
         "units": [],
         "acceptance_criteria": ["Operators can poll the route."],

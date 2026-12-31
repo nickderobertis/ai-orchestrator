@@ -546,6 +546,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         design,
         "what=W, polled by operators.",
         "why=Y",
+        *plan_words.goals_arguments()[1::2],
         "architecture=A",
         "units=[]",
         'acceptance_criteria=["Operators can poll the route."]',

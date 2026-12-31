@@ -1,11 +1,12 @@
-"""The `user_words` and `manager_guidance` answers a test's plan records carry.
+"""The `user_words`, `goals` and `manager_guidance` answers a test's plan records carry.
 
-`templates/plan-task.md.j2` requires a `user_words` answer, and `templates/plan-description.md.j2`
-a `user_words` and a `manager_guidance` one, with no default: a plan's records are a verbatim
-copy of its brief's words, and the plan store refuses a rendering that answers neither. A
-journey about something else still renders its records through those templates, so it answers
-them from here, the same words on every task and the description, as a planner copies them
-from one brief.
+`templates/plan-task.md.j2` requires a `user_words` and a `goals` answer, and
+`templates/plan-description.md.j2` a `user_words` and a `manager_guidance` one, with no
+default: a plan's records are a verbatim copy of its brief's words, every task and design
+document states its goals, and the plan store refuses a rendering that leaves a required
+answer out. A journey about something else still renders its records through those templates,
+so it answers them from here, the same words on every task and the description, as a planner
+copies them from one brief.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ import user_turns
 USER_WORDS: list[dict[str, str]] = [
     {"quote": "Give the service a health route operators can poll."}
 ]
+#: The goals every such task, and its plan's design document, states.
+GOALS: list[str] = ["Operators can poll the service's health."]
 #: The manager's guidance its description carries.
 MANAGER_GUIDANCE = "Document the route beside it."
 #: The harness session the user said `USER_WORDS` in, which the description's claim names.
@@ -69,14 +72,28 @@ def record(history: Path, base: dict[str, str] | None = None) -> None:
     user_turns.say(SESSION, history, *(entry["quote"] for entry in USER_WORDS), base=base)
 
 
-def task_arguments() -> list[str]:
-    """A plan task's answers to the user's words, as `--var` arguments."""
+def _words_arguments() -> list[str]:
     return ["--var", f"user_words={json.dumps(USER_WORDS)}"]
+
+
+def goals_arguments() -> list[str]:
+    """The `goals` answer a plan task and a design document each require, as `--var` arguments."""
+    return ["--var", f"goals={json.dumps(GOALS)}"]
+
+
+def goals_flags() -> str:
+    """`goals_arguments`, quoted for a bash command line."""
+    return shlex.join(goals_arguments())
+
+
+def task_arguments() -> list[str]:
+    """A plan task's answers to the user's words and its goals, as `--var` arguments."""
+    return [*_words_arguments(), *goals_arguments()]
 
 
 def description_arguments() -> list[str]:
     """A plan description's answers to the user's words and the manager's guidance."""
-    return [*task_arguments(), "--var", f"manager_guidance={MANAGER_GUIDANCE}"]
+    return [*_words_arguments(), "--var", f"manager_guidance={MANAGER_GUIDANCE}"]
 
 
 def claim_arguments() -> list[str]:

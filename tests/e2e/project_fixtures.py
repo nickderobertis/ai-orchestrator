@@ -462,11 +462,13 @@ def described_record(
 
 
 def _words(*, description: bool) -> dict[str, object]:
-    """The user's words a fixture's rendering answers, as `plan_words` states them: a task's
-    `user_words`, and a description's `manager_guidance` beside them."""
+    """What every fixture's rendering answers, as `plan_words` states it: the `user_words`,
+    with a task's `goals` or a description's `manager_guidance` beside them."""
     words: dict[str, object] = {"user_words": plan_words.USER_WORDS}
     if description:
         words["manager_guidance"] = plan_words.MANAGER_GUIDANCE
+    else:
+        words["goals"] = plan_words.GOALS
     return words
 
 
@@ -941,6 +943,7 @@ def designed(
     composed = {
         "what": f"The fixture plan {native}.",
         "why": "A journey needs a project it can launch.",
+        "goals": ["The journey launches the project."],
         "architecture": "One project, its tasks, and this document.",
         "units": [
             {

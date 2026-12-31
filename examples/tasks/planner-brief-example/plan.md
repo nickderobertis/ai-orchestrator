@@ -31,6 +31,12 @@ they read the run's journal by hand to answer "what is still outstanding" — wh
 the question the view exists to answer. Nobody has decided whether the cursor is an
 opaque token or a node id, and that choice decides whether the view can deep-link.
 
+## Goals
+
+- The manager has a plan for the paginated node listing that can be launched as written.
+- Every choice that could change what an operator gets, the cursor's representation
+  first, is settled before the plan is finished.
+
 ## Acceptance criteria
 
 - The plan is written as launchable local Markdown records in the `authoring` source
@@ -422,7 +428,7 @@ work exists. Each is either the plan's description (its goal, its workload and
 sizing, its answer about 10x usage, and its budget checklist) or one plan task's
 Markdown document. A task document carries YAML frontmatter, whose
 `orchestrator.budgets` record lists the budgets that task owns, and a body with
-`## What`, `## Why`, an optional `## Goals` section, an optional `## Budgets`
+`## What`, `## Why`, `## Goals`, an optional `## Budgets`
 section, `## Acceptance criteria` and `## Additional info`. Text under
 `### Operational notes for this host` is a standard appendix every task
 carries: read it as context, never as the plan's own content, and never

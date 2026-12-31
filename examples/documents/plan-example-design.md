@@ -3,7 +3,7 @@ title: 'Design: plan-example'
 project: plan-example
 metadata:
   onetaskgraph.origin: orchestrator-record-staging:7543864a301acea3a06b63a9cda7d47b585511926f55b6d379566db4530ee0a8
-  "onetaskgraph.template": {"template":"onepipeline:design-doc","digest":"sha256:ff54a57adaf34a907e3ae341d854d4b7bcd7ed66db852a7d989c64b43b2d401e","body_digest":"sha256:f695c310c98e8708c1ebfae2d7f89959240a4c8c979dd666649b7acafd3effcd","answers_digest":"sha256:6a7b954355ec119f5b451a45a139f5639d0bdbfccdf14d8f1aa414c72a8df84b"}
+  "onetaskgraph.template": {"template":"onepipeline:design-doc","digest":"sha256:9af173eb86997293f73fb3541cba2a235a1ed99432794d2d3357f607e63df055","body_digest":"sha256:506eabadd6be85a734fc7213cc4b3c7195df81989858b3a50a438e3363513df2","answers_digest":"sha256:c121c4a152307a4337054b0ab5304ccf4cb79a471186d9f13e8531a5d5a437c6"}
 ---
 ## What
 
@@ -14,6 +14,15 @@ a short one back.
 
 Links that have to be shared, typed, or printed are unusable at their full length, and
 there is nothing here today that shortens them.
+
+## Goals
+
+- A person can create a short link in the browser, or over HTTP, and follow it back to the original URL, however long ago it was created.
+- An invalid URL is never stored as a link.
+- The web form works with a keyboard and a screen reader.
+- One written contract settles the API, the storage and the boundary between the API and the web UI, so both can be built at once.
+- A reader new to the repository can run the service and call its API from the README alone.
+- Whoever maintains the shortener knows every verified defect in the finished whole, most severe first.
 
 ## Architecture
 
@@ -62,9 +71,13 @@ The README says what the service is, how to run it, and what its API is.
 
 ## Acceptance criteria
 
+### Judge-verified
+
 - A person can create a short link and follow it.
 - The API and the UI hold to the design the first task writes.
 - The README says what the service is, how to run it, and what its API is.
+
+### Merge-path-verified
 
 ## Planned tasks
 
@@ -95,7 +108,13 @@ architecture: |-
 budgets: []
 dag_image: ''
 delivers: {}
-goals: []
+goals:
+- A person can create a short link in the browser, or over HTTP, and follow it back to the original URL, however long ago it was created.
+- An invalid URL is never stored as a link.
+- The web form works with a keyboard and a screen reader.
+- One written contract settles the API, the storage and the boundary between the API and the web UI, so both can be built at once.
+- A reader new to the repository can run the service and call its API from the README alone.
+- Whoever maintains the shortener knows every verified defect in the finished whole, most severe first.
 graph: {}
 plan_budgets:
   checklist:

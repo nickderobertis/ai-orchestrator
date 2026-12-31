@@ -45,6 +45,8 @@ UNDER_DISPATCH_ENVIRONMENT = (
     '. scripts/node-scratch-dir.sh && ensure_node_scratch_dir judge-bar && exec "$@"'
 )
 WORDS = [{"quote": "Give the service a health route operators can poll."}]
+#: The goals each fixture task states.
+GOALS = ["Operators can poll the service to see that it is up."]
 #: The task every case dispatches, answered as a planner answers `plan-task`.
 WHAT = (
     "Add a `health()` route to `app.py`, beside `index()`, that answers status 200 with the "
@@ -231,6 +233,7 @@ def _dispatched_task(tmp: Path, criteria: list[object]) -> str:
             {
                 "what": WHAT,
                 "why": "Operators poll it to see the service is up.",
+                "goals": GOALS,
                 "user_words": WORDS,
                 "acceptance_criteria": criteria,
             }

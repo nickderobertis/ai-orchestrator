@@ -36,15 +36,12 @@ GOALS_DEMANDS = {
     "no pairing": "Assume no pairing",
     "many to many": "one criterion may prove several goals, and one goal may need several",
     "no passing combination misses a goal": (
-        "no combination of every criterion and every budget passing may leave one of them unmet"
+        "No combination of every criterion and every budget passing may leave one of a task's "
+        "goals unmet"
     ),
     "a duplicated budget is a pointer": "`plan_criteria_do_not_restate_budgets`",
-    "no goals is never refused": "and is never refused for that",
-    "no goals is named only in another refusal": (
-        "Mention that it states no Goals only inside the reasons of a review that refuses the "
-        "task for something else; a passing review carries no such observation"
-    ),
-    "no goals falls back": "held to the goal its What and Why state",
+    "every task states a goal": "Every task states at least one goal under `## Goals`",
+    "no goals is refused": "refuse a task that states none",
     "non-functional goals are budgeted": "every non-functional goal is backed by a budget",
     "budgets trace to goals": "every budget the plan adds or changes traces to a goal",
 }
@@ -97,27 +94,24 @@ def test_the_bar_states_every_goals_demand() -> None:
     )
 
 
-#: How the coverage check reads a task stating no Goals: from its What and Why, so a plan
-#: whose request those cover in full is not refused for stating none.
-COVERAGE_WITHOUT_GOALS = (
-    "Read what a task delivers from its `## Goals` where it states them, and from its What "
-    "and Why where it states none",
-    "a plan whose tasks state no Goals but whose What and Why deliver every outcome of the "
-    "request is not refused for that",
+#: Wording that excused a task stating no goals, each phrase one the bar once held.
+EXCUSED_NO_GOALS = (
+    "is never refused for that",
+    "is not refused for that",
+    "states no Goals only inside the reasons",
+    "from its What and Why where it states none",
+    "where it states them",
+    "held to the goal its What and Why state",
+    "A task stating no Goals",
+    "a plan whose tasks state no Goals",
+    "Where a task states",
 )
 
-#: The wording that called any outcome absent from every task's `## Goals` a hole, which
-#: refused a plan of tasks stating no Goals however fully their What and Why covered it.
-COVERAGE_BY_GOALS_ALONE = "an outcome the request asks for that no task's `## Goals` states"
 
-
-def test_goals_coverage_reads_a_task_stating_no_goals_from_its_what_and_why() -> None:
-    """A request covered in full by tasks stating no Goals is no hole under point 1."""
+def test_the_bar_refuses_a_task_stating_no_goals_and_excuses_none() -> None:
+    """Point 1 refuses such a task, and nothing anywhere in the bar still lets one through."""
     now = _bar((REPO_ROOT / PERSONA).read_text(encoding="utf-8"))
     (point_one,) = re.findall(r"1\. \*\*It achieves every original goal.*?(?= 2\. \*\*)", now)
-    missing = [one for one in COVERAGE_WITHOUT_GOALS if _flat(one) not in point_one]
-    assert not missing, f"point 1 does not state {missing}"
-    assert _flat(COVERAGE_BY_GOALS_ALONE) not in now, (
-        "point 1 still calls an outcome no task's `## Goals` states a hole, refusing a plan "
-        "whose tasks state no Goals however fully their What and Why cover the request"
-    )
+    assert "refuse a task that states none" in point_one, point_one
+    excusing = [phrase for phrase in EXCUSED_NO_GOALS if _flat(phrase) in now]
+    assert not excusing, f"the bar still excuses a task stating no goals: {excusing}"

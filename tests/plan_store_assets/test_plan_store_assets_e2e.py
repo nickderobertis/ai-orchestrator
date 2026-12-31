@@ -282,6 +282,7 @@ def test_a_design_documents_dependency_graph_is_an_svg_asset_kept_through_its_co
             {
                 "what": "Design documents show their diagrams as SVG.",
                 "why": "A diagram stays sharp at any zoom.",
+                "goals": ["A reader can zoom a plan's diagram without it blurring."],
                 "architecture": "A renderer draws the graph, and the store keeps it.",
                 "units": [unit("Renderer"), unit("Store")],
                 "acceptance_criteria": ["The copy keeps the graph's bytes."],

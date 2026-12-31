@@ -5,6 +5,10 @@ Each is rendered as its reader receives it: the brief by the locked `onetaskgrap
 resolution of `plan-task` and `plan-description` piped into the store, as a planner renders
 them, into a scratch `local-md` source the engine's own `plan check` then loads. A rendering
 that leaves out the user's words or the manager's guidance is refused, naming the variable.
+
+A task and a design document each state at least one goal: rendered with one they hold a
+`## Goals` section, and created with none the store refuses them, naming `goals`, and writes
+no record.
 """
 
 from __future__ import annotations
@@ -84,9 +88,12 @@ GUIDANCE_PREFACE = (
     "which binds."
 )
 
-TASK = {
+#: The one goal a task and a design document are rendered with.
+GOAL = "Operators can tell whether the service is up."
+TASK: dict[str, object] = {
     "what": "Add the health route.",
     "why": "Operators cannot tell whether the service is up.",
+    "goals": [GOAL],
     "acceptance_criteria": ["A request-level test drives the route end to end."],
     "user_words": PLAN_WORDS,
 }
@@ -94,6 +101,15 @@ DESCRIPTION = {
     "overview": "Add a health route.",
     "user_words": PLAN_WORDS,
     "manager_guidance": GUIDANCE,
+}
+
+DESIGN: dict[str, object] = {
+    "what": "A health route.",
+    "why": "Operators cannot tell whether the service is up.",
+    "goals": [GOAL],
+    "architecture": "One route beside the existing ones.",
+    "units": [],
+    "acceptance_criteria": ["Operators can poll the route."],
 }
 
 
@@ -251,3 +267,63 @@ def test_a_rendering_without_the_words_or_guidance_is_refused_naming_it(
     refused = _rendered(tmp_path, name, answers)
     assert refused.returncode == 2, refused.stdout + refused.stderr
     assert variable in refused.stderr, refused.stderr
+
+
+#: How a record that must state goals can state none; ``None`` leaves the answer out.
+NO_GOALS: dict[str, list[str] | None] = {"missing": None, "empty": [], "blank": [" "]}
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "answers"),
+    [("plan-task", "task", TASK), ("design-doc", "document", DESIGN)],
+    ids=["task", "design-document"],
+)
+def test_a_task_and_a_design_document_are_written_only_with_a_goal(
+    tmp_path: Path, name: str, kind: str, answers: dict[str, object]
+) -> None:
+    """Created without a goal each is refused naming `goals`, with no record written; created
+    with one, the stored body holds a `## Goals` section of exactly that goal."""
+    root = tmp_path / "store"
+    root.mkdir()
+    environment = os.environ | local_source("scratch", root)
+    _run(
+        [STORE, "project", "create", "scratch", "--id", "probe", "--title", "Probe"]
+        + ["--no-interactive"],
+        environment,
+    )
+    loader = _loader(name)
+    written = tmp_path / "answers.json"
+
+    def create(goals: list[str] | None) -> subprocess.CompletedProcess[str]:
+        kept = {key: value for key, value in answers.items() if key != "goals"}
+        written.write_text(
+            json.dumps(kept if goals is None else {**kept, "goals": goals}), encoding="utf-8"
+        )
+        return subprocess.run(  # noqa: S603 - the locked store, rendering the engine's loader
+            [STORE, kind, "create", "scratch", "--project", "scratch:probe", "--title", "Health"]
+            + ["--template-loader", "-", "--answers", str(written), "--no-interactive", "--json"],
+            cwd=REPO_ROOT,
+            env=environment,
+            input=loader,
+            text=True,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+
+    def stored() -> list[dict[str, dict[str, str]]]:
+        listed = [STORE, kind, "list", "--source", "scratch", "--project", "scratch:probe"]
+        items = json.loads(_run([*listed, "--json", "--no-interactive"], environment))["items"]
+        assert isinstance(items, list), items
+        return items
+
+    for how, goals in NO_GOALS.items():
+        refused = create(goals)
+        assert refused.returncode == 2, f"{how}: {refused.stdout}{refused.stderr}"
+        assert "goals" in refused.stdout + refused.stderr, f"{how}: {refused.stderr}"
+        assert stored() == [], how
+    created = create([GOAL])
+    assert created.returncode == 0, created.stdout + created.stderr
+    (record,) = stored()
+    body = record["item"]["content"]
+    assert _section(body, "## Goals", "## ") == f"- {GOAL}", body

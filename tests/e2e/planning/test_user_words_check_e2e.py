@@ -29,8 +29,12 @@ version of the template it names. A plan whose description and open task are ren
 templates as they stood before `user_words`, their answers carrying none, is refused naming
 each; so is a task of the version that first declared them whose words are altered, and a
 description of the `plan-description` before the claim that carries no `onepipeline.user_words`
-claim. Each older version is read from this repository's own history. A shipped example plan,
-rendered under the current templates with its user's words and its claim, passes.
+claim. A plan holding a task of the `plan-task` whose goals were optional, stating none, is
+refused by `just check-plan` until that task is regenerated with a goal, and regenerating it
+without one is refused. A spike of that version stating none stops `just spikes` before any
+spike runs, until it is regenerated with a goal; one already done does not. Each older version
+is read from this repository's own history. A shipped example plan, rendered under the current
+templates with its user's words and its claim, passes.
 
 A `user_words` answer not of the brief template's shape — an entry carrying a key the
 schema does not declare — is refused at every place the check runs, held to that schema by the
@@ -57,6 +61,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import plan_words
 import pytest
 import user_turns
 import yaml
@@ -65,6 +70,7 @@ from drafting import (
     BRIEF_WORDS,
     RESOLVE,
     STORE,
+    TASK_ANSWERS,
     brief_answers,
     claim,
     claim_record,
@@ -159,7 +165,7 @@ def _draft(
         claim_record(block).write_text(json.dumps(claim(SESSION, words)), encoding="utf-8")
     _sh(
         bench_,
-        f"jq -e '{{user_words}}' {shlex.quote(str(block))} > "
+        f"{TASK_ANSWERS} {shlex.quote(str(block))} > "
         f"{shlex.quote(str(block.with_name(block.stem + '.task.json')))}",
     )
     for line in plan_commands(native, block):
@@ -369,6 +375,9 @@ class Journey(NamedTuple):
     older_altered: Checked
     older_altered_task: str
     older_unclaimed: Checked
+    #: The plan holding a task that states no goals, and that task's repair.
+    goalless: Goalless
+    goalless_spikes: GoallessSpikes
     example_checked: subprocess.CompletedProcess[str]
     #: Plans of `authoring` whose `route` task, or whose description, holds its own answers
     #: and names a write-back origin: by `(record, outcome)`, `task` or `project` and
@@ -475,6 +484,100 @@ def _render_historical(
     return digest
 
 
+class Goalless(NamedTuple):
+    """A plan whose open ``task`` states no goals, checked before and after each regenerate."""
+
+    task: str
+    checked: subprocess.CompletedProcess[str]
+    regenerated_without: subprocess.CompletedProcess[str]
+    still_checked: subprocess.CompletedProcess[str]
+    regenerated_with: subprocess.CompletedProcess[str]
+    repaired: subprocess.CompletedProcess[str]
+
+
+def _regenerate(bench_: Bench, task: str, *answers: str) -> subprocess.CompletedProcess[str]:
+    """Regenerate ``task`` through the current `plan-task`, ``answers`` over its stored ones."""
+    return run(
+        bench_,
+        *("bash", "-c"),
+        f"set -euo pipefail; {RESOLVE} plan-task --json | {STORE} task render {task} "
+        f"--template-loader - {shlex.join(answers)} --no-interactive",
+        seconds=300,
+    )
+
+
+class GoallessSpikes(NamedTuple):
+    """A spikes project whose ``open_spike`` and ``done_spike`` state no goals, put through
+    `just spikes` before and after the open one is regenerated with a goal: each run's answer,
+    and the spikes that had run by its end, ``done_spike``'s own earlier run first."""
+
+    open_spike: str
+    done_spike: str
+    refused: subprocess.CompletedProcess[str]
+    ran_refused: list[str]
+    regenerated: subprocess.CompletedProcess[str]
+    repaired: subprocess.CompletedProcess[str]
+    ran_repaired: list[str]
+
+
+def _goalless_spikes(bench_: Bench, native: str) -> GoallessSpikes:
+    """``native``'s spikes project of two command spikes, each recording that it ran, both
+    rendered from the `plan-task` whose goals were optional. `spike-done` ran to `done` before
+    `spike-open` was written, launched as the recipe launched spikes before it held them to the
+    current template."""
+    ran = bench_.tmp / f"{native}-ran"
+    project = f"authoring:{native}-spikes"
+    _sh(
+        bench_,
+        f"{STORE} project create authoring --id {native}-spikes --title '{native} spikes' "
+        "--metadata onepipeline.schema_version=3 --no-interactive >/dev/null",
+    )
+
+    def written(spike: str) -> str:
+        command = json.dumps(["bash", "-c", f"echo {spike} >> {shlex.quote(str(ran))}"])
+        _sh(
+            bench_,
+            f"{RESOLVE} plan-task --json | {STORE} task create authoring --project {project} "
+            f"--title {spike} --metadata {shlex.quote(f'onepipeline.id={json.dumps(spike)}')} "
+            """--metadata 'onepipeline.kind="command"' """
+            f"--metadata {shlex.quote('onepipeline.command=' + command)} --template-loader - "
+            f"{shlex.join(plan_words.task_arguments())} --var 'what=Measure the route.' "
+            "--var 'why=The budget needs a number.' "
+            """--var 'acceptance_criteria=["The report states the number."]' """
+            "--no-interactive >/dev/null",
+        )
+        task = str(_tasks(bench_, project)[spike]["id"])
+        _render_historical(bench_, "task", task, FIRST_USER_WORDS, "goals=[]")
+        return task
+
+    done_spike = written("spike-done")
+    _sh(
+        bench_,
+        f"scripts/onepipeline.sh start {project} --launch-config config/onepipeline.workflows.yaml "
+        "--dag-graph off >/dev/null",
+    )
+    settled = _tasks(bench_, project)["spike-done"]["item"]["status"]
+    assert settled["category"] == "done", settled
+    open_spike = written("spike-open")
+
+    def finished() -> list[str]:
+        return ran.read_text(encoding="utf-8").split() if ran.is_file() else []
+
+    refused = just(bench_, "spikes", f"authoring:{native}", seconds=300)
+    ran_refused = finished()
+    regenerated = _regenerate(bench_, open_spike, *plan_words.goals_arguments())
+    repaired = just(bench_, "spikes", f"authoring:{native}", seconds=300)
+    return GoallessSpikes(
+        open_spike,
+        done_spike,
+        refused,
+        ran_refused,
+        regenerated,
+        repaired,
+        finished(),
+    )
+
+
 def _checked(bench_: Bench, plan: str, **environment: str) -> subprocess.CompletedProcess[str]:
     """``plan`` through the engine's `plan check` with the user-words check registered, under
     ``environment`` added to the bench's."""
@@ -556,6 +659,19 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
     plan = _draft(bench_, native, BRIEF_WORDS, BRIEF_GUIDANCE, claimed=False)
     _render_historical(bench_, "project", plan, BEFORE_CLAIM)
     older_unclaimed = Checked(plan, {"plan-check": _checked(bench_, plan)})
+    # A task of the `plan-task` whose goals were optional, stating none, and its repair.
+    plan, _ = planned("words-older-goalless")
+    goalless_task = str(_tasks(bench_, plan)["route"]["id"])
+    _render_historical(bench_, "task", goalless_task, FIRST_USER_WORDS, "goals=[]")
+    goalless = Goalless(
+        goalless_task,
+        just(bench_, "check-plan", plan, seconds=300),
+        _regenerate(bench_, goalless_task),
+        just(bench_, "check-plan", plan, seconds=300),
+        _regenerate(bench_, goalless_task, *plan_words.goals_arguments()),
+        just(bench_, "check-plan", plan, seconds=300),
+    )
+    goalless_spikes = _goalless_spikes(bench_, "older-goalless")
     # The shipped example's user said its words, into the history its check reads.
     said_in(EXAMPLE, bench_.environment)
     example_checked = run(
@@ -618,6 +734,8 @@ def journey(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> It
         older_altered,
         altered_task,
         older_unclaimed,
+        goalless,
+        goalless_spikes,
         example_checked,
         own_answers,
         own_answers_tasks,
@@ -796,3 +914,36 @@ def test_a_plan_whose_answers_pass_the_argument_limit_is_judged_as_the_same_plan
         "answer it with the description`s list exactly, every entry "
         "in order".replace("`", "'")
     ], outcomes
+
+
+def test_a_plan_holding_a_task_without_goals_is_refused_until_it_states_one(
+    journey: Journey,
+) -> None:
+    """`just check-plan` refuses the plan naming the task, which cannot be regenerated without a
+    goal; regenerated with one, the same plan is accepted."""
+    goalless = journey.goalless
+    for refused in (goalless.checked, goalless.still_checked):
+        assert refused.returncode == 1, refused.stdout + refused.stderr
+        assert goalless.task in refused.stdout + refused.stderr, refused.stdout + refused.stderr
+    without = goalless.regenerated_without
+    assert without.returncode != 0, without.stdout + without.stderr
+    assert "goals" in without.stderr, without.stderr
+    assert goalless.regenerated_with.returncode == 0, goalless.regenerated_with.stderr
+    _accepted(goalless.repaired)
+
+
+def test_a_spike_without_goals_is_refused_before_it_runs_until_it_states_one(
+    journey: Journey,
+) -> None:
+    """`just spikes` runs nothing while an open spike states no goals, naming that spike and the
+    command that regenerates it; regenerated with one it runs, the done goalless spike beside it
+    neither refused nor run again."""
+    spikes = journey.goalless_spikes
+    said = spikes.refused.stderr
+    assert spikes.refused.returncode == 2, spikes.refused.stdout + said
+    assert "goals" in said and f"task render {spikes.open_spike} " in said, said
+    assert spikes.done_spike not in said, said
+    assert spikes.ran_refused == ["spike-done"], spikes.ran_refused
+    assert spikes.regenerated.returncode == 0, spikes.regenerated.stderr
+    _accepted(spikes.repaired)
+    assert spikes.ran_repaired == ["spike-done", "spike-open"], spikes.ran_repaired

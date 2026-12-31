@@ -31,6 +31,7 @@ from typing import Any, NamedTuple
 
 import copied_clearance as road
 import design_approval
+import plan_words
 import pytest
 from copied_clearance import APPROVAL, REVIEW, Launch, QualifiedId, Records
 from drafting import RESOLVE, STORE
@@ -130,7 +131,7 @@ def _refreshed(bench_: Bench, plan: QualifiedId, held: Records, words: str) -> R
         "--no-interactive > .refresh-graph.json",
         f"{RESOLVE} design-doc --json | {STORE} document render {held.design} "
         f"--template-loader - --var {shlex.quote('what=' + words)} --var why=Y "
-        "--var architecture=A --var 'units=[]' "
+        f"{plan_words.goals_flags()} --var architecture=A --var 'units=[]' "
         """--var 'acceptance_criteria=["Operators can poll the route."]' """
         f'--var "graph=$(cat .refresh-graph.json)" --var dag_image={IMAGE} --no-interactive',
         "rm -f .refresh-graph.json",

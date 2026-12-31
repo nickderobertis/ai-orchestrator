@@ -56,7 +56,7 @@ agents:
       about the whole plan reads the tasks there. A task's `orchestrator.budgets` record
       lists the budgets that task owns, and its `orchestrator.unit` the unit it changes. A
       task document has a body with
-      `## What`, `## Why`, an optional `## Goals` section, an optional `## Budgets`
+      `## What`, `## Why`, `## Goals`, an optional `## Budgets`
       section, `## Acceptance criteria` and `## Additional info`. Text under
       `### Operational notes for this host` is a standard appendix every task
       carries: read it as context, never as the plan's own content, and never

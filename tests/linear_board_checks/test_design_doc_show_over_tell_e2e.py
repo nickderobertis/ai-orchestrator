@@ -259,6 +259,7 @@ ANSWERS: dict[str, object] = {
 EARLIER_ANSWERS: dict[str, object] = {
     "what": "Preview a copy.",
     "why": "A copy that lands wrong is undone by hand.",
+    "goals": ["A preview writes nothing."],
     "architecture": "One unit.",
     "units": [
         {

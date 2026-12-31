@@ -32,7 +32,7 @@ from typing import NamedTuple
 import plan_words
 import pytest
 import user_turns
-from drafting import BRIEF_GUIDANCE, STORE, claim, claim_record, plan_commands
+from drafting import BRIEF_GUIDANCE, STORE, TASK_ANSWERS, claim, claim_record, plan_commands
 from planning_bench import Bench, bench, just, run
 from test_user_words_check_e2e import (
     BEFORE_CLAIM,
@@ -82,7 +82,7 @@ def _plan(host: Bench, native: str, claimed: plan_words.UserWordsClaim | None) -
         json.dumps({"user_words": WORDS, "manager_guidance": BRIEF_GUIDANCE}), encoding="utf-8"
     )
     task = shlex.quote(str(block.with_name(block.stem + ".task.json")))
-    _sh(host, f"jq -e '{{user_words}}' {shlex.quote(str(block))} > {task}")
+    _sh(host, f"{TASK_ANSWERS} {shlex.quote(str(block))} > {task}")
     if claimed is not None:
         claim_record(block).write_text(json.dumps(claimed), encoding="utf-8")
     for line in plan_commands(native, block):

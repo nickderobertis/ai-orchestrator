@@ -31,6 +31,7 @@ import subprocess
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
+import plan_words
 import pytest
 from drafting import RESOLVE, STORE
 from fake_backend import JUDGE_REFUSES_UNLESS_ENV, JUDGE_UNLESS_REFUSAL, RefusalCondition
@@ -107,6 +108,7 @@ def _plan(bench_: Bench, native: str, words: list[dict[str, str]], overview: str
             f"--title {shlex.quote('feat: ' + node)} --template-loader - "
             f"--var {shlex.quote('user_words=' + json.dumps(words))} "
             f"--var {shlex.quote('what=' + what)} --var 'why=Operators need it.' "
+            f"{plan_words.goals_flags()} "
             f"--var 'acceptance_criteria=[\"A request-level test drives the {node}.\"]' "
             f"--metadata 'onepipeline.id={json.dumps(node)}' "
             "--metadata 'onepipeline.persona=\"engineer\"' "

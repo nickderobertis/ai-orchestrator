@@ -3,7 +3,7 @@ title: 'Design: tracked-release'
 project: tracked-release
 metadata:
   onetaskgraph.origin: orchestrator-record-staging:f9a181fad4a495bf5f9042f736a807665321e8f64d5e8eb0eceae56c9c56a6a8
-  "onetaskgraph.template": {"template":"onepipeline:design-doc","digest":"sha256:ff54a57adaf34a907e3ae341d854d4b7bcd7ed66db852a7d989c64b43b2d401e","body_digest":"sha256:909c31816e1bef10ba4d37887616994388358fbb91c79fa55c691ee5f497dc76","answers_digest":"sha256:174a01f00c026fd5f2e7da6ff028df3f852970ad19de66f9bac1385c986fc84f"}
+  "onetaskgraph.template": {"template":"onepipeline:design-doc","digest":"sha256:9af173eb86997293f73fb3541cba2a235a1ed99432794d2d3357f607e63df055","body_digest":"sha256:ffbc6fe45625eb5624887641baee0ce1a3be6b6d2f97f04e455f513e75ce492a","answers_digest":"sha256:5dc42ed01b8e2335c5f996f89eb5459121cfffb6c9cecbbe6e4a0bba843e4794"}
 ---
 ## What
 
@@ -15,6 +15,14 @@ service and the documentation, to a second approval and the announcement.
 A release that crosses several repositories goes wrong where the parties disagree about
 what was agreed. Writing the agreement down once, and having a person accept it before
 anything is built, is what keeps that from happening late.
+
+## Goals
+
+- Implementers and approvers share one written API and rollout contract before anything is built.
+- Service users get the approved release behavior without the agreed contract breaking.
+- Users can adopt the release by following its documentation.
+- Users learn what the release changes for them from an announcement that says only what was verified.
+- The release records that its readiness handoff changes nothing, so no dispatch is spent on it.
 
 ## Architecture
 
@@ -53,9 +61,13 @@ The documentation describes the approved API and rollout, and the announcement f
 
 ## Acceptance criteria
 
+### Judge-verified
+
 - The API and rollout are agreed in writing before any of it is built.
 - The service does what was agreed, and the documentation describes what the service does.
 - Nothing is published until a person has read both.
+
+### Merge-path-verified
 
 ## Planned tasks
 
@@ -89,7 +101,12 @@ architecture: |-
 budgets: []
 dag_image: ''
 delivers: {}
-goals: []
+goals:
+- Implementers and approvers share one written API and rollout contract before anything is built.
+- Service users get the approved release behavior without the agreed contract breaking.
+- Users can adopt the release by following its documentation.
+- Users learn what the release changes for them from an announcement that says only what was verified.
+- The release records that its readiness handoff changes nothing, so no dispatch is spent on it.
 graph: {}
 plan_budgets:
   checklist:

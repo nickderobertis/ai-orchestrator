@@ -7,7 +7,7 @@ metadata:
   "onepipeline.id": "unchanged-handoff"
   "orchestrator.unit": "Handoff"
   "onepipeline.expects_no_diff": true
-  "onetaskgraph.template": {"template":"onepipeline:plan-task","digest":"sha256:3cce1e5c04ca1a3f73c470fbd89e73a84b7ca24ae7b710456f01dd6000200f67","body_digest":"sha256:c8ce508894be692e698b67073ecba22971a2e0411eaae8392679113efe7c6fd9","answers_digest":"sha256:a90efd14debf0ccd098652bb4c5584a4dd1490678a2ac709902b2146b0286b70"}
+  "onetaskgraph.template": {"template":"onepipeline:plan-task","digest":"sha256:9ae74c1c23dd9d2942782844de4f66f60d04ddeed0fb6568565b894e9c1a4704","body_digest":"sha256:577bade023298e084baabc357dc249fb1bdc7757941ed999d266e6aff5cb5cc2","answers_digest":"sha256:298168fdfac2b8eef386d054feac029802b20c3024e31864cc6c5309d0e4d598"}
   "orchestrator.budgets": []
 ---
 ## What
@@ -27,6 +27,10 @@ the user's words. Raise such a conflict to the manager, and never settle it sile
 ## Why
 
 Make the no-change boundary explicit so the release does not spend provider time on an unnecessary dispatch.
+
+## Goals
+
+- The release records that its readiness handoff changes nothing, so no dispatch is spent on it.
 
 ## Acceptance criteria
 
@@ -51,8 +55,9 @@ anyway. That is measured rather than estimated: one node in this workstream spen
 a diff-scoped run reports in two.
 
 **Read the lint rules for what you will change before you change it.** Before
-implementing, run `llmlint rules --files <the paths you expect to change>` in the
-repository you work in — or `llmlint rules --diff <base>` once you have changes — and work
+implementing, run `just lint-llm rules --files <the paths you expect to change>` in the
+repository you work in — or `just lint-llm rules --diff <base>` once you have changes —
+which runs that repository's own pinned llmlint rather than any copy on your PATH, and work
 to the rules it prints: they are the judged lint your change meets on its merge path, each
 with the description its judge reads, so a rule met on the first draft costs no round of
 findings later.
@@ -211,7 +216,6 @@ judged-tier runs raced and wasted a roll, which was harmless only by luck. Read 
 has stopped growing as two commands blocking each other before you read it as one command
 working.
 
-<!-- llmlint: ignore[contracts_have_one_source_or_a_drift_gate] The source of this contract is the engine that exports the variable, and it lands in the same run as this paragraph: there is no released copy to reconcile against yet, and this task is explicitly told not to go looking for one in an installed engine. `tests/test_dispatch_appendix.py` holds these four properties and no more, so the day the engine side is adopted the drift gate has an exact set to reconcile. -->
 **Write the files this dispatch needs under `ONEPIPELINE_NODE_SCRATCH_DIR`, rather than
 under a `/tmp` path you invented.** It is an absolute path to a directory that exists and
 is writable when the dispatch starts, is unique to this dispatch, and is not removed while
@@ -235,6 +239,9 @@ runner; it announces itself as an unrelated test failing. One command rules it o
     df -h /home .
 
 **If a rule looks wrong or misapplied, say so with evidence rather than editing it.**
+
+**Never read the `phi` domain's root, its key or the keyring outside a session cleared for
+that domain.**
 
 **One suppression policy, and this is the whole of it.** A site-scoped `ignore` directive
 is permitted where the rule is genuinely misapplied at that site **and** the directive
@@ -353,8 +360,8 @@ the tree clean, and report. Landing it is explicitly **not** yours to perform an
 part of your acceptance criteria. Two things are yours, and each only when this task's
 own `## Additional info` — its own words above these notes — says so:
 
-- **Only when the task's `## Additional info` says the change request may be published
-  early**: `onevcs publish "$ONEVCS_SESSION" --draft [--title T] [--body-file PATH]` opens
+- **Only when the task's `## Additional info` says the change request may be published early**:
+  `onevcs publish "$ONEVCS_SESSION" --draft [--title T] [--body-file PATH]` opens
   the session's change request as a draft, and a later `publish --draft` pushes new
   commits onto that same change request and never opens a second. Commit everything
   first — a dirty tree is committed for you, under a provenance you did not choose.
@@ -364,8 +371,8 @@ own `## Additional info` — its own words above these notes — says so:
   where it is. Never mark the draft ready yourself; after you finish, the lifecycle lifts
   it or keeps it as a draft for the user's review according to the repository's policy.
   `ONEVCS_SESSION` is in every lifecycle dispatch's environment.
-- **Only when the task's `## Additional info` authorizes a throwaway demonstration change
-  request**: after the draft is open, cut a branch from the session branch, commit the
+- **Only when the task's `## Additional info` authorizes a throwaway demonstration change request**:
+  after the draft is open, cut a branch from the session branch, commit the
   demonstration on it, push it with `git push -u origin <branch>`, open it with
   `gh pr create --draft --base <session branch> --head <branch> --title "DO NOT MERGE: …"`,
   capture the evidence — `gh pr view <n> --comments`, `gh pr checks <n>`, and `gh api`
@@ -471,7 +478,8 @@ acceptance_criteria:
 additional_info: ''
 boundary: {}
 budgets: []
-goals: []
+goals:
+- The release records that its readiness handoff changes nothing, so no dispatch is spent on it.
 spikes: []
 user_words:
 - quote: 'Ship the release safely: approve its design first, and announce it only once I approve publication.'

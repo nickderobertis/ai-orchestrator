@@ -85,7 +85,7 @@ if not isinstance(answers["plan_budgets"].get("checklist", []), list):
     )
 answers.pop("predates_budgets", None)
 answers.update(
-    what="W", why="Y", architecture="A", units=[], acceptance_criteria=["C"], planned_tasks=[]
+    what="W", why="Y", goals=["G"], architecture="A", units=[], acceptance_criteria=["C"], planned_tasks=[]
 )
 json.dump(answers, sys.stdout)
 PY

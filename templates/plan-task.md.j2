@@ -40,7 +40,8 @@ variables:
     required: true
   goals:
     description: >-
-      The outcomes this task must reach, one string per goal, or `[]` when it states none.
+      The outcomes this task must reach, one string per goal. Required, with no default, and
+      at least one: every task states what must be true when it is done.
       A goal is a concrete, checkable outcome that must be true when the work is done. It is
       distinct from the Why, which is the impact that motivates the work, and from the
       acceptance criteria, which are the checks that prove the goals were reached. Goals
@@ -49,10 +50,14 @@ variables:
       task of the plan owns, or an existing root budget of the repository. A goal is proven
       by acceptance criteria, by budgets, or by both, and goals and criteria relate many to
       many, with no pairing assumed: one criterion may prove several goals, and one goal
-      may need several criteria and budgets together.
+      may need several criteria and budgets together. Rendered as `## Goals`.
     type: list
     items: string
-    default: []
+    required: true
+    schema:
+      type: array
+      minItems: 1
+      items: {type: string, pattern: '\S'}
   additional_info:
     description: >-
       The task's own notes and grants, rendered under `## Additional info` above this host's
@@ -95,14 +100,12 @@ variables:
 
 {{ why }}
 
-{% if goals %}
 ## Goals
 
 {% for goal in goals %}
 - {{ goal | replace("\n", "\n  ") }}
 {% endfor %}
 
-{% endif %}
 {% include "plan-task-budgets.md.j2" %}
 {% endblock %}
 {% block more_criteria %}

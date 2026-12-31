@@ -3,7 +3,7 @@ title: 'Design: repo-plan-example'
 project: repo-plan-example
 metadata:
   onetaskgraph.origin: orchestrator-record-staging:102de0e7ec9d17f43c286db96673ed970aa1e0b2d444f9ee5085351344f8eee5
-  "onetaskgraph.template": {"template":"onepipeline:design-doc","digest":"sha256:ff54a57adaf34a907e3ae341d854d4b7bcd7ed66db852a7d989c64b43b2d401e","body_digest":"sha256:caa6a47cfa9a8df17f93e66c61a356a32221f19acde1768cb913a3aa54712b6b","answers_digest":"sha256:7ab8a4153ebfe067511a3a4226e7dc8cbc0e4daa63396f4e89be287e4af40ce2"}
+  "onetaskgraph.template": {"template":"onepipeline:design-doc","digest":"sha256:9af173eb86997293f73fb3541cba2a235a1ed99432794d2d3357f607e63df055","body_digest":"sha256:96fb6bd6e81a299b77dfec25e28b1fa338472250f94fc590c66a41b9408bcbe5","answers_digest":"sha256:a53630abbee7e780bd3786b1b9af7a4c7da4f0a269f64d1d22d8773a9ad50b11"}
 ---
 ## What
 
@@ -16,6 +16,14 @@ repository it belongs to.
 Operators can already be told whether the service is up, but only from a terminal. The
 people who need that answer during an incident are reading raw JSON, or asking somebody
 who can.
+
+## Goals
+
+- Operators can poll `GET /health` to learn an instance's build and version.
+- A poller gets its answer fast enough to check often: `health-endpoint-p95-latency`.
+- A consumer can read the service's health through one typed client method, without writing the request or its response type.
+- Operators can read the health metadata on an admin dashboard, which refuses anyone not authorized to see it.
+- An operator can poll `/health` and read its answer from the documentation alone.
 
 ## Architecture
 
@@ -94,11 +102,15 @@ The published documentation describes the endpoint that actually exists.
 
 ## Acceptance criteria
 
+### Judge-verified
+
 - Polling the service says whether it is up.
 - The client library exposes that answer as a method.
 - The dashboard shows every field the response carries, and refuses a viewer who may not
   see it.
 - The documentation describes the endpoint that actually exists.
+
+### Merge-path-verified
 
 ## Planned tasks
 
@@ -151,7 +163,12 @@ budgets:
   workload: 200 sequential `GET /health` requests against one service instance, the requests three monitoring probes polling every 10 s and a load balancer checking every 5 s make over about five minutes.
 dag_image: ''
 delivers: {}
-goals: []
+goals:
+- Operators can poll `GET /health` to learn an instance's build and version.
+- 'A poller gets its answer fast enough to check often: `health-endpoint-p95-latency`.'
+- A consumer can read the service's health through one typed client method, without writing the request or its response type.
+- Operators can read the health metadata on an admin dashboard, which refuses anyone not authorized to see it.
+- An operator can poll `/health` and read its answer from the documentation alone.
 graph: {}
 plan_budgets:
   checklist:

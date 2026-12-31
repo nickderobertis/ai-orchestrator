@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import design_approval
+import plan_words
 import pytest
 import yaml
 from drafting import (
@@ -319,6 +320,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         f".venv/bin/onetaskgraph task render {edited_task} --template-loader - "
         f"--var {shlex.quote('user_words=' + json.dumps(BRIEF_WORDS))} "
         "--var 'what=Do route.' --var 'why=Operators need it.' "
+        f"{plan_words.goals_flags()} "
         f"--var 'acceptance_criteria=[\"{NEW_CRITERION}\"]' --no-interactive",
     )
     assert rendered.returncode == 0, rendered.stdout + rendered.stderr

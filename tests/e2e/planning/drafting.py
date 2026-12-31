@@ -83,6 +83,10 @@ def claim_record(words: Path) -> Path:
     return words.with_name(f"{words.stem}.claim.json")
 
 
+#: The jq call reading every task's `user_words` and `goals` answers out of a words file.
+TASK_ANSWERS = f"jq -e {shlex.quote('{user_words, goals: ' + json.dumps(plan_words.GOALS) + '}')}"
+
+
 def draft_words_commands(native: str, words: Path) -> list[str]:
     """The doubled planner reading the user's words from its own draft task, as that task
     says: its one JSON block saved at ``words``, its `user_words` at the task answers file."""
@@ -91,7 +95,7 @@ def draft_words_commands(native: str, words: Path) -> list[str]:
         f"{STORE} task show {draft_member(native)} --json --no-interactive "
         "| jq -r '.items[0].item.content' | sed -n '/^```json$/,/^```$/p' | sed '1d;$d' "
         f"> {shlex.quote(str(words))}",
-        f"jq -e '{{user_words}}' {shlex.quote(str(words))} > {task}",
+        f"{TASK_ANSWERS} {shlex.quote(str(words))} > {task}",
         # The planning project's claim of whose words they are, which the task says to copy.
         f'{STORE} project show "authoring:$({STORE} task show {draft_member(native)} --json '
         "--no-interactive | jq -r '.items[0].item.project')\" --json --no-interactive "
@@ -115,7 +119,7 @@ def fixed_words_commands(words: Path, session: str | None = None) -> list[str]:
     )
     return [
         f"printf %s {shlex.quote(json.dumps(block))} > {shlex.quote(str(words))}",
-        f"jq -e '{{user_words}}' {shlex.quote(str(words))} > {task}",
+        f"{TASK_ANSWERS} {shlex.quote(str(words))} > {task}",
         *claimed,
     ]
 
@@ -242,7 +246,8 @@ def design_commands(native: str) -> list[str]:
     return [
         f"{STORE} project graph {plan} --format json --group-by orchestrator.unit "
         f"--no-interactive > .design-graph.json",
-        f"answers=(--var what=W --var why=Y --var architecture=A --var 'units=[]' "
+        f"answers=(--var what=W --var why=Y {plan_words.goals_flags()} --var architecture=A "
+        f"--var 'units=[]' "
         f"--var 'acceptance_criteria=[\"Operators can poll the route.\"]' "
         f'--var "graph=$(cat .design-graph.json)"); '
         f"if {STORE} document show {report} --no-interactive >/dev/null 2>&1; then "

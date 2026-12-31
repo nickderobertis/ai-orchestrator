@@ -50,6 +50,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
+import plan_words
 import pytest
 from conftest import git
 from drafting import (
@@ -193,6 +194,7 @@ def _task_answers(node: str, what: str, native: str, *spikes: str) -> list[str]:
     return [
         f"what={what}",
         "why=Operators need it.",
+        *plan_words.goals_arguments()[1::2],
         f'acceptance_criteria=["A request-level test drives {node} end to end."]',
         f"spikes={spikes_answer(native, *spikes)}",
     ]
@@ -200,7 +202,12 @@ def _task_answers(node: str, what: str, native: str, *spikes: str) -> list[str]:
 
 def _spike_answers(definition: str) -> list[str]:
     """Every answer of the visual or health spike task, none of which mentions a report."""
-    return [f"what={definition}", f"why={SPIKE_WHY}", f"acceptance_criteria={SPIKE_CRITERIA}"]
+    return [
+        f"what={definition}",
+        f"why={SPIKE_WHY}",
+        *plan_words.goals_arguments()[1::2],
+        f"acceptance_criteria={SPIKE_CRITERIA}",
+    ]
 
 
 def _render(bench: Bench, template: str, verb: str, record: str, *answers: str) -> None:

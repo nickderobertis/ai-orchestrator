@@ -23,6 +23,8 @@ PLANNED_TASK_ANSWERS = (
     "  - quote: Give the service a health endpoint.\n"
     "what: Add a health endpoint to the service.\n"
     "why: Operators need to know the service is up before they route traffic to it.\n"
+    "goals:\n"
+    "  - Operators can tell whether the service is up.\n"
     "acceptance_criteria:\n"
     "  - The endpoint answers 200 while the service is serving.\n"
 )

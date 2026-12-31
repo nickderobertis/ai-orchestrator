@@ -151,7 +151,8 @@ def _second_design(bench_: Bench, plan: str, native: str) -> None:
         bench_,
         f"{RESOLVE} design-doc --json | {STORE} document create authoring --project {plan} "
         f"--id {native}-design-again --title 'Design again' --template-loader - "
-        "--var what=W --var why=Y --var architecture=A --var 'units=[]' "
+        f"--var what=W --var why=Y {plan_words.goals_flags()} --var architecture=A "
+        "--var 'units=[]' "
         "--var 'acceptance_criteria=[\"Operators can poll the route.\"]' "
         '--var \'graph={"nodes":[],"edges":[]}\' --no-interactive > /dev/null',
     )

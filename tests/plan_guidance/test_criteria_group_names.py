@@ -92,6 +92,7 @@ def rendered(tmp_path_factory: pytest.TempPathFactory) -> str:
             {
                 "what": "W.",
                 "why": "Y.",
+                "goals": ["G."],
                 "user_words": [{"quote": "Q."}],
                 "acceptance_criteria": [
                     "A judged one.",

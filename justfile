@@ -446,8 +446,10 @@ refresh-design plan destination="plans":
 # --until settled`, which waits through a spike's question to its manager and returns at
 # the run's ending. The launch redoes each spike
 # whose task changed since it ran, and `finalize` behind it, so a re-finish with nothing
-# changed dispatches nothing. Exit 0 when the run settled with every node done, or when the
-# plan has no spikes project; 1 when it ended otherwise; 2 when a read or the launch failed.
+# changed dispatches nothing. That launch accepts a task of an older template, so each open
+# spike's stored answers are first held to the current `plan-task`, and one stating no goals is
+# refused. Exit 0 when the run settled with every node done, or when the plan has no spikes
+# project; 1 when it ended otherwise; 2 when a read or the launch failed or a spike was refused.
 [group("planning")]
 [doc("Run a plan's spikes project to its ending, re-running the spikes whose tasks changed.")]
 spikes plan:
@@ -460,6 +462,16 @@ spikes plan:
         [ "$(jq -r '.failure.kind // empty' <<<"$shown" 2>/dev/null)" = no-such-item ] ||
             { echo "spikes: the plan store could not show $plan-spikes: ${shown:-nothing on stdout} $(cat "$said"); repair what it names, then retry" >&2; exit 2; }
         echo "no spikes project: $plan-spikes does not exist, so nothing runs"; exit 0; }
+    template=$(scripts/onepipeline.sh template resolve plan-task --json) &&
+        open=$(.venv/bin/onetaskgraph task list --source "${plan%%:*}" --project "$plan-spikes" --not-status "done" --not-status cancelled --all --json --no-interactive) &&
+        spikes=$(jq -er 'if (.errors // []) == [] then [.items[] | select(.item.metadata["onetaskgraph.template"].template == "onepipeline:plan-task") | .id] | join("\n") else error("the listing is partial: \(.errors)") end' <<<"$open") ||
+        { echo "spikes: the open spikes of $plan-spikes could not be read against the current plan-task template (the diagnostic is above); repair what it names, then retry" >&2; exit 2; }
+    while IFS= read -r spike; do
+        [ -n "$spike" ] || continue
+        answers=$(.venv/bin/onetaskgraph task answers "$spike" --json --no-interactive) &&
+            .venv/bin/onetaskgraph template validate --template-loader <(printf '%s' "$template") --answers - --no-interactive <<<"$answers" >/dev/null ||
+            { echo "spikes: $spike does not answer the current plan-task template (the refusal is above), so no spike of $plan-spikes ran; regenerate it, answering what the refusal names, with: onepipeline template resolve plan-task --json | onetaskgraph task render $spike --template-loader - --no-interactive --var 'goals=[\"<an outcome this spike must reach>\"]' and then run 'just finish-plan $plan'" >&2; exit 2; }
+    done <<<"$spikes"
     # A command step's environment names the planning or finishing run it is a step of, so the
     # spikes run is labelled as launched for that run, the label the browser nests it under.
     parent=()

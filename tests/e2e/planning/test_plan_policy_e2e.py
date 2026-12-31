@@ -182,6 +182,7 @@ def _task(
     answers: dict[str, object] = {
         "what": f"Do {node}.",
         "why": "Operators cannot tell whether the service is up.",
+        "goals": plan_words.GOALS,
         "user_words": plan_words.USER_WORDS,
         "acceptance_criteria": criteria,
         "meta__onepipeline.id": node,

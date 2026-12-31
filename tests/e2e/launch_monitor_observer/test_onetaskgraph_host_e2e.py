@@ -3241,6 +3241,7 @@ RENDERED_ANSWERS: dict[str, dict[str, object]] = {
         "user_words": plan_words.USER_WORDS,
         "what": "Add the paginated listing and the test that drives it.",
         "why": "An operator cannot see past the first screen of nodes.",
+        "goals": ["An operator can page through every node of a run."],
         "acceptance_criteria": [
             "The route accepts a valid request and rejects an invalid one.",
             "A request-level test drives the route end to end and covers both paths.",
@@ -3252,6 +3253,7 @@ RENDERED_ANSWERS: dict[str, dict[str, object]] = {
         "user_words": plan_words.USER_WORDS,
         "what": "Follow the stated cursor from the browser view.",
         "why": "The listing's cursor is worth nothing until something reads it.",
+        "goals": ["The view reaches every page of the listing."],
         "acceptance_criteria": [
             "The view pages on the stated cursor and reports a rejected one.",
             "A browser-level test drives both of those paths end to end.",
@@ -3741,6 +3743,7 @@ CHECKED_ANSWERS = {
     "user_words": plan_words.USER_WORDS,
     "what": "Add the health route and the test that drives it.",
     "why": "Operators cannot tell whether the service is up.",
+    "goals": plan_words.GOALS,
     "acceptance_criteria": ["A request-level test drives the route end to end."],
 }
 

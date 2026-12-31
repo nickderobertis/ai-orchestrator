@@ -52,6 +52,8 @@ CRITERIA_RULES = (
     "plan_criteria_require_realistic_proof",
 )
 WORDS = [{"quote": "Give the service a health route operators can poll."}]
+#: The goals each fixture task states.
+GOALS = ["Operators can poll the service to see that it is up."]
 MERGE_PATH = (
     "The fixture repository's merge path is its required `test` check, the job of that name in "
     "`.github/workflows/ci.yml`, which `just repos --audit-gate-coverage` reports for its base."
@@ -157,7 +159,11 @@ def _laid_out(tmp: Path, name: str) -> Path:
     answers = tmp / "answers.json"
     answers.write_text(
         json.dumps(
-            {"why": "Operators poll it to see the service is up.", "user_words": WORDS}
+            {
+                "why": "Operators poll it to see the service is up.",
+                "goals": GOALS,
+                "user_words": WORDS,
+            }
             | FIXTURES[name]
         ),
         encoding="utf-8",

@@ -2835,9 +2835,9 @@ layers resolve to as a loader document — a repository's
 `ONEPIPELINE_TEMPLATE_ROOT` names, else the engine's built-in — and the planner pipes it
 into `onetaskgraph task create <SOURCE> --template-loader - --no-interactive`, answering
 the template's variables with the record's fields on the same call. This host's template
-extends the engine's base and renders `## What`, `## Why`, `## Goals` where the task states
-any, `## Budgets` where it owns any, the base's one `## Acceptance criteria` — ending in one
-criterion derived from each budget the task adds or changes — the task's own
+extends the engine's base and renders `## What`, `## Why`, `## Goals` — at least one
+in every task — `## Budgets` where it owns any, the base's one `## Acceptance criteria` —
+ending in one criterion derived from each budget the task adds or changes — the task's own
 `## Additional info` where it has any, and then
 [`templates/dispatch-appendix.md`](../templates/dispatch-appendix.md) verbatim; each
 variable's `description` is where what that section is for is stated, and `onetaskgraph
@@ -2857,6 +2857,49 @@ fix. A manager running a render verb
 by hand passes `--no-interactive` too: the plan store prompts for an unanswered variable
 by default, which is a person's default at a terminal and the reason every automated path
 here passes the flag or runs with `ONETASKGRAPH_INTERACTIVE=false`.
+
+### Plans written before goals were required
+
+The plan store writes no task and no design document without at least one goal. What that
+means for a plan that already exists turns on whether it has been launched.
+
+**A launched plan keeps running and needs no new design approval.** Its run is not checked
+against the templates again, and neither is `just orchestrate --adopt`. A reviewed edit is: an
+`add`, `amend`, `retry` or `requeue` that leaves a node with a task stating no goals is
+refused by the plan reviewer, so an `amend` of an older task is refused until the task itself
+states one. Regenerate the task in its `authoring` copy as below, read its new text with
+`onetaskgraph task show <task> --json --no-interactive | jq -r '.items[0].item.content'`, and
+send that text as the node's `task`: in the replacement `node` of a `retry` for a running,
+failed or cancelled node, or for a pending one with a `cancel` and then a `requeue` whose
+`amend` carries it. A [fresh
+launch](repo-lifecycle.md#updating-a-plan-after-its-first-launch) of a plan launched before is
+refused until its open tasks are regenerated and reviewed again, and still asks for no design
+approval.
+
+**A plan reviewed earlier and never launched is refused at launch**, each open task named as
+`template changed since rendering` and the design approval as void. `just check-plan` refuses
+its `authoring` copy for the same tasks. Repair it there:
+
+1. Regenerate every open task with its goals. One that already states goals keeps them, so
+   leave its `--var` out:
+
+   ```sh
+   onetaskgraph task list --source authoring --project authoring:<project>
+   onepipeline template resolve plan-task --json \
+     | onetaskgraph task render <task> --template-loader - --no-interactive \
+         --var 'goals=["<an outcome this task must reach>"]'
+   ```
+
+2. `just finish-plan authoring:<project>` checks and reviews the plan again, rewrites its
+   design document with a Goals section, copies both to the board and asks the user to approve
+   the document.
+3. Once they approve, `just orchestrate plans:<project>`.
+
+**A spike drafted earlier is refused before it runs.** The `spikes` step of `just plan` and
+`just finish-plan` holds every open task of `<project>-spikes` to the current `plan-task`, so
+one stating no goals stops the plan before its review and approval, naming the task. Regenerate
+that task with the command of step 1, then run `just finish-plan authoring:<project>`. A spike
+already done is not refused.
 
 The task is visible to both the worker and judge, so its Acceptance criteria hold
 all detailed, change-specific requirements — and, since schema version 2, they are

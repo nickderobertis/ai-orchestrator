@@ -8,7 +8,7 @@ metadata:
   "orchestrator.unit": "Health endpoint"
   "onepipeline.repo_type": "team"
   "onepipeline.persona": "engineer"
-  "onetaskgraph.template": {"template":"onepipeline:plan-task","digest":"sha256:3cce1e5c04ca1a3f73c470fbd89e73a84b7ca24ae7b710456f01dd6000200f67","body_digest":"sha256:937bb9ff0ae8638ab2918c68b624251de961cea4374a90762367a37bd04a2ddb","answers_digest":"sha256:fb8d3a7f75e3b67be3109eefd29ca60a2dba429ba012fe16ee4bdda0ba466f05"}
+  "onetaskgraph.template": {"template":"onepipeline:plan-task","digest":"sha256:9ae74c1c23dd9d2942782844de4f66f60d04ddeed0fb6568565b894e9c1a4704","body_digest":"sha256:4e5b23be828157160efd66394ce5737efa1ce6dbcd2125725488626b53f8a375","answers_digest":"sha256:f8c49f5ffa41d51b73013fba74b2a7b738d90c581617f6077aa0200ab049e0e4"}
   "orchestrator.budgets": [{"basis":"estimate","check_runtime_seconds":3,"command":"python scripts/budgets/health_latency.py .budgets/health-requests.jsonl","direction":"max","evidence":"Estimate: the handler returns build metadata fixed at startup and reads no store, so its time is routing and serialization, a few milliseconds; 50 ms leaves headroom for a loaded test host.","file":"budgets.yaml","file_change":"add","id":"health-endpoint-p95-latency","inner_measure_reason":"","measure":"The 95th-percentile time a poller waits for `GET /health`, from the request sent to the response read through the service's real HTTP stack, over the requests the endpoint's request tests record; its analysis reports the median and the slowest request as its breakdown.","name":"Health endpoint p95 latency","repository":"github.com/nickderobertis/some-service","schema_version":2,"source":"telemetry","threshold":50,"unit":"ms","workload":"200 sequential `GET /health` requests against one service instance, the requests three monitoring probes polling every 10 s and a load balancer checking every 5 s make over about five minutes."}]
 ---
 ## What
@@ -28,6 +28,11 @@ the user's words. Raise such a conflict to the manager, and never settle it sile
 ## Why
 
 Operators currently learn a deploy is unhealthy from user reports, because nothing exposes build metadata to poll.
+
+## Goals
+
+- Operators can poll `GET /health` to learn whether an instance is up and which build and version it runs.
+- A poller gets its answer fast enough to check often: `health-endpoint-p95-latency`.
 
 ## Budgets
 
@@ -72,8 +77,9 @@ anyway. That is measured rather than estimated: one node in this workstream spen
 a diff-scoped run reports in two.
 
 **Read the lint rules for what you will change before you change it.** Before
-implementing, run `llmlint rules --files <the paths you expect to change>` in the
-repository you work in — or `llmlint rules --diff <base>` once you have changes — and work
+implementing, run `just lint-llm rules --files <the paths you expect to change>` in the
+repository you work in — or `just lint-llm rules --diff <base>` once you have changes —
+which runs that repository's own pinned llmlint rather than any copy on your PATH, and work
 to the rules it prints: they are the judged lint your change meets on its merge path, each
 with the description its judge reads, so a rule met on the first draft costs no round of
 findings later.
@@ -232,7 +238,6 @@ judged-tier runs raced and wasted a roll, which was harmless only by luck. Read 
 has stopped growing as two commands blocking each other before you read it as one command
 working.
 
-<!-- llmlint: ignore[contracts_have_one_source_or_a_drift_gate] The source of this contract is the engine that exports the variable, and it lands in the same run as this paragraph: there is no released copy to reconcile against yet, and this task is explicitly told not to go looking for one in an installed engine. `tests/test_dispatch_appendix.py` holds these four properties and no more, so the day the engine side is adopted the drift gate has an exact set to reconcile. -->
 **Write the files this dispatch needs under `ONEPIPELINE_NODE_SCRATCH_DIR`, rather than
 under a `/tmp` path you invented.** It is an absolute path to a directory that exists and
 is writable when the dispatch starts, is unique to this dispatch, and is not removed while
@@ -256,6 +261,9 @@ runner; it announces itself as an unrelated test failing. One command rules it o
     df -h /home .
 
 **If a rule looks wrong or misapplied, say so with evidence rather than editing it.**
+
+**Never read the `phi` domain's root, its key or the keyring outside a session cleared for
+that domain.**
 
 **One suppression policy, and this is the whole of it.** A site-scoped `ignore` directive
 is permitted where the rule is genuinely misapplied at that site **and** the directive
@@ -374,8 +382,8 @@ the tree clean, and report. Landing it is explicitly **not** yours to perform an
 part of your acceptance criteria. Two things are yours, and each only when this task's
 own `## Additional info` — its own words above these notes — says so:
 
-- **Only when the task's `## Additional info` says the change request may be published
-  early**: `onevcs publish "$ONEVCS_SESSION" --draft [--title T] [--body-file PATH]` opens
+- **Only when the task's `## Additional info` says the change request may be published early**:
+  `onevcs publish "$ONEVCS_SESSION" --draft [--title T] [--body-file PATH]` opens
   the session's change request as a draft, and a later `publish --draft` pushes new
   commits onto that same change request and never opens a second. Commit everything
   first — a dirty tree is committed for you, under a provenance you did not choose.
@@ -385,8 +393,8 @@ own `## Additional info` — its own words above these notes — says so:
   where it is. Never mark the draft ready yourself; after you finish, the lifecycle lifts
   it or keeps it as a draft for the user's review according to the repository's policy.
   `ONEVCS_SESSION` is in every lifecycle dispatch's environment.
-- **Only when the task's `## Additional info` authorizes a throwaway demonstration change
-  request**: after the draft is open, cut a branch from the session branch, commit the
+- **Only when the task's `## Additional info` authorizes a throwaway demonstration change request**:
+  after the draft is open, cut a branch from the session branch, commit the
   demonstration on it, push it with `git push -u origin <branch>`, open it with
   `gh pr create --draft --base <session branch> --head <branch> --title "DO NOT MERGE: …"`,
   capture the evidence — `gh pr view <n> --comments`, `gh pr checks <n>`, and `gh api`
@@ -512,7 +520,9 @@ budgets:
   threshold: 50
   unit: ms
   workload: 200 sequential `GET /health` requests against one service instance, the requests three monitoring probes polling every 10 s and a load balancer checking every 5 s make over about five minutes.
-goals: []
+goals:
+- Operators can poll `GET /health` to learn whether an instance is up and which build and version it runs.
+- 'A poller gets its answer fast enough to check often: `health-endpoint-p95-latency`.'
 spikes: []
 user_words:
 - quote: Give the service a health endpoint operators can poll for its build and version.

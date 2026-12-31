@@ -3,7 +3,7 @@ title: 'Design: health-endpoint'
 project: health-endpoint
 metadata:
   onetaskgraph.origin: orchestrator-record-staging:5697e51426246121fbc2486ca79881d3fbc11590f7b984c7514a0c1b5100a474
-  "onetaskgraph.template": {"template":"onepipeline:design-doc","digest":"sha256:ff54a57adaf34a907e3ae341d854d4b7bcd7ed66db852a7d989c64b43b2d401e","body_digest":"sha256:c0c1ed7b0aea9d95e4c6425145aed06d8870b2857958621310fd040d3941a8e2","answers_digest":"sha256:2300d7ec88cd837749fba372a4836fd260b040fbf9eac9cc51bf987d8e562a82"}
+  "onetaskgraph.template": {"template":"onepipeline:design-doc","digest":"sha256:9af173eb86997293f73fb3541cba2a235a1ed99432794d2d3357f607e63df055","body_digest":"sha256:17bdac1a8161008ce13f41a1aeeb2634eb18f851b0c7922b13f2058a65b5b336","answers_digest":"sha256:48bd31a7e5f98e82c40d5843b23cab98677e3e3af8691c75afc3aab8f0fb4a2f"}
 ---
 ## What
 
@@ -14,6 +14,11 @@ reading logs.
 
 Operators have no cheap way to answer "is it running". They read logs or open a shell,
 which is slow at the moment it matters most.
+
+## Goals
+
+- Operators can poll `GET /health` to learn whether an instance is up and which build and version it runs.
+- A poller gets its answer fast enough to check often: `health-endpoint-p95-latency`.
 
 ## Architecture
 
@@ -68,8 +73,12 @@ The route is served by the service itself, with no new process or store.
 
 ## Acceptance criteria
 
+### Judge-verified
+
 - Polling the endpoint says whether the service is up.
 - Tests drive real requests rather than asserting on internal state.
+
+### Merge-path-verified
 
 ## Planned tasks
 
@@ -109,7 +118,9 @@ budgets:
   workload: 200 sequential `GET /health` requests against one service instance, the requests three monitoring probes polling every 10 s and a load balancer checking every 5 s make over about five minutes.
 dag_image: ''
 delivers: {}
-goals: []
+goals:
+- Operators can poll `GET /health` to learn whether an instance is up and which build and version it runs.
+- 'A poller gets its answer fast enough to check often: `health-endpoint-p95-latency`.'
 graph: {}
 plan_budgets:
   checklist:
