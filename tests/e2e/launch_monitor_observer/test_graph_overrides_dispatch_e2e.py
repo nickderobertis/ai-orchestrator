@@ -44,8 +44,8 @@ import pytest
 from fake_backend import TURN_GATE_ENV, TURN_GATE_REACHED, TURN_GATE_RELEASED, WORKER_REPLY
 from project_fixtures import project_from_plan
 from test_orchestrate_launch_e2e import _environment as _launched_environment
+from waits import patient_replies, until
 from waits import timeout as e2e_timeout
-from waits import until
 
 from orchestrator.root import REPO_ROOT
 
@@ -214,6 +214,7 @@ def test_plan_sets_and_both_live_edits_reach_the_next_dispatch_and_not_the_runni
     run_id = "graph-overrides-live"
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment = _launched_environment(tmp_path, oneharness_bin, session=f"e2e-{run_id}")
+    environment.update(patient_replies())
     gate = tmp_path / "turn-gate"
     gate.mkdir()
     environment[TURN_GATE_ENV] = str(gate)

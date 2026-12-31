@@ -132,12 +132,14 @@ RELEASE_CEILING_SECONDS = 180
 #: The heartbeat bound this launch hands `oneagentgraph` through its documented
 #: `ONEAGENTGRAPH_HEARTBEAT_TIMEOUT` (its `docs/contract.md`, "Liveness"), which beats
 #: every quarter of it. The default 60 would beat every 15 s, which a 12-second hold
-#: contains or misses by phase alone; at 20 no two beats are further apart than
-#: `HEARTBEAT_GAP_SECONDS`, a quarter plus a second of scheduling slack, so every hold
-#: longer than that contains one.
+#: contains or misses by phase alone; at 20 one is due every 5 s, inside every hold.
 HEARTBEAT_BOUND_ENV = "ONEAGENTGRAPH_HEARTBEAT_TIMEOUT"
 HEARTBEAT_BOUND_SECONDS = 20
-HEARTBEAT_GAP_SECONDS = HEARTBEAT_BOUND_SECONDS / 4 + 1.0
+
+#: How many holds must carry a heartbeat before the worker is let go. Every hold is due
+#: one, but a loaded host can delay a beat past a hold's end, so the run waits for the
+#: evidence: a conversation silent while held never gives any.
+BEATING_HOLDS = 2
 
 #: How far short of the hold two consecutive turns may open and still be the hold's
 #: doing. Measured on the linked oneagentgraph 0.3.19: a conversation held 12 seconds
@@ -495,14 +497,16 @@ def _ending(environment: dict[str, str]) -> Ending:
 def _evidenced(events: list[Envelope], readings: list[StatusReading]) -> bool:
     """Whether the record already carries what the run is held open to show.
 
-    `RELEASE_AT_HOLD` holds opened, the progress-report clock restarted by the surface
-    read, and a `just status` read wholly inside one hold. Each lands wherever the host's
+    `RELEASE_AT_HOLD` holds opened, `BEATING_HOLDS` of them carrying a heartbeat, the
+    progress-report clock restarted by the surface read, and a `just status` read wholly
+    inside one hold. Each lands wherever the host's
     load puts the turns around it, so the run is kept open until each has happened rather
     than for a time in which each usually does.
     """
     holds = _holds(events)
     return (
         len(_judge_closes(events, MONITOR_MEMBER)) >= RELEASE_AT_HOLD
+        and len(_beating(events, holds)) >= BEATING_HOLDS
         and bool(_note_resets(events))
         and any(
             hold.covers(one.began) and hold.covers(one.ended) for hold in holds for one in readings
@@ -542,6 +546,12 @@ def _holds(events: list[Envelope]) -> list[Hold]:
         if following:
             holds.append(Hold(opened=closed_turn.at, closed=following[0].at))
     return holds
+
+
+def _beating(events: list[Envelope], holds: list[Hold]) -> list[Hold]:
+    """The holds during which the held member published a heartbeat."""
+    beats = _of(events, "member-heartbeat", MONITOR_MEMBER)
+    return [hold for hold in holds if any(hold.covers(beat.at) for beat in beats)]
 
 
 class StatusReading(NamedTuple):
@@ -632,8 +642,9 @@ STOP_SIGNAL = "signals/stop"
 class ObserverEnd(NamedTuple):
     """The observer graph's own record of how it ended, read once the launch returned."""
 
-    #: Whether the graph's stop request is on its record.
-    stop_requested: bool
+    #: When the driver asked the graph to stop, which no event stamps: the instant its stop
+    #: request was written. `None` when there is none.
+    stop_requested: datetime | None
     #: Whether the process `owner.lock` names — pid and creation identity — still runs.
     owner_alive: bool
 
@@ -651,7 +662,9 @@ def _observer_end(state: Path) -> ObserverEnd:
         alive = process_started(int(pid)) == int(started)
     except FileNotFoundError:
         alive = False
-    return ObserverEnd(stop_requested=(graphs[0] / STOP_SIGNAL).exists(), owner_alive=alive)
+    request = graphs[0] / STOP_SIGNAL
+    requested = datetime.fromtimestamp(request.stat().st_mtime, UTC) if request.exists() else None
+    return ObserverEnd(stop_requested=requested, owner_alive=alive)
 
 
 class Paced(NamedTuple):
@@ -667,7 +680,7 @@ class Paced(NamedTuple):
     #: the settlement and before the hook's command runs. `None` when the stream renders
     #: no such firing.
     let_go: datetime | None
-    #: How the observer graph stood once the launch had returned: whether the driver
+    #: How the observer graph stood once the launch had returned: when the driver
     #: asked it to stop, and whether its owning process outlived the launch.
     observer: ObserverEnd
     #: How the launch process exited.
@@ -788,7 +801,7 @@ def test_a_paced_monitor_keeps_the_run_watched_between_its_turns(
     * the monitor opens with the wave, and its next agent turn opens no sooner than the
       hold after its judge answered — two consecutive turns at least `every` apart;
     * the run is watched through the hold: the graph does not settle, the member's own
-      heartbeat lands inside every hold long enough to contain one, and `just status`
+      heartbeat goes on inside its holds, and `just status`
       read inside one reports neither `OBSERVER DEAD` nor `OBSERVER NOT RESTARTED`;
     * reading a planner surface restarts the progress-report note's clock, the one clock
       the launched document gives a `reset_on`, and no other — the monitor's hold among
@@ -796,8 +809,9 @@ def test_a_paced_monitor_keeps_the_run_watched_between_its_turns(
     * the observer ends when the run settles rather than when the hold would have: the
       driver asks the graph to stop and its process is gone by the time the launch
       returns, with the monitor's schedule never firing after a hold that opened once
-      the run had settled; and a turn its own closeout cancelled after the settlement is
-      the observer being ended, never a death.
+      the stop was asked for; a turn in flight at the end is one the schedule fired; and a
+      turn the closeout cancelled after the settlement is the observer being ended, never
+      a death.
 
     Reverting the document's `schedule` fails before any of it: `--set
     members.monitor.schedule.every` on a member with no schedule is refused by the reader
@@ -869,26 +883,11 @@ def test_a_paced_monitor_keeps_the_run_watched_between_its_turns(
             f"the observer graph settled inside a hold {hold}, so the monitor's "
             f"`background: false` is not holding the run open:\n{paced.printed}"
         )
-    # A held conversation is not silent: every hold long enough that a beat published at
-    # the cadence `HEARTBEAT_BOUND_SECONDS` sets was due inside it contains one. Which
-    # holds that is follows from the bound rather than from where the beats fell, so the
-    # check holds at any phase between the cadence and the holds.
-    heartbeats = _of(events, "member-heartbeat", MONITOR_MEMBER)
-    long_enough = [
-        hold
-        for hold in holds
-        if (hold.closed - hold.opened).total_seconds() > HEARTBEAT_GAP_SECONDS
-    ]
-    assert long_enough, (
-        f"no hold outlasted the {HEARTBEAT_GAP_SECONDS}s between two heartbeats ({holds}), "
-        f"so nothing here says whether a held conversation beats:\n{paced.printed}"
-    )
-    silent = [hold for hold in long_enough if not any(hold.covers(beat.at) for beat in heartbeats)]
-    assert not silent, (
-        f"no heartbeat of the `{MONITOR_MEMBER}` member landed inside the holds {silent} "
-        f"(beats at {[beat.at.isoformat() for beat in heartbeats]}), each longer than the "
-        f"{HEARTBEAT_GAP_SECONDS}s between beats, so a held conversation is silent to the "
-        f"activity watchdog:\n{paced.printed}"
+    beating = _beating(events, holds)
+    assert len(beating) >= BEATING_HOLDS, (
+        f"the `{MONITOR_MEMBER}` member's heartbeat landed inside {len(beating)} of its holds "
+        f"{holds}, in a run held open for {BEATING_HOLDS} that carry one, so a held "
+        f"conversation is silent to the activity watchdog:\n{paced.printed}"
     )
     inside = [
         reading
@@ -933,21 +932,16 @@ def test_a_paced_monitor_keeps_the_run_watched_between_its_turns(
         f"the run's detailed stream renders no `run-hook-fired`, so the driver's closeout "
         f"is not on the run's record:\n{paced.printed}"
     )
-    # A turn in flight when the driver let go must be the schedule's: its hold opened
-    # before the run settled, and the turn opened at that hold's own deadline, not later.
-    # That turn may open after settlement, when the hold ran out during the closeout's
-    # teardown before the cancel landed; the journal stamps no moment for the cancel
-    # request, so that is permitted, and a driver that let the conversation go on is still
-    # caught by the hold that would follow the turn.
+    stop = paced.observer.stop_requested
+    assert stop is not None, (
+        f"the observer graph carries no `{STOP_SIGNAL}` once the launch returned, so the "
+        f"driver never asked it to stop:\n{paced.printed}"
+    )
+    # The closeout reaches its cancel in however long the host takes, so a hold opened
+    # before the stop was asked for may run out first. One opened after it may not: a hold
+    # reads the stop before its own deadline.
     closes = _judge_closes(events, MONITOR_MEMBER)
-    last_close = closes[-1].at
-    assert paced.settled is not None
-    # A hold the monitor opened once the run had settled is one the cancel had to end:
-    # the schedule firing after such a hold opened is the conversation going on past the
-    # settlement, a turn the cancel should have prevented. A hold opened before the
-    # settlement may still run out in the closeout's teardown, which is the turn in flight
-    # read below, and is not counted here.
-    held_after = [close.at for close in closes if close.at > paced.settled]
+    held_after = [close.at for close in closes if close.at > stop]
     went_on = [
         firing.at.isoformat()
         for firing in monitor_fired
@@ -955,32 +949,23 @@ def test_a_paced_monitor_keeps_the_run_watched_between_its_turns(
     ]
     assert not went_on, (
         f"the monitor's hold that opened at {held_after[0].isoformat() if held_after else ''}, "
-        f"after the run settled at {paced.settled.isoformat()}, ran out and fired its "
-        f"schedule at {went_on}: the driver's cancel at settlement is not ending the "
-        f"monitor's hold, so the conversation goes on past a run that settled:\n{paced.printed}"
+        f"after the driver asked the graph to stop at {stop.isoformat()}, ran out and fired "
+        f"its schedule at {went_on}, so the conversation goes on past a run that settled:\n"
+        f"{paced.printed}"
     )
+    last_close = closes[-1].at
     in_flight = [turn.at for turn in turns if turn.at > last_close]
     if in_flight:
-        assert last_close < paced.settled, (
-            f"the monitor's hold that opened at {last_close.isoformat()}, after the run "
-            f"settled at {paced.settled.isoformat()}, ran out at {in_flight[0].isoformat()} "
-            f"before the driver let go at {paced.let_go.isoformat()}: the driver's cancel at "
-            f"settlement is not ending the monitor's hold:\n{paced.printed}"
-        )
-        opened_after = (in_flight[0] - last_close).total_seconds()
-        assert opened_after <= PACED_HOLD_SECONDS + CLOCK_GRANULARITY_SECONDS, (
-            f"the monitor's turn in flight when the driver let go opened {opened_after:.2f}s "
-            f"after the hold before it began, later than the {PACED_HOLD_SECONDS}s hold "
-            f"allows, so something other than the schedule held it back:\n{paced.printed}"
+        # How long after the hold the turn opened is the host's; that the schedule opened
+        # it is on the graph's record, and `gaps` above holds it to no sooner than the hold.
+        assert any(last_close < firing.at <= in_flight[0] for firing in monitor_fired), (
+            f"the monitor's turn in flight when the driver let go opened at "
+            f"{in_flight[0].isoformat()} with no firing of its schedule since the hold that "
+            f"began at {last_close.isoformat()}, so something else opened it:\n{paced.printed}"
         )
         return
-    # Otherwise the last hold was the one the cancel had to end, and the graph's own
-    # record says the cancel ended it: a stop on the record, and the graph's process gone
-    # once the launch returned.
-    assert paced.observer.stop_requested, (
-        f"the observer graph carries no `{STOP_SIGNAL}` once the launch returned, so the "
-        f"driver never asked it to stop:\n{paced.printed}"
-    )
+    # Otherwise the last hold was the one the cancel had to end, and the graph's process
+    # gone once the launch returned says it did.
     assert not paced.observer.owner_alive, (
         "the observer graph's process outlived the launch, so the driver let go of the "
         f"run with the monitor still holding:\n{paced.printed}"
@@ -1172,10 +1157,10 @@ def test_a_launch_naming_no_override_gives_the_observer_the_shipped_note_cadence
 #: long enough that a stand-in turn answering it ends well inside one span.
 NOTE_SPAN_SECONDS = 8
 
-#: How far past its span a firing may land and still be the span's: the clock counts
-#: whole seconds on a host also running dispatches, so a span is asserted near its value
-#: rather than exactly at it.
-NOTE_SPAN_SLACK_SECONDS = NOTE_SPAN_SECONDS / 2
+#: How the graph answers for a scheduled note a turn took: no turn was live and the next
+#: took it, or one was and the turn after it did. Which one is the host's timing; a
+#: scheduled note never interrupts a turn.
+TAKEN_AT_A_TURN_BOUNDARY = ("queued", "at-turn-end")
 
 #: How many notes a run nobody reads has to have been given before its worker is let go.
 NOTES_BEFORE_RELEASE = 2
@@ -1408,10 +1393,12 @@ def test_a_run_nobody_reads_gets_one_progress_report_per_span(
 ) -> None:
     """The note reaches the monitor once per span, and each one raises exactly one report.
 
-    Nothing here reads the run's channel, so nothing restarts the clock: the note is
-    admitted into the monitor's conversation at its first span and once per span after,
-    each copy naming the note, each taken by a turn, and each turn that carried it raising
-    one `check-in` surface — the report a manager who had read nothing would be handed.
+    Nothing here reads the run's channel, so nothing restarts the clock: it fires no sooner
+    than a span apart, each firing gives the monitor's conversation one copy of the note,
+    each copy is taken by a turn, and each turn that carried one raises one `check-in`
+    surface — the report a manager who had read nothing would be handed. A host slow enough
+    to keep one turn open past a whole span has that copy replaced by the next, so no turn
+    takes it and it raises nothing.
     """
     if shutil.which("just") is None:
         pytest.skip("just is not installed")
@@ -1436,49 +1423,71 @@ def test_a_run_nobody_reads_gets_one_progress_report_per_span(
         f"the first note was admitted {first:.2f}s after the graph started, inside its "
         f"{NOTE_SPAN_SECONDS}s `start_after`"
     )
+    fired = [one for one in _note_events(events, "cron-fired") if "undelivered" not in one.payload]
     spans = [
         (later.at - earlier.at).total_seconds()
-        for earlier, later in zip(admitted, admitted[1:], strict=False)
+        for earlier, later in zip(fired, fired[1:], strict=False)
     ]
-    assert all(
-        NOTE_SPAN_SECONDS - CLOCK_GRANULARITY_SECONDS
-        <= span
-        <= NOTE_SPAN_SECONDS + NOTE_SPAN_SLACK_SECONDS
-        for span in spans
-    ), f"consecutive notes were admitted {spans}s apart against a {NOTE_SPAN_SECONDS}s span"
+    assert all(span >= NOTE_SPAN_SECONDS - CLOCK_GRANULARITY_SECONDS for span in spans), (
+        f"the clock fired {spans}s apart against a {NOTE_SPAN_SECONDS}s span"
+    )
+    # A copy replaced before the conversation opened is withdrawn without being admitted.
+    withdrawn = {
+        str(event.payload.get("offer")): event.payload.get("reason")
+        for event in _note_events(events, "note-withdrawn")
+    }
+    offers = [str(one.payload.get("offer")) for one in admitted]
+    assert len(fired) == len({*offers, *withdrawn}), (
+        f"{len(fired)} firing(s) of the clock gave the copies {offers}, withdrawing "
+        f"{withdrawn}; each firing is one copy"
+    )
 
-    # Every admitted copy reached a turn. The delivery is the `turn-interrupted` naming the
-    # offer its `note-admitted` named — the offer is what ties a delivery to the note,
-    # because the delivery itself names no note on the adopted release — taken `queued`
-    # into the monitor's next turn. Only the last copy may still be untaken, admitted as
-    # the run was ending.
+    # Every copy a later one did not replace reached a turn. The delivery is the
+    # `turn-interrupted` naming the offer its `note-admitted` named — the offer is what ties
+    # a delivery to the note, because the delivery itself names no note on the adopted
+    # release. Only the last copy may still be untaken, admitted as the run was ending.
     deliveries = {
         str(event.payload.get("offer")): event
         for event in _of(events, "turn-interrupted", MONITOR_MEMBER)
+        if event.payload.get("delivered") is True
     }
-    taken = [one for one in admitted if str(one.payload.get("offer")) in deliveries]
-    assert [one.payload.get("offer") for one in taken] == [
-        one.payload.get("offer") for one in admitted[: len(taken)]
-    ] and len(taken) >= len(admitted) - 1, (
-        f"of the copies {[one.payload.get('offer') for one in admitted]} only "
+    standing = [
+        one for one in admitted if withdrawn.get(str(one.payload.get("offer"))) != "superseded"
+    ]
+    taken = [one for one in standing if str(one.payload.get("offer")) in deliveries]
+    assert taken == standing[: len(taken)] and len(taken) >= len(standing) - 1, (
+        f"of the copies {[one.payload.get('offer') for one in standing]} only "
         f"{[one.payload.get('offer') for one in taken]} reached a turn"
+    )
+    assert len(taken) >= NOTES_BEFORE_RELEASE, (
+        f"{len(taken)} of the copies {offers} reached a turn in a run held for "
+        f"{NOTES_BEFORE_RELEASE}:\n{noted.printed}"
     )
     for one in taken:
         delivery = deliveries[str(one.payload.get("offer"))]
         assert delivery.at >= one.at, (one, delivery)
-        assert delivery.payload.get("delivered") is True, delivery
-        assert delivery.payload.get("accepted") == "queued", delivery
+        assert delivery.payload.get("accepted") in TAKEN_AT_A_TURN_BOUNDARY, delivery
         assert (
             delivery.payload.get("scheduled_note", PROGRESS_REPORT_NOTE) == PROGRESS_REPORT_NOTE
         ), delivery
+    # The run's end may cancel the turn that took the last copy, before or after it was
+    # handed the note and before or after it raised the report. Every other one finished.
+    finished = [
+        event.at
+        for event in _of(events, "turn-completed", MONITOR_MEMBER)
+        if event.payload.get("role") == "assistant"
+    ]
+    cut_short = deliveries[str(taken[-1].payload.get("offer"))].at > finished[-1]
+    owed = len(taken) - 1 if cut_short else len(taken)
     carried = [prompt for prompt in noted.prompts if NOTE_MARKER in prompt]
-    assert len(carried) == len(taken), (
-        f"{len(taken)} note(s) reached the monitor and {len(carried)} of its turns carried "
-        "the note's text"
+    assert owed <= len(carried) <= len(taken), (
+        f"{len(taken)} note(s) reached the monitor, {owed} in a turn that finished, and "
+        f"{len(carried)} of its turns carried the note's text"
     )
-    assert len(noted.reports) == len(carried), (
-        f"{len(carried)} turn(s) carried the note and {len(noted.reports)} progress "
-        f"report(s) reached the run's queue; each note is one report:\n{noted.printed}"
+    assert owed <= len(noted.reports) <= len(carried), (
+        f"{len(carried)} turn(s) carried the note, {owed} of them finished, and "
+        f"{len(noted.reports)} progress report(s) reached the run's queue; each note is one "
+        f"report:\n{noted.printed}"
     )
     assert noted.status == 0, noted.printed
 

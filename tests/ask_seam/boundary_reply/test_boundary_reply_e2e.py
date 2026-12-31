@@ -51,7 +51,7 @@ import yaml
 from nx_workspace import share_this_checkouts_install
 from planner_channel import BUS_CONFIG
 from project_fixtures import helper, register_stand_in
-from waits import deadline
+from waits import deadline, patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT as TRACKED_ROOT
@@ -73,7 +73,6 @@ INHERITED_ENVIRONMENT = (
     "ONEPIPELINE_LAUNCHER_SESSION",
     "ONEPIPELINE_RUN_ID",
     "ONEPIPELINE_CHANNEL_ASKER",
-    "ONEPIPELINE_REPLY_TIMEOUT_SECONDS",
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_SESSION_ID",
     "CODEX_THREAD_ID",
@@ -176,6 +175,7 @@ def _environment(tmp_path: Path) -> dict[str, str]:
     for origin in (PUBLIC_REPOSITORY, PRIVATE_REPOSITORY):
         register_stand_in(home, origin, tmp_path / "stand-ins" / origin.replace("/", "-"))
     environment["CLAUDE_CODE_SESSION_ID"] = LAUNCHING_SESSION
+    environment.update(patient_replies())
     environment["ONEPIPELINE_RUNS_DIR"] = str(tmp_path / "runs")
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment["ONEAGENTGRAPH_ONEHARNESS_BIN"] = str(FAKE_BACKEND)

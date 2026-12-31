@@ -51,6 +51,7 @@ from nx_workspace import (
 )
 from project_fixtures import helper
 from scratch_identity import registered
+from waits import patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -161,6 +162,7 @@ def bench(
     runs, board = tmp / "runs", tmp / BOARD
     board.mkdir()
     environment["CLAUDE_CODE_SESSION_ID"] = session
+    environment.update(patient_replies())
     environment["ONEPIPELINE_RUNS_DIR"] = str(runs)
     # The bench's own history store: where its manager's words are recorded (`brief`
     # records each quote it writes through the committed hook) and what the engine checks

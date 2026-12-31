@@ -40,6 +40,7 @@ import short_state
 import user_turns
 from planner_channel import BUS_CONFIG, just, next_surface_record
 from project_fixtures import helper, project_from_plan
+from waits import patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -90,6 +91,7 @@ def _environment(tmp_path: Path) -> dict[str, str]:
     for name in INHERITED_ENVIRONMENT:
         environment.pop(name, None)
     environment["CLAUDE_CODE_SESSION_ID"] = LAUNCHING_SESSION
+    environment.update(patient_replies())
     environment["ONEPIPELINE_RUNS_DIR"] = str(tmp_path / "runs")
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment["ONEAGENTGRAPH_ONEHARNESS_BIN"] = str(helper("fake_backend.py"))

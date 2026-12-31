@@ -49,6 +49,7 @@ from test_orchestrate_launch_e2e import (
     _node,
 )
 from test_orchestrate_launch_e2e import _environment as _launched_environment
+from waits import patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -187,6 +188,7 @@ def paused(tmp_path: Path, oneharness_bin: str) -> Iterator[PausedRun]:
     # journey here doubles it.
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment = _launched_environment(tmp_path, oneharness_bin, session=LAUNCHING_SESSION)
+    environment.update(patient_replies())
     # The judged review the plan-edit hook spends on the added node's task.
     # llmlint: ignore[e2e_not_mocked] Only the paid provider's answer is scripted.
     environment["FAKE_CODEX_ANSWERS"] = json.dumps([json.dumps(PASSING_VERDICT)])

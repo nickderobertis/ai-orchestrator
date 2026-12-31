@@ -73,7 +73,7 @@ import short_state
 from fake_backend import TURN_GATE_ENV, TURN_GATE_REACHED, TURN_GATE_RELEASED
 from planner_channel import BUS_CONFIG, next_surface_record, reply, ruling
 from project_fixtures import helper, project_from_plan
-from waits import deadline, until
+from waits import REPLY_TIMEOUT_ENV, deadline, patient_replies, until
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -106,14 +106,12 @@ LAUNCHING_SESSION = "e2e-channel-reply"
 
 #: Every name a launcher identity reaches `scripts/onepipeline.sh` through, plus the run
 #: and the asker the enclosing dispatch belongs to — which `scripts/ask-manager.sh` reads,
-#: so a journey that did not clear them would be asking the *outer* run's channel — and
-#: the reply wait, which only the journey about it sets.
+#: so a journey that did not clear them would be asking the *outer* run's channel.
 INHERITED_ENVIRONMENT = (
     "ONEPIPELINE_LAUNCHER",
     "ONEPIPELINE_LAUNCHER_SESSION",
     "ONEPIPELINE_RUN_ID",
     "ONEPIPELINE_CHANNEL_ASKER",
-    "ONEPIPELINE_REPLY_TIMEOUT_SECONDS",
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_SESSION_ID",
     "CODEX_THREAD_ID",
@@ -167,6 +165,7 @@ def _environment(tmp_path: Path) -> dict[str, str]:
         environment.pop(name, None)
     environment.pop("VIRTUAL_ENV", None)
     environment["CLAUDE_CODE_SESSION_ID"] = LAUNCHING_SESSION
+    environment.update(patient_replies())
     environment["ONEPIPELINE_RUNS_DIR"] = str(tmp_path / "runs")
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.
     environment["ONEAGENTGRAPH_ONEHARNESS_BIN"] = str(FAKE_BACKEND)
@@ -935,15 +934,10 @@ def test_a_note_waits_only_behind_its_own_receiver_and_its_deadline_hands_it_to_
     naming it. The carried note, composed into no dispatch yet, is then taken back
     by a `withdraw-note`, from the carried notes.
     """
-    short = {
-        **delivering.environment,
-        "ONEPIPELINE_REPLY_TIMEOUT_SECONDS": str(SHORT_REPLY_TIMEOUT_SECONDS),
-    }
     outstanding = _receipt(
         _send(
             delivering,
             {"version": 3, "commands": [_note(HELD_NODE, f"outstanding, {SUITE}")]},
-            environment=short,
         )
     )
     assert outstanding["state"] == "applied", outstanding
@@ -1044,7 +1038,7 @@ def test_an_edit_the_driver_has_not_reconciled_in_time_is_reported_queued(
     """
     environment = {
         **delivering.environment,
-        "ONEPIPELINE_REPLY_TIMEOUT_SECONDS": str(SHORT_REPLY_TIMEOUT_SECONDS),
+        REPLY_TIMEOUT_ENV: str(SHORT_REPLY_TIMEOUT_SECONDS),
     }
     commands = _records(delivering, "commands")
     said = f"a note no reconciler has read, {SUITE}"

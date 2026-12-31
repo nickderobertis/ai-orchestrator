@@ -64,6 +64,7 @@ from fake_backend import (
 )
 from planner_channel import next_surface_record
 from project_fixtures import helper, project_from_plan
+from waits import patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -179,6 +180,7 @@ def _launch(
     for name in INHERITED_ENVIRONMENT:
         environment.pop(name, None)
     environment["CLAUDE_CODE_SESSION_ID"] = LAUNCHING_SESSION
+    environment.update(patient_replies())
     environment["ONEPIPELINE_RUNS_DIR"] = str(tmp_path / "runs")
     environment["XDG_STATE_HOME"] = str(short_state.state_home(tmp_path))
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.

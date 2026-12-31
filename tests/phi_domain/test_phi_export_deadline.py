@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NewType, TypedDict
+from typing import Any, NewType, TypedDict
 
 import pytest
 from phi_host import (
@@ -48,8 +48,10 @@ DEADLINE = re.compile(
     re.MULTILINE,
 )
 
-#: The scaled journey, in seconds. Three waits outlast a deadline one limit short whatever
-#: the host adds, and leave the full deadline nearly five seconds for the other steps.
+#: The scaled journey, in seconds. Three waits alone outlast a deadline one limit short, its
+#: allowance included, so that export is stopped whatever the host adds; they fit inside
+#: three limits, so the covering deadline keeps its whole allowance, the declared one, for
+#: the other steps.
 SCALED_LIMIT = 5
 SCALED_ALLOWANCE = 4
 SCALED_WAIT = 4.7
@@ -84,6 +86,13 @@ class World:
     host: PhiHost
     history_id: HistoryId
     base: BaseCommit
+
+
+@dataclass(frozen=True)
+class SlowExport:
+    ran: subprocess.CompletedProcess[str]
+    #: The scans that finished, as the stand-in recorded them.
+    scans: list[dict[str, Any]]  # `Any` is `PhiHost.anonymizer_calls`' own record type
 
 
 @pytest.fixture(scope="module")
@@ -131,6 +140,11 @@ def _verdicts(ran: subprocess.CompletedProcess[str]) -> dict[str, str]:
     return {check["name"]: check["verdict"] for check in report["checks"]}
 
 
+def _detector_runs(scans: list[dict[str, Any]]) -> int:
+    """The detector runs one export made in sequence: the script waits for each scan."""
+    return sum(detector_runs_in_sequence(scan["inputs"]["workflow"]) for scan in scans)
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_each_deadline_covers_every_detector_run_and_the_allowance(world: World, kind: str) -> None:
     (stated,) = [entry for entry in DEADLINE.finditer(IDENTITIES) if entry["kind"] == kind]
@@ -142,8 +156,7 @@ def test_each_deadline_covers_every_detector_run_and_the_allowance(world: World,
 
     assert _verdicts(ran)["deidentify"] == "pass", ran.stderr
     scans = world.host.anonymizer_calls()[before:]
-    # The script waits for each scan before it starts the next.
-    runs = sum(detector_runs_in_sequence(scan["inputs"]["workflow"]) for scan in scans)
+    runs = _detector_runs(scans)
     (limit,) = {
         int(scan["argv"][scan["argv"].index("--plugins-timeout-secs") + 1]) for scan in scans
     }
@@ -169,12 +182,14 @@ def test_a_clean_slow_export_passes_only_under_a_deadline_covering_every_scan(
         encoding="utf-8",
     )
     (stated,) = [entry for entry in DEADLINE.finditer(IDENTITIES) if entry["kind"] == "branch"]
-    before = len(host.anonymizer_calls())
+    every_run = int(stated["runs"])
+    covering = every_run * SCALED_LIMIT + int(stated["allowance"])
+    one_run_short = (every_run - 1) * SCALED_LIMIT + SCALED_ALLOWANCE
 
-    def export_covering(runs: int) -> subprocess.CompletedProcess[str]:
+    def export_under(deadline: int) -> SlowExport:
         rendered = host.identities.read_text(encoding="utf-8")
-        deadline = runs * SCALED_LIMIT + SCALED_ALLOWANCE
-        config = host.checkout / f"oneharness.deadline-{runs}.toml"
+        config = host.checkout / f"oneharness.deadline-{deadline}.toml"
+        record = host.records / f"oneanonymizer.deadline-{deadline}.jsonl"
         config.write_text(
             rendered.replace(
                 stated[0],
@@ -183,23 +198,30 @@ def test_a_clean_slow_export_passes_only_under_a_deadline_covering_every_scan(
             encoding="utf-8",
         )
         request: ExportRequest = {
-            "content": _clean_content(world, "branch", f"a slow branch under {runs} runs"),
+            "content": _clean_content(world, "branch", f"a slow branch under {deadline} s"),
             "history_ids": [world.history_id],
         }
-        return host.run(
+        ran = host.run(
             *("oneharness", "domain", "export", "--domain", "phi", "--kind", "branch"),
             *("--input", "-", "--json", "--config", config),
             input=json.dumps(request),
-            env={"STAND_IN_ONEANONYMIZER_DETECTOR_WAIT": str(SCALED_WAIT)},
+            env={
+                "STAND_IN_ONEANONYMIZER_DETECTOR_WAIT": str(SCALED_WAIT),
+                "STAND_IN_ONEANONYMIZER_RECORD": str(record),
+            },
         )
+        return SlowExport(ran=ran, scans=host.anonymizer_calls(record))
 
-    every_run = int(stated["runs"])
     with ThreadPoolExecutor() as pool:
-        covered, short = pool.map(export_covering, (every_run, every_run - 1))
+        covered, short = pool.map(export_under, (covering, one_run_short))
 
-    assert _verdicts(covered)["deidentify"] == "pass", covered.stderr
+    assert _verdicts(covered.ran)["deidentify"] == "pass", covered.ran.stderr
     # `error` is the export runner's word for a check it stopped at its deadline.
-    assert _verdicts(short)["deidentify"] == "error", short.stdout
-    assert json.loads(short.stdout)["verdict"] == "fail"
+    assert _verdicts(short.ran)["deidentify"] == "error", short.ran.stdout
+    assert json.loads(short.ran.stdout)["verdict"] == "fail"
+    # The time the passing export's detectors took by themselves, off the scans it made: one
+    # limit fewer does not hold it, and the limits the declaration counts do.
+    detecting = SCALED_WAIT * _detector_runs(covered.scans)
+    assert one_run_short < detecting <= every_run * SCALED_LIMIT
     # No scan in either export overran its own limit.
-    assert all(scan["status"] == 0 for scan in host.anonymizer_calls()[before:])
+    assert all(scan["status"] == 0 for scan in (*covered.scans, *short.scans))

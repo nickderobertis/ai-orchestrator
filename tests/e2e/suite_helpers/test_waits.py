@@ -27,7 +27,13 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from waits import install_default_bounds, timeout, until
+from waits import (
+    REPLY_TIMEOUT_ENV,
+    install_default_bounds,
+    patient_replies,
+    timeout,
+    until,
+)
 
 #: How many turns of the loop this clock will serve before it calls the wait wedged.
 #: Far more than any case here needs and far fewer than a wait with no exit takes to
@@ -457,6 +463,20 @@ def test_a_caller_that_forwards_an_explicit_empty_timeout_is_still_answered() ->
     answered = subprocess.check_output([sys.executable, "-c", "print('ok')"], text=True)
 
     assert answered.strip() == "ok", f"the forwarded empty timeout broke the call: {answered!r}"
+
+
+@pytest.mark.parametrize(("scale", "seconds"), [("1", "90"), ("4", "360"), ("0.001", "1")])
+def test_a_patient_reply_waits_as_long_as_this_hosts_scale_says(
+    monkeypatch: pytest.MonkeyPatch, scale: str, seconds: str
+) -> None:
+    """The reply wait scales like every other guard, as the whole seconds the engine reads.
+
+    The engine falls back to its 30-second default on a value it cannot parse or a zero, so
+    a fraction or a wait scaled down to nothing would silently restore the default.
+    """
+    monkeypatch.setenv("ORCHESTRATOR_E2E_TIMEOUT_SCALE", scale)
+
+    assert patient_replies() == {REPLY_TIMEOUT_ENV: seconds}
 
 
 #: The calls the bound stands in for, and where each one lives. `subprocess.run` is not

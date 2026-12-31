@@ -51,7 +51,7 @@ from typing import Any, NamedTuple, cast
 import pytest
 import short_state
 from project_fixtures import helper, project_from_plan
-from waits import deadline
+from waits import deadline, patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -126,6 +126,7 @@ def held(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[HeldRun]:
     for name in INHERITED_ENVIRONMENT:
         environment.pop(name, None)
     environment["CLAUDE_CODE_SESSION_ID"] = LAUNCHING_SESSION
+    environment.update(patient_replies())
     environment["ONEPIPELINE_RUNS_DIR"] = str(tmp_path / "runs")
     environment["XDG_STATE_HOME"] = str(short_state.state_home(tmp_path))
     # `status` reads every provider's health for its host report, which would start the

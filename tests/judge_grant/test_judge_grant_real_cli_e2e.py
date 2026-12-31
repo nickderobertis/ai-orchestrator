@@ -49,6 +49,7 @@ from typing import Any, NamedTuple, cast
 
 import pytest
 import short_state
+from waits import patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -552,6 +553,7 @@ def held(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Held]:
         XDG_STATE_HOME=str(short_state.state_home(root)),
         # No user layer of the host's plan store reaches the run's.
         XDG_CONFIG_HOME=str(root / "config"),
+        **patient_replies(),
     )
     launched = Held(environment, run, root)
     _engine(launched, "start", f"held:{run}", "--detach")

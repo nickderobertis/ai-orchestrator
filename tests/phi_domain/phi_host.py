@@ -153,8 +153,9 @@ class PhiHost:
             env=env,
         )
 
-    def anonymizer_calls(self) -> list[dict[str, Any]]:
-        path = self.records / "oneanonymizer.jsonl"
+    def anonymizer_calls(self, record: Path | None = None) -> list[dict[str, Any]]:
+        """The stand-in's calls, off the host's own record or the one a run was given."""
+        path = record or self.records / "oneanonymizer.jsonl"
         if not path.exists():
             return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]

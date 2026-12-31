@@ -60,6 +60,7 @@ from fake_backend import (
 from harness_indirections import established_indirections
 from planner_channel import BUS_CONFIG
 from project_fixtures import helper, project_from_plan
+from waits import patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -141,6 +142,7 @@ def _environment(root: Path, oneharness_bin: str, delivery: Delivery) -> dict[st
     for name in LAUNCHER_ENVIRONMENT:
         environment.pop(name, None)
     environment["CLAUDE_CODE_SESSION_ID"] = f"e2e-{delivery.run}"
+    environment.update(patient_replies())
     environment["ONEPIPELINE_RUNS_DIR"] = str(root / "runs")
     environment["XDG_STATE_HOME"] = str(short_state.state_home(root))
     # llmlint: ignore[e2e_not_mocked] Only the paid provider process is substituted.

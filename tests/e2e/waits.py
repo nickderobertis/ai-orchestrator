@@ -12,6 +12,9 @@ the hundred: a `subprocess.run`, a `Popen.wait`, a `Popen.communicate` that stat
 timeout of its own. Stating one at every call site would be the policy written out two
 hundred times, and the two hundred and first would be the one somebody forgot.
 
+`patient_replies` is the same policy for a wait the engine keeps rather than this suite:
+how long `just channel-reply` gives a run's driver before it answers `queued`.
+
 `end_carrying` is what a bound that elapsed leaves behind: a timed-out `subprocess.run`
 kills only its own child, never the processes beneath it, so a test whose processes all
 carry a directory of its own ends them by that directory once it is over.
@@ -50,6 +53,28 @@ def timeout(seconds: float) -> float:
 def deadline(seconds: float) -> float:
     """Return a monotonic deadline for a load-scaled hang guard."""
     return time.monotonic() + timeout(seconds)
+
+
+#: The engine's own variable for how long a reply waits on the driver holding its run;
+#: `tests/test_engine_contracts.py` holds the name to the engine's source.
+REPLY_TIMEOUT_ENV = "ONEPIPELINE_REPLY_TIMEOUT_SECONDS"
+
+#: Unscaled, and under the 120 seconds the shortest `channel-reply` call using it allows,
+#: so a driver that never reconciles is answered `queued` rather than killed mid-wait.
+_REPLY_SECONDS = 90
+
+
+def patient_replies() -> dict[str, str]:
+    """The environment under which a reply outlasts a driver that is slow, not absent.
+
+    The engine's 30-second default is a supervisor's patience: on a loaded host it elapses
+    before a healthy driver reconciles, and the reply correctly answers `queued`. A journey
+    asserting `applied` is about the edit, so its replies wait as long as every other guard
+    here; one the driver applies still returns at once, and one it refuses or never applies
+    still fails. Not exported for the whole suite, because a reply whose driver died waits
+    this out before it takes the run over.
+    """
+    return {REPLY_TIMEOUT_ENV: str(max(1, math.ceil(timeout(_REPLY_SECONDS))))}
 
 
 # `clock` and `pause` below are nullary functions, and a `Callable` states such a seam

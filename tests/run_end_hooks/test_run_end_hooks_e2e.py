@@ -57,6 +57,7 @@ from fake_backend import RUN_ON_MARKER_ENV
 from harness_indirections import established_indirections
 from project_fixtures import helper, project_from_plan
 from scratch_identity import GIT_IDENTITY, Identity, onevcs_in, seeded
+from waits import patient_replies
 from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
@@ -209,6 +210,7 @@ def _bench(tmp: Path, oneharness_bin: str) -> Bench:
         environment.pop(name, None)
     store = follow_up_store.isolated(tmp)
     environment["CLAUDE_CODE_SESSION_ID"] = LAUNCHING_SESSION
+    environment.update(patient_replies())
     environment["ONEPIPELINE_RUNS_DIR"] = str(runs)
     environment = store.over(environment)
     environment[plan_root_variable.name()] = str(plans)

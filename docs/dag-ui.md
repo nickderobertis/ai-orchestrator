@@ -114,11 +114,15 @@ read.
 **Each run's launching session sits at the top of the sidebar, over the runs it
 launched.** A sidebar row carries the run's `session`, the manager session that launched
 it where oneharness's history holds that session (recorded by the `[[sync.hooks]]` in
-`oneharness.toml`), and its `parent`, the run its `parent=<run id>` label names. Sessions
+`oneharness.toml`), and its `parent`, the run its `parent=<run id>` label names or, with no
+such label, the run the engine recorded as having started it. Sessions
 come first, by newest activity, and the projects of runs with no recorded session after
 them; a child run nests under the run it was launched for, so a planning run's spikes run
 (`parent=<the planning run>`) and every follow-ups run (`parent=<the run it verifies>`)
-are drawn beneath it, while `just orchestrate` and `just plan` launches carry no parent.
+are drawn beneath it, while a `just orchestrate` or `just plan` launch typed outside any run
+has no parent. A step that launched a run shows it on its graph card and in its own view, each
+opening that run, whose page leads back with **Launched by**; a run placed by its label alone
+is claimed by no step.
 Choosing a session opens its conversation in the standard conversation view — what the
 person typed, each question-tool answer and action-item answer, and the tool calls
 between — read from the conversation route `GET /api/v2/runs/{run}/conversations/{id}`
@@ -440,7 +444,7 @@ alone fails on this host rather than in what the browser then reads.
 One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
 admits exactly the linked and pinned engines it names with its reason and what retires
 it. It is `None` now: the adopted read API and the dispatching engine are both on engine
-0.141.5. When a pair is declared, unequal events schema versions pass only for additive
+0.142.0. When a pair is declared, unequal events schema versions pass only for additive
 changes within the same major version, naming the same event schemas and preserving
 every known definition without removing, retyping or tightening a known shape or
 requiring a new property; a new event kind is not additive, and waits for a read API
@@ -472,7 +476,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.102.5**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.103.1**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, a project's page listing the plan's registered
 outputs, each launching session above the runs it launched
@@ -482,7 +486,16 @@ person's own words, the per-run **Stop** with the owner-naming refusal, and the
 oneharness history file its record points at, through the engine's transcript
 resolver, and a reference whose file this host no longer holds reads as **transcript
 unavailable** rather than as an empty turn. A node's timeline always finishes loading,
-and its transcript reads in the order the turns were recorded. A node's **Task** tab
+and every list of events — a node's, **Overall**'s, a conversation's turns — reads oldest
+first by each record's own time, so another record falling inside a dispatch splits its card,
+which goes on below as **continued**. A running node and a live run's **Overall** open at
+their newest event and follow new ones; scrolled up, **Jump to latest** goes back. A lost
+connection to the server, and its return, are each a toast that leaves by itself or is
+dismissed, never a message in the page, while **Offline** and the last update's time stand
+beside the update setting for as long as the server is away. A channel message opens in a
+drawer that reads as a letter: who sent what about which step, whether it still waits or how
+it was answered, the message once, its answer, and every recorded field under a closed
+**Record**. A node's **Task** tab
 lists each skill its plan task requires, each linked to the `SKILL.md` at the commit its
 worker received, from the links the engine's `skills-linked` record carries. It also shows
 [what each node did to budgets](#budget-changes-and-their-history) and

@@ -92,6 +92,9 @@ ORCHESTRATION = REPO_ROOT / "docs" / "orchestration.md"
 #: would mean writing synthetic records into a recorded journal, which is a producer
 #: this repository does not have standing in for one it does.
 MANAGER = REPO_ROOT / "AGENTS.md"
+#: The suite's waits, whose `patient_replies` lengthens the engine's reply wait by name; a
+#: renamed variable would leave every such journey back on the engine's default, silently.
+WAITS = REPO_ROOT / "tests" / "e2e" / "waits.py"
 #: The journey that watches a refused projection past the write-back's retry ceiling, and
 #: so has to wait longer than the ceiling the engine declares.
 INCREMENTAL_JOURNEY = (
@@ -686,6 +689,14 @@ CONSTANTS = (
         re.compile(r"pub const REPLY_TIMEOUT_ENV: &str = \"([A-Z_]+)\";"),
         MANAGER,
         "{value} — ",
+    ),
+    Constant(
+        "reply timeout env, as the suite's patient replies set it",
+        ONEPIPELINE,
+        "channel.rs",
+        re.compile(r"pub const REPLY_TIMEOUT_ENV: &str = \"([A-Z_]+)\";"),
+        WAITS,
+        'REPLY_TIMEOUT_ENV = "{value}"',
     ),
     Constant(
         "boundary attempts",
