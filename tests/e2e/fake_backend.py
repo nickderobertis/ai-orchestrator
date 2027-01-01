@@ -990,6 +990,22 @@ def _panel_judge_at_provider(argv: list[str]) -> bool:
     )
 
 
+#: The variable naming the home Codex keeps its sessions and their index in.
+CODEX_HOME_ENV = "CODEX_HOME"
+
+
+def _codex_home(environment: dict[str, str]) -> Path:
+    """The Codex home every delegated turn runs over: the journey's own, never this host's.
+
+    A judge's run-level grant has the real CLI seed its overlay from the home's thread index
+    when it holds one. This host's does, and the mock cannot build the seed, so the turn
+    would open with the `codex-reindex` line the adopted onejudge refuses.
+    """
+    home = Path(environment["XDG_STATE_HOME"]) / "stand-in-codex-home"
+    home.mkdir(parents=True, exist_ok=True)
+    return home
+
+
 def _answer(
     argv: list[str],
     text: str,
@@ -1012,6 +1028,7 @@ def _answer(
         print(f"fake_backend: {REAL_BINARY_ENV} is not set", file=sys.stderr)
         return 2
     environment = dict(os.environ)
+    environment[CODEX_HOME_ENV] = str(_codex_home(environment))
     if _panel_judge_at_provider(argv) and not (lost or activity or controlled):
         if not environment.get(CODEX_BINARY_ENV):
             print(f"fake_backend: {CODEX_BINARY_ENV} is not set", file=sys.stderr)

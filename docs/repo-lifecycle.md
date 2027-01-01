@@ -523,6 +523,13 @@ and opens a channel message as a letter](dag-ui.md#what-the-adopted-view-renders
 The engine records which run and node started a run, which nests that run in the view with no
 `parent` label, and can run a host's `sealed_export_command` before a sealed branch's export;
 this host names none. Its events schema 2.19.0 adds no event kind.
+The adoption after that moves the host's `oneharness` alone to 0.42.1, whose core is 0.46.0,
+and leaves the engine at 0.142.0 on core 0.44.4. A dispatched judge is spawned through the
+host's CLI, so it [waits longer for its Codex thread
+index](onejudge-integration.md#the-mode-a-judge-runs-in-and-the-tools-a-supervisory-codex-turn-is-offered)
+from this pin alone. A turn the engine runs through the core it links, a sealed one among
+them, keeps the five-second wait until the engine relinks. History and usage formats are
+unchanged, so each reads what the other writes.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

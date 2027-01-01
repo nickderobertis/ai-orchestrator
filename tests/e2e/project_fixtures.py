@@ -1025,6 +1025,11 @@ def reviewed(project: str) -> str:
     environment["PATH"] = f"{_PAID_PROVIDER_GUARD}{os.pathsep}{environment['PATH']}"
     environment["FAKE_CODEX_ANSWERS"] = json.dumps([_PASSING_VERDICT])
     environment["XDG_STATE_HOME"] = str(_HISTORY)
+    # A Codex home of its own too: over this host's, whose thread index the stand-in cannot
+    # seed a granted judge from, the review would end on oneharness's `codex-reindex` line.
+    codex_home = _HISTORY / "codex-home"
+    codex_home.mkdir(parents=True, exist_ok=True)
+    environment["CODEX_HOME"] = str(codex_home)
     # The review keeps its run state under the runs root, so it is given this process's own
     # rather than whichever one the caller's names.
     environment["ONEPIPELINE_RUNS_DIR"] = str(_HISTORY / "runs")

@@ -357,8 +357,9 @@ def test_each_site_that_restates_one_of_these_names_still_carries_it(
 #: The sentence of `docs/telemetry.md`'s enriched-record continuity paragraph that names
 #: the adopted `oneharness-cli`, the core its wheel is compiled against, and the core
 #: before it, with the usage-report and history schema versions it states at both.
-#: The move either leaves both files alone, or leaves `domain/usage.rs` alone while the history
-#: format moves between two stated versions, whose additions the sentence then names.
+#: The move either leaves both files alone, or leaves `domain/usage.rs` alone while
+#: `domain/history.rs` changes without moving its format, or while the history format moves
+#: between two stated versions, whose additions the sentence then names.
 ADOPTED_HARNESS_MOVE = re.compile(
     r"`oneharness-cli` (?P<cli>\d+\.\d+\.\d+) is compiled against `oneharness-core` "
     r"(?P<core>\d+\.\d+\.\d+), read off its wheel's own SBOM, and between "
@@ -368,7 +369,10 @@ ADOPTED_HARNESS_MOVE = re.compile(
     r"`(?P<history>[\d.]+)`"
     r"|`domain/usage.rs` does not change, so that report's own `SCHEMA_VERSION` stays "
     r"`(?P<moved_usage>[\d.]+)`, while the history format's moves from "
-    r"`(?P<history_from>[\d.]+)` to `(?P<history_to>[\d.]+)`)"
+    r"`(?P<history_from>[\d.]+)` to `(?P<history_to>[\d.]+)`"
+    r"|`domain/usage.rs` does not change and `domain/history.rs` changes without moving its "
+    r"format, so that report's own `SCHEMA_VERSION` stays `(?P<kept_usage>[\d.]+)` and the "
+    r"history format's stays `(?P<kept_history>[\d.]+)`)"
 )
 SCHEMA_VERSION = re.compile(r'^pub const SCHEMA_VERSION: &str = "(?P<value>[^"]+)";', re.M)
 
@@ -423,13 +427,14 @@ def test_the_telemetry_upgrade_boundary_states_the_adopted_harness_move_truthful
 
     previous, core = stated["previous"], stated["core"]
     usage = "domain/usage.rs"
-    stated_usage = stated["usage"] or stated["moved_usage"]
+    stated_usage = stated["usage"] or stated["moved_usage"] or stated["kept_usage"]
     assert _schema_version(previous, usage) == _schema_version(core, usage) == stated_usage, (
         f"{usage}'s SCHEMA_VERSION is not {stated_usage} at both "
         f"oneharness-core-v{previous} and oneharness-core-v{core}"
     )
     history = "domain/history.rs"
-    if stated["history"] is None:
+    stated_history = stated["history"] or stated["kept_history"]
+    if stated_history is None:
         assert (_schema_version(previous, history), _schema_version(core, history)) == (
             stated["history_from"],
             stated["history_to"],
@@ -439,16 +444,17 @@ def test_the_telemetry_upgrade_boundary_states_the_adopted_harness_move_truthful
         )
     else:
         assert (
-            _schema_version(previous, history)
-            == _schema_version(core, history)
-            == stated["history"]
+            _schema_version(previous, history) == _schema_version(core, history) == stated_history
         ), (
-            f"{history}'s SCHEMA_VERSION is not {stated['history']} at both "
+            f"{history}'s SCHEMA_VERSION is not {stated_history} at both "
             f"oneharness-core-v{previous} and oneharness-core-v{core}"
         )
-        assert _core_source(previous, history) == _core_source(core, history), (
-            f"docs/telemetry.md says {history} is unchanged between oneharness-core-v{previous} "
-            f"and oneharness-core-v{core}"
+        unchanged = _core_source(previous, history) == _core_source(core, history)
+        assert unchanged == (stated["history"] is not None), (
+            f"docs/telemetry.md says {history} "
+            f"{'is unchanged' if stated['history'] else 'changes'} between "
+            f"oneharness-core-v{previous} and oneharness-core-v{core}, and it "
+            f"{'does not change' if unchanged else 'does'}"
         )
     assert _core_source(previous, usage) == _core_source(core, usage), (
         f"docs/telemetry.md says {usage} is unchanged between oneharness-core-v{previous} and "

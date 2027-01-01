@@ -1104,7 +1104,7 @@
   "schema_max_retries": {
     "value": 2
   },
-  "schema_version": "0.20",
+  "schema_version": "0.21",
   "server_overloaded_max_retries": {
     "value": 2
   },

@@ -207,6 +207,17 @@ chain, on Linux (off Linux every harness withholds the grant and runs as above):
   A granted turn runs on its own app-server, started on the overlay home and retired with
   the run, rather than the pooled one, whose rules are its own home's. Codex withholds the
   grant for a keyring login or a home that does not exist.
+  The overlay's thread index is seeded by a helper Codex. From oneharness 0.42.1
+  ([oneharness#1838](https://github.com/nickderobertis/oneharness/pull/1838)) that helper is
+  given 120 seconds, then replaced once with the same limit, before the turn and outside its
+  `timeout`; it had 5 seconds before. Without the seed Codex indexes every saved session
+  itself, for hours on a home holding many. The seed is given up when both helpers run out
+  of time, or at once when one ends, answers with an error or builds an unusable index.
+  oneharness then prints one `{"type":"codex-reindex",…}` line on the JSON stream before that
+  Codex starts, which onejudge 0.31.0 refuses. The dispatch fails with `provider error
+  (supervisor): streamed provider line broke the oneharness stream protocol: unknown run
+  stream envelope type`, and the line itself with its `reason`. The remedy is to `retry` the
+  node onto its branch.
 
 A harness that withholds it runs exactly as it would with no grant and reports the
 withheld rule in the run's `diagnostics`; the judge then names the ruling and its reason in
@@ -444,7 +455,7 @@ release binary needs a newer glibc than the host provides, and the crates.io bui
 lags behind the 0.3.x releases that added `init`. The **PyPI `oneharness-cli`
 wheel** (a manylinux build) is the one that both runs on the host's glibc and
 carries `init`, so `scripts/session-setup.sh` installs the exact
-`config/oneharness.version` release and rejects a stale binary. Version 0.42.0 is
+`config/oneharness.version` release and rejects a stale binary. Version 0.42.1 is
 the adopted release. Up to 0.28.8 the releases since 0.17.0 change how a reader meets the
 CLI and what a Codex process it starts downloads, and none of it moves what this host's
 configs select. 0.29.0 moves every sync-policy field into a `[sync]` section
@@ -484,7 +495,8 @@ outside every domain no hook that inspects its tool calls, only [file-tool path
 refusals](phi-domain.md#what-is-refused-outside-phi-and-what-is-not), and makes the guard an
 earlier release registered answer nothing there
 ([#1832](https://github.com/nickderobertis/oneharness/pull/1832)) — none of which changes
-a run of a config declaring no domain. 0.23.0 launches every Codex run and usage probe with plugins off
+a run of a config declaring no domain. 0.42.1 waits far longer for a granted Codex run's
+thread index, described under "The mode a judge runs in". 0.23.0 launches every Codex run and usage probe with plugins off
 (`-c features.plugins=false`) unless a config's typed `plugins = true` opts in
 ([oneharness#1457](https://github.com/nickderobertis/oneharness/pull/1457)), which
 `tests/e2e/launch_monitor_observer/test_codex_plugins_off_e2e.py` reads off the argv
@@ -1217,7 +1229,7 @@ than quietly running something else.
 
 `ONEHARNESS_MODEL` is *not* the counterpart of `ONEHARNESS_HARNESSES`, and reading it
 as one is the trap this section exists for. Measured against the adopted oneharness
-0.42.0, a config's per-harness `model` **beats** the variable, while the `--model`
+0.42.1, a config's per-harness `model` **beats** the variable, while the `--model`
 flag on an invocation's own argv beats the config — a precedence that is a fact about
 one release, so the literal above is derived from `config/oneharness.version` by
 `tests/release_pins/test_onejudge_version.py::test_the_model_precedence_claim_names_the_adopted_oneharness`
@@ -1354,7 +1366,7 @@ anything. A side that could prompt must keep a finite deadline, or pass
 
 oneharness passes `ONEHARNESS_HARNESSES` to the provider it spawns **verbatim**, and
 sets nothing when nothing selected one. It does *not* narrow the variable to the
-candidate it ended up running — through oneharness 0.42.0, confirmed against the binary:
+candidate it ended up running — through oneharness 0.42.1, confirmed against the binary:
 
 ```
 $ ONEHARNESS_HARNESSES=codex,claude-code oneharness run --prompt hi   # fell through to codex

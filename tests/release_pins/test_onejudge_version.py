@@ -15,8 +15,9 @@ from orchestrator.root import REPO_ROOT
 # as links to versioned external documentation.
 ONEJUDGE_VERSION_REFERENCE_COUNTS = {
     # Two links, each spelled once in its text and once in its URL: the command protocol a
-    # stand-in speaks, and the judge-list shape a graph member's `judge:` may take.
-    Path("docs/onejudge-integration.md"): 4,
+    # stand-in speaks, and the judge-list shape a graph member's `judge:` may take. The fifth
+    # names the release that refuses oneharness's `codex-reindex` line, so a bump re-reads it.
+    Path("docs/onejudge-integration.md"): 5,
     # Which ops a release asks a monitor's judge side, and when — the measurement the
     # completion bar's scoring rests on — said to an operator and to the model that lives
     # under it. The prose half is what a reader acts on and the persona half is what the
