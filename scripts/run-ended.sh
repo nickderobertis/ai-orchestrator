@@ -10,13 +10,13 @@
 #
 #   * **success** — every node ended `done`, so the main work is complete and what is left
 #     is discarding the plan's spike branches and verifying what the run drafted. The
-#     plan's spikes ran as runs of its `<plan>-spikes` project, the plan being the group
-#     `onepipeline status --json` records for the run — a launch from a board copy is
-#     grouped through the copy's origin — so the engine's `onepipeline unpublished
-#     --project <plan>-spikes --discard` discards every branch those runs preserved and
-#     prints one line per branch, a branch it keeps naming onevcs's refusal and the command
-#     that discards it; the hook relays those lines, and neither a kept branch nor a failed
-#     discard stops the follow-up run. Then it runs
+#     plan's spikes runs are listed under the same project as this run, the `group`
+#     `onepipeline status --json` reports for it, and carry the label `kind=spikes`, so the
+#     engine's `onepipeline unpublished --project <project> --label kind=spikes --discard`
+#     discards every branch those runs preserved, and no branch a main run of the project
+#     did. It prints one line per branch, a branch it keeps naming onevcs's refusal and the
+#     command that discards it; the hook relays those lines, and neither a kept branch nor a
+#     failed discard stops the follow-up run. Then it runs
 #     `just follow-ups <run-id>` in this checkout, which creates the `follow-ups` plan from
 #     its template and launches it detached — the hook is awaited and a follow-up run
 #     outlives its deadline — and turns the recipe's line into the one a manager reads:
@@ -67,20 +67,20 @@ run=${ONEPIPELINE_RUN_ID:-}
 [ -n "$run" ] || fail "ONEPIPELINE_RUN_ID is not set, so there is no run to report on" "$usage"
 [[ "$run" != *[[:space:][:cntrl:]]* ]] || fail "ONEPIPELINE_RUN_ID '$run' is not a run id: it carries a space or a control character, which no run id the engine mints does" "$usage"
 
-# Discard every branch the runs of this run's plan's `<plan>-spikes` project preserved,
-# relaying the engine's line for each. Nothing it meets ends the hook: a plan whose spikes
-# outlive their use costs disk and a listing line, while a success hook that stopped here
-# would launch no follow-up run.
+# Discard every branch the spikes runs of this run's project preserved, relaying the engine's
+# line for each. Nothing it meets ends the hook: a plan whose spikes outlive their use costs
+# disk and a listing line, while a success hook that stopped here would launch no follow-up run.
 discard_spike_branches() {
-    local plan discarded=0
-    if ! plan=$(cd -- "$checkout" && scripts/onepipeline.sh status "$run" --json | jq -er '.group | strings | select(. != "")'); then
-        echo "run-ended: the plan of run $run could not be read from 'onepipeline status', so no spike branch was discarded; 'just unpublished --project <plan>-spikes --discard' discards them"
+    local project discard discarded=0
+    if ! project=$(cd -- "$checkout" && scripts/onepipeline.sh status "$run" --json | jq -er '.group | strings | select(. != "")'); then
+        echo "run-ended: the project of run $run could not be read from 'onepipeline status', so no spike branch was discarded; 'just unpublished --project <project> --label kind=spikes --discard' discards them"
         return 0
     fi
+    discard="unpublished --project $project --label kind=spikes --discard"
     # `7` is the verb's answer that it kept a branch, which its own line names.
-    (cd -- "$checkout" && scripts/onepipeline.sh unpublished --project "$plan-spikes" --discard) || discarded=$?
+    (cd -- "$checkout" && scripts/onepipeline.sh unpublished --project "$project" --label kind=spikes --discard) || discarded=$?
     [ "$discarded" -eq 0 ] || [ "$discarded" -eq 7 ] ||
-        echo "run-ended: 'onepipeline unpublished --project $plan-spikes --discard' exited $discarded, so the spike branches of $plan-spikes may be kept (its diagnostic is above); 'just unpublished --project $plan-spikes --discard' discards them"
+        echo "run-ended: 'onepipeline $discard' exited $discarded, so the spike branches of $project may be kept (its diagnostic is above); 'just $discard' discards them"
 }
 
 case "${ONEPIPELINE_HOOK:-}" in

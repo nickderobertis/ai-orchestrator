@@ -24,6 +24,10 @@ each comment. In the failing case the provider dies on one batch's every turn, t
 `FAKE_CODEX_UNAVAILABLE_ATTEMPTS` kills a launch, so that batch's feedback run fails while
 the other's runs.
 
+Each feedback run is listed under the project of the run whose public id its batch is. One
+batch's run is placed by a label overlay, the other keeps the project it was launched from, and
+in the failing case the record of the other batch's run is gone from the runs root.
+
 The recipe's own arguments and environment are held in a throwaway checkout of the real
 `justfile` and the scripts the recipe and `scripts/onepipeline.sh flow run` read, where the
 published onefollowup and engine are doubled at their installed binaries and record what they
@@ -118,6 +122,8 @@ CAUSES = {cause: batch for batch, causes in BATCHES.items() for cause in causes}
 #: The board group onefollowup gives the `routed` board, declared private, and the one every
 #: other board shares, as it names each group's feedback file `<stamp>.<group>.md`.
 PRIVATE_GROUP, SHARED_GROUP = f"private-{follow_up_store.ROUTED}", "shared"
+#: The project a label overlay lists the alpha batch's run under, as a manager moves a run.
+LABELLED_PROJECT = "authoring:the-plan-alpha-ran-for"
 #: What the person asks on each ticket.
 QUESTION = "Why is this high and not medium?\n"
 #: The follow-up agent's task names its batch so, which keys each scripted turn to its batch.
@@ -274,7 +280,10 @@ def _stop_feedback_runs(environment: Mapping[str, str], runs: Path) -> None:
         _ran(environment, ["just", "stop", path.name], seconds=60)
 
 
-def _pass(root: Path, oneharness_bin: str, failing: BatchId | None) -> Pass:
+def _pass(
+    root: Path, oneharness_bin: str, failing: BatchId | None, forgotten: BatchId | None = None
+) -> Pass:
+    """One comment pass; ``forgotten``'s run is gone from the runs root before it starts."""
     if shutil.which("just") is None:
         pytest.skip("just is not installed")
     environment, store = _environment(root, oneharness_bin)
@@ -284,6 +293,10 @@ def _pass(root: Path, oneharness_bin: str, failing: BatchId | None) -> Pass:
         cause: Ticket(*one, _commented(environment, store, one)) for cause, one in filed.items()
     }
     _scripted(root, environment, failing)
+    engine = "scripts/onepipeline.sh"
+    _ok(environment, [engine, "label", ALPHA, f"--group={LABELLED_PROJECT}"])
+    if forgotten is not None:
+        shutil.rmtree(runs / forgotten)
     try:
         answered = _ran(environment, ["just", "follow-ups-answer-comments"], seconds=900)
         return Pass(environment, store, runs, tickets, answered, _gathered(environment))
@@ -298,7 +311,7 @@ def answered(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> P
 
 @pytest.fixture(scope="module")
 def one_failed(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Pass:
-    return _pass(tmp_path_factory.mktemp("comments-one-failed"), oneharness_bin, ALPHA)
+    return _pass(tmp_path_factory.mktemp("comments-one-failed"), oneharness_bin, ALPHA, BETA)
 
 
 def _replies(ticket: Ticket) -> int:
@@ -332,6 +345,13 @@ def _nodes(case: Pass, run: str) -> dict[str, str]:
     read = _ran(case.environment, ["just", "results", run, "--json"], seconds=60)
     assert read.returncode == 0, read.stdout + read.stderr
     return {str(node["id"]): str(node["status"]) for node in json.loads(read.stdout)["nodes"]}
+
+
+def _listed_under(case: Pass, run: str) -> str | None:
+    """The project the installed engine lists ``run`` under, through `status --json`."""
+    shown = _ok(case.environment, ["scripts/onepipeline.sh", "status", run, "--json"])
+    group: str | None = json.loads(shown)["group"]
+    return group
 
 
 class FeedbackPlan(NamedTuple):
@@ -414,6 +434,25 @@ def test_each_batch_runs_its_own_feedback_plan_in_the_recipes_flow(answered: Pas
     assert len(flows) == 1 and "" not in flows, flows
     for run, batch in runs.items():
         assert _nodes(answered, run) == {"answer": "done"}, (batch, run)
+
+
+@pytest.mark.xdist_group("follow-up-comments")
+def test_each_feedback_run_is_listed_under_the_project_of_its_batchs_run(answered: Pass) -> None:
+    launched_from = str(_launch(answered, BETA)["project"])
+    projects = {ALPHA: LABELLED_PROJECT, BETA: launched_from}
+    for run, batch in _runs(answered).items():
+        assert _listed_under(answered, batch) == projects[batch], batch
+        assert _listed_under(answered, run) == projects[batch], (batch, run)
+
+
+@pytest.mark.xdist_group("follow-up-comments")
+def test_a_batch_whose_run_is_no_longer_recorded_is_answered_under_its_own_project(
+    one_failed: Pass,
+) -> None:
+    assert not (one_failed.runs / BETA).exists()
+    for run, batch in _runs(one_failed).items():
+        own = str(_launch(one_failed, run)["project"])
+        assert _listed_under(one_failed, run) == (own if batch == BETA else LABELLED_PROJECT)
 
 
 @pytest.mark.xdist_group("follow-up-comments")

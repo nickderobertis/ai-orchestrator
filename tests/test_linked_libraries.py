@@ -886,7 +886,7 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 LINKED_HARNESS_CORES = (
     LinkedCore(dependent="oneagentgraph", dependent_version="0.22.0", core="0.44.4"),
     LinkedCore(dependent="onejudge", dependent_version="0.31.0", core="0.44.4"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.144.0", core="0.44.4"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.144.1", core="0.44.4"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source

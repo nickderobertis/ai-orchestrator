@@ -28,8 +28,8 @@ One sequence on one bench (`planning_bench`), every step through the real recipe
    spike branch is still preserved after them. The plan's next launch succeeds, and its
    success hook discards the spike branch (gone from the origin and from `onepipeline
    unpublished`) while a branch preserved by a node of another project is kept: the
-   board copy's run is grouped under its authoring plan, whose `<plan>-spikes` project's
-   run preserved it. What the hook does with a branch the discard refuses is
+   board copy's run is listed under its authoring plan, as is the `kind=spikes` run that
+   preserved it. What the hook does with a branch the discard refuses is
    `tests/run_end_hooks/`'s journey.
 
 Human items go to the bench's `humans` local source, the plans to its `authoring` and
@@ -102,7 +102,8 @@ PLANNING_NODES = [
     "approve-design",
 ]
 #: The project whose run another branch is preserved under: titled as a plan's spikes project
-#: is, so its run's id reads like this plan's spikes run and only its group tells them apart.
+#: is, so its run's id reads like this plan's spikes run and the project it is listed under
+#: tells them apart.
 OTHER_PROJECT = "authoring:another-plan-spikes"
 #: How long the plan recipe may take to return.
 SETTLE_SECONDS = 900.0

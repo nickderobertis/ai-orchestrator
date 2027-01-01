@@ -1,4 +1,4 @@
-"""A spikes run is labelled with the run it was launched for, in full, by the real engine.
+"""A spikes run is listed under its plan and labelled with the run it was launched for.
 
 The browser view nests a run under the one its `parent=<run id>` label names, so `just spikes`
 labels the spikes run it starts with the planning or finishing run whose command step it is —
@@ -11,10 +11,14 @@ project, through the installed `onepipeline`, and reads the label back through t
 own `runs --json`. Nothing is doubled: the spikes project's one node runs `true` and dispatches
 no agent. A recipe run by hand, outside any run's command step, names no parent.
 
-The spikes run names no `--group`, so its effective group, read back through `status --json`
-the same way, stays the `<plan>-spikes` project it runs: the success hook's `onepipeline
-unpublished --project <plan>-spikes --discard` selects exactly the spike branches by that
-group, so grouping it into the plan would leave them undiscarded.
+The spikes run names `--group=<plan>`, so its effective group, read back through `status
+--json` the same way, is the plan it spikes for rather than the `<plan>-spikes` project its
+tasks are stored in: a question a spike raises is then answered to every run of the plan. The
+success hook selects the spike branches by the `kind=spikes` label instead.
+
+A follow-up run `just follow-ups` starts for that spikes run, a run of the plan, is listed
+under the plan too, with the run it verifies as its parent. It is stopped as soon as it has
+launched, before its first step reaches an agent.
 
 `just plan`, `just finish-plan` and `just orchestrate` launch runs that dispatch agents, so their
 launches are read off the engine's boundary instead: each real recipe runs over the real plan
@@ -39,6 +43,7 @@ group and labels under test.
 from __future__ import annotations
 
 import json
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -47,6 +52,14 @@ import design_approval
 import pytest
 import recorded_launches
 from planning_bench import BOARD, Bench, bench, just, run, store
+from waits import timeout as e2e_timeout
+
+#: A follow-up draft's body, in the four headings onefollowup's draft verb takes.
+DRAFT_BODY = (
+    "## What happened\nA probe hid its failure.\n\n## Where\n`src/probe.py`.\n\n"
+    "## Why it is out of scope\nThe spike measured something else.\n\n"
+    "## Evidence\nSeen in the run's own log.\n"
+)
 
 #: The longest run id the engine can mint: one directory name.
 LONGEST_RUN_ID = 255
@@ -217,9 +230,9 @@ def test_a_spikes_run_carries_the_full_id_of_the_planning_run_it_is_a_step_of(
     assert labels.get("parent") == parent, labels
     assert labels.get("kind") == "spikes", labels
     assert "parent" not in _labels(host, parent), "a planning-like run carries a parent"
-    # Kept in its own `<plan>-spikes` group, the one the success hook discards spike branches
-    # by; a launch naming no `--group` keeps the project it was launched from.
-    assert _group(host, "long-parent-spikes") == "authoring:long-parent-spikes"
+    # Listed under the plan it spikes for; a launch naming no `--group` keeps the project it
+    # was launched from.
+    assert _group(host, "long-parent-spikes") == "authoring:long-parent"
     assert _group(host, parent) == "authoring:long-parent-parent"
 
 
@@ -230,7 +243,39 @@ def test_a_spikes_run_started_outside_any_run_names_no_parent(host: Bench) -> No
 
     assert "parent" not in labels, labels
     assert labels.get("kind") == "spikes", labels
-    assert _group(host, spikes_run) == "authoring:by-hand-spikes"
+    assert _group(host, spikes_run) == "authoring:by-hand"
+
+
+def test_a_follow_up_run_of_a_spikes_run_is_listed_under_the_same_plan(host: Bench) -> None:
+    """`just follow-ups` over a run of the plan: the follow-up run it launches is listed
+    under the plan itself, neither the spikes project nor its own."""
+    spikes_run = _spikes(host, "followed-up")
+    drafted = subprocess.run(  # noqa: S603 - the checkout copy's own recipe
+        ["just", "follow-up", spikes_run, "--title", "The probe hides its failure"]  # noqa: S607
+        + ["--repository", "github.com/nickderobertis/some-service"],
+        cwd=host.checkout,
+        env=host.environment,
+        input=DRAFT_BODY,
+        text=True,
+        capture_output=True,
+        timeout=e2e_timeout(120),
+        check=False,
+    )
+    assert drafted.returncode == 0, drafted.stdout + drafted.stderr
+    follow_up = f"{spikes_run}-follow-ups"
+
+    try:
+        launched = just(host, "follow-ups", spikes_run)
+        assert launched.returncode == 0, launched.stdout + launched.stderr
+        assert f"follow-up run: {follow_up};" in launched.stdout, launched.stdout
+        labels, group = _labels(host, follow_up), _group(host, follow_up)
+    finally:
+        if (host.runs / follow_up).exists():
+            just(host, "stop", follow_up, seconds=120)
+
+    assert group == _group(host, spikes_run) == "authoring:followed-up"
+    assert labels.get("kind") == "follow-ups", labels
+    assert labels.get("parent") == spikes_run, labels
 
 
 def _start(launched: recorded_launches.Bench) -> list[str]:

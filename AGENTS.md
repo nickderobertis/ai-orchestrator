@@ -452,8 +452,9 @@ turns in oneharness's history, which `oneharness.toml`'s hooks record, question-
 included under both harnesses (under Codex, where Codex fires the event); words the user
 typed in another session, or before the hooks existed, the user restates here. Answers given
 on the **Action items** page need no check and reach the history of every session they
-concern; they arrive as answered items — one `just human-items watch` delivery, or one
-`human-item` surface per tied run — so never ask again.
+concern; each arrives as a `human-item` surface on every live run of the item's project, where
+the ordinary `just watch` wakes on it though the run that asked has ended, or on the next run
+of the project to start — so never ask again.
 
 Write every update for a user with limited attention, running several managers, who may
 not have read any earlier message:
@@ -499,16 +500,16 @@ choices where they fit, and relay the answer it records back on that run's chann
 `just human-items complete <item>`, approved on its own, as it attests a step for them,
 its receipt recording this session acting for them. Dismiss what nothing needs with `just
 human-items dismiss <item> [--reason TEXT]`; a run's end dismisses its own as "the run
-ended", and a resolution made while you were away reaches your next `just human-items
-watch` once. **Give every item you raise the expiry that keeps it from going stale**, which
+ended". **Give every item you raise the expiry that keeps it from going stale**, which
 retires it `expired` once it holds: a `time` for a decision with a moment, a `run` or `node`
 condition for an item about a run's work, a `check` for one about host state such as free
 disk space.
 Declare expiry on a `kind: human` node only where that node being dropped, and its dependents
 proceeding without it, is acceptable. `just human-items reopen <item>` puts a completed,
 dismissed or expired item back and returns its hold, unless a person's answer or a run settled it. `just human-items note <item>`, its text given as `--text`, comments on a completed item or
-states a dismissed one's reason, and releases nothing. Each arrives on a tied run's channel
-as a non-blocking `human-item` surface, so read it as what a person did. A plan states each `kind: human` node's item in `onepipeline.human_item`, its
+states a dismissed one's reason, and releases nothing. Whatever a person does to an item arrives as that non-blocking surface does;
+name a run or plan on every question you can, as one naming neither reaches you only through
+`just human-items watch`. A plan states each `kind: human` node's item in `onepipeline.human_item`, its
 priority always explicit and separate from a plan-store task's own priority, which a
 `plans` task carries none of. In the engine's words: Critical means drop everything for
 complete development disruption or critical production journeys down with only a human able
@@ -847,7 +848,7 @@ library verbs it calls; the host-install rules are onevcs's, from `config/onevcs
 - `scripts/plan-attestation-check.sh` — `oneagentgraph run --judge-only` (`--bar-fingerprint`), `onepipeline plan outputs` (`--kind`, `--bar`), `onepipeline template resolve`, `onetaskgraph project show`, `attestation check-all` (`--require`, `--metadata`, `--not-status`, `--state`) and `document approval snapshot`.
 - `scripts/plan-user-words-check.sh` — `onetaskgraph sources list`, `project show`, `project answers`, `project list`, `task list`, `task answers` and `template validate --partial`.
 - `scripts/design-approval.sh` — the `design-approval` adapter: `onepipeline template resolve`, `onetaskgraph document approval record` and `undo`.
-- `scripts/run-ended.sh` — its spike-discard lines: `onepipeline status` and `onepipeline unpublished --project --discard`.
+- `scripts/run-ended.sh` — its spike-discard lines: `onepipeline status` and `onepipeline unpublished --project --label --discard`.
 - `justfile` — the recipes `plan`, `refresh-plan`, `finish-plan`, `refresh-design`, `spikes`, `check-plan`, `review-plan`, `review-plan-records` and `copy-plan`: `onetaskgraph project create`, `project show`, `project copy`, `task list`, `task update-many`, `task deps`, `task update`, `document list --metadata`, `document approval snapshot`, `task answers`, `template render` and `template validate`, `oneagentgraph run --judge-only` (`--bar-fingerprint`), `llmlint rules`, and `onepipeline flow run`, `start`, `plan check`, `plan review`, `plan writeback-keys`, `template resolve`, `adopt`, `watch` and `status`, and `scripts/plan-user-words-check.sh`.
 
 Nothing else under `orchestrator/` or `scripts/` serves planning, and

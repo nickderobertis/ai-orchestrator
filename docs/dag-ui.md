@@ -84,20 +84,17 @@ address.
 
 **The navigation is project-centric.** The sidebar is one list, the projects
 `GET /api/v2/projects` serves, newest activity first, each expanding into its runs.
-A run sits in its **effective group**, which the engine resolves: the `--group` its
+Planning, spikes, main and follow-up runs are all listed under the project they serve, its
+one row. That is the run's **effective group**, which the engine resolves: the `--group` its
 launch named, else the origin of the board copy it was launched from, else its own
-project, as any label overlay `onepipeline label` wrote leaves it. Every launch path
-here passes the engine's `--label kind=<kind>` — `main` from `just orchestrate`;
-`planning` from `just plan` and `just finish-plan`, each launched with `--group=<plan>` —
-`finish-plan` given a board copy naming the `authoring` plan the copy records as its origin,
-the group its main run resolves to — so it sits under the plan's one row beside the main run
-rather than as a project of its own;
-`spikes` from a planning run's spikes run, which keeps its `<plan>-spikes` project as its
-group, because that group is what the success hook discards exactly the spike branches by,
-and nests under its planning run through `parent`; `follow-ups` from the follow-up recipes,
-each grouped by its own project — so a plan's runs sit together under
-that plan and the view's kind filter, built from the kinds the runs carry, tells them
-apart; how a run grouped into another project is kept from relabelling that project's row
+project, as any label overlay `onepipeline label` wrote leaves it. A launch from a public copy
+that records no origin is listed under the project it was copied from, where that project is in
+a local private source. Every launch path here passes the engine's `--label kind=<kind>` —
+`main`, `planning`, `spikes` or `follow-ups` — and the view's kind filter, built from the kinds
+the runs carry, tells a project's runs apart; which launch names which project is
+[A run's kind, and the project it is listed
+under](orchestration.md#a-runs-kind-and-the-project-it-is-listed-under). Grooming runs look
+over the whole follow-ups board, so they keep a project of their own. How a run grouped into another project is kept from relabelling that project's row
 is onepipeline-ui's own `docs/contract.md`'s to state. A run with no group sits under **Other runs**.
 
 **A project's page lists the plan's registered outputs** — its design document and spike
@@ -147,8 +144,9 @@ of its own: the host-wide queue of human tasks and questions from
 `/api/human-items`, where an item is raised, answered, completed or dismissed, and a
 resolved one reopened or noted. A question offering choices is answered with one press on
 a choice, in the person's own words, or both, and several answered questions are sent as
-one batch (`POST /api/human-items/answers`), which reaches each owning manager's watch as
-one delivery. It is the
+one batch (`POST /api/human-items/answers`), which reaches every live run of its items' project
+as one surface the ordinary `just watch` wakes on, or the next run of the project to start
+([who hears what a person did](orchestration.md#who-hears-what-a-person-did)). It is the
 same live store `just human-items` reads and writes — one journal beneath the runs root,
 so the page and the CLI show and act on the same items; there is no sample mode. A host
 whose effective `human_items` configuration (`just human-items config`) does not enable
@@ -444,7 +442,7 @@ alone fails on this host rather than in what the browser then reads.
 One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
 admits exactly the linked and pinned engines it names with its reason and what retires
 it. It is `None` now: the adopted read API and the dispatching engine are both on engine
-0.144.0. When a pair is declared, unequal events schema versions pass only for additive
+0.144.1. When a pair is declared, unequal events schema versions pass only for additive
 changes within the same major version, naming the same event schemas and preserving
 every known definition without removing, retyping or tightening a known shape or
 requiring a new property; a new event kind is not additive, and waits for a read API
@@ -476,7 +474,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.104.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.105.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, a project's page listing the plan's registered
 outputs, each launching session above the runs it launched

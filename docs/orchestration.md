@@ -34,7 +34,7 @@ one plan at a time until 2026-08-29, and the local Markdown store this repositor
 to in the meantime is gone: the two defects that forced it were repaired upstream and
 adopted here as onetaskgraph 0.2.12 — a release this host has since moved past — and,
 in the engine that carries the write-back repair and every release since,
-onepipeline 0.144.0. The whole of that reasoning —
+onepipeline 0.144.1. The whole of that reasoning —
 the defects, the releases, what was measured against the real board, and why the retreat
 was undone by deleting a source rather than repointing this one — is recorded once, in
 [Where a plan of this repository
@@ -687,7 +687,7 @@ It never writes the project's title, description or labels, and on an item it na
 the fields a projection changed — the status word, the engine's own `onepipeline.*` keys,
 and, where the node's definition moved, its title, body, `delivers` and `depends_on` — so
 a body somebody authored on the board survives every settlement of every run launched from
-it, re-read on the adopted onepipeline 0.144.0, and a person's edit to any field stands
+it, re-read on the adopted onepipeline 0.144.1, and a person's edit to any field stands
 until the run next changes that same field. Below the 0.16.3 that fixed it, it did not:
 the shadow project a copy wrote over the board was built with the body hardcoded to an
 empty string and the copy is a total replacement by contract, so every destination
@@ -709,7 +709,7 @@ is written, and the destination is left exactly as it was. A read that could fal
 a default is a read that can delete, so this is the property that makes the preservation
 above worth anything. It is held in onepipeline's own suite rather than here: since
 https://github.com/nickderobertis/onepipeline/pull/542 the engine — the adopted onepipeline
-0.144.0 among them — reads and projects plans through the linked onetaskgraph crates and
+0.144.1 among them — reads and projects plans through the linked onetaskgraph crates and
 ignores `ONETASKGRAPH_BIN`, so no host seam can
 inject a refused read into the store in process any more, and
 `store::a_refusal_of_the_member_read_the_copy_or_the_project_read_stops_the_retry_timer`
@@ -722,7 +722,7 @@ prompt first retry to a one-minute ceiling instead of retrying about four times 
 resets that schedule once it recovers, and retries until the projection lands; stopping or
 settling stays prompt during a long backoff. Since
 https://github.com/nickderobertis/onepipeline/pull/285, in force on the adopted onepipeline
-0.144.0, that schedule answers only the failures a retry can change. A projection the store
+0.144.1, that schedule answers only the failures a retry can change. A projection the store
 **refuses**, by the `class` of its own failure document, is reported once and put on no
 timer: the driver's line and the finding the run raises each carry the store's `class` and
 `kind` and say the projection is attempted again when the run's graph next changes. A
@@ -1037,10 +1037,11 @@ its base dependency kept; a fan-in no chain resolves is refused at `plan check`,
 dependency on another repository's spike orders only.
 
 **A spike branch is kept until the plan's main run succeeds**: the success hook,
-`scripts/run-ended.sh`, reads the run's plan from `onepipeline status`, and the engine's
-`onepipeline unpublished --project <plan>-spikes --discard` discards every branch that
-project's runs preserved, one line each, keeping and naming any branch `onevcs` refuses. A
-failed run keeps them for its retries and recovery, and so does a plan never
+`scripts/run-ended.sh`, reads the run's project from `onepipeline status`, and the engine's
+`onepipeline unpublished --project <project> --label kind=spikes --discard` discards every
+branch that project's spikes runs preserved, one line each, keeping and naming any branch
+`onevcs` refuses. A branch a main run of the project preserved carries no such label and is
+never selected. A failed run keeps them for its retries and recovery, and so does a plan never
 launched; `git ls-remote --heads origin '*/spike-*'` lists what is left from any machine.
 
 The published CLIs do not know that split and nothing here renames them to it.
@@ -1059,7 +1060,7 @@ The tracked-plan contract is the published `onepipeline` plan schema, and declar
 a `schema_version` is required: a plan that omits it, or declares a number this
 build does not read, is refused at launch naming the ones it does. **Write version
 3** — what every plan here declares, and the one the fields below describe. The
-adopted `onepipeline` 0.144.0 also still reads 2 and 1, so an older plan file an
+adopted `onepipeline` 0.144.1 also still reads 2 and 1, so an older plan file an
 operator kept a copy of launches rather than failing; that is a courtesy to old
 copies, not a version to write. There is no compatibility ladder to read a version
 number against any more — the node shapes this repository grew through its own
@@ -1258,7 +1259,7 @@ sibling, `oneagentgraph validate graphs/dag-scope.yaml`.
   not claim one. A member's own `task` **replaces** it, so a member that claims one
   must interpolate it back in to learn which run it is on. `onepipeline` does also
   export `ONEPIPELINE_RUN_ID`, set to the run id, to an observer member — measured
-  against onepipeline 0.144.0 by dumping both sides of a monitor member's whole
+  against onepipeline 0.144.1 by dumping both sides of a monitor member's whole
   environment on the suite's real launches, their paid model doubled: the judge side by
   the probe `tests/e2e/observer_environment.py` stands in for the judge command with, the
   agent side by the stand-in harness's monitor turn recording all of it.
@@ -1662,7 +1663,7 @@ from the end of a harness transcript, and named its identity against
 The channel directory is the run's own, and the judge command composes it from
 `ONEPIPELINE_RUNS_DIR` and `ONEPIPELINE_RUN_ID`, which the engine exports to both sides
 of an observer member — `ONEPIPELINE_RUN_ID` set to the run id, measured against
-onepipeline 0.144.0 in the judge command's own environment on a real launch, and re-taken
+onepipeline 0.144.1 in the judge command's own environment on a real launch, and re-taken
 on every gate run by `tests/e2e/launch_monitor_observer/test_orchestrate_launch_e2e.py`.
 
 | Frame | What the binding does |
@@ -1833,7 +1834,7 @@ once](#a-planner-writes-a-reply-once).
 `ONEPIPELINE_RUN_ID` names the run to ask on, and an unset one is refused rather than
 guessed at. What sets it depends on the launch, measured per shape by
 `tests/ask_seam/launch/test_launch_ask_seam_e2e.py`: **every node dispatch of a run carries it
-as of onepipeline 0.144.0**, composed where the dispatch is made, so all three `just
+as of onepipeline 0.144.1**, composed where the dispatch is made, so all three `just
 orchestrate` shapes reach a worker that can ask. That names the release in force rather
 than the one it arrived in — `executor::dispatch_env` has composed the pair since
 https://github.com/nickderobertis/onepipeline/pull/76, and `AGENTS.md` carries that
@@ -2109,7 +2110,7 @@ events stay the record of what an edit became, and are where a `queued` one is r
 **A `queued` receipt resolves even across a driver's death.** A driver claims an
 envelope — moves the channel's command cursor past it — before it answers it, so one
 that died between the two used to take the claimed edits and notes with it. On the
-adopted onepipeline 0.144.0 every record an envelope's effects leave — `edit-committed`,
+adopted onepipeline 0.144.1 every record an envelope's effects leave — `edit-committed`,
 `command-accepted`, `edit-rejected` and `note-shown` — names that `envelope`, and `just
 orchestrate --adopt` replays each envelope the dead driver claimed and never answered
 exactly once: one the journal already shows applied is answered from that record rather
@@ -3508,32 +3509,37 @@ id, omitted for a launch nothing attributed — so `onevcs recoverable` and `one
 holders` name whose each preserved branch is, and filter on it with `--label`.
 `tests/e2e/launch_monitor_observer/test_repositories_field_dispatch_e2e.py` reads the three off a real dispatch.
 
-### A run's kind, and the plan it is grouped under
+### A run's kind, and the project it is listed under
 
-Every launch path here names the engine's `--label kind=<kind>`, and those that launch a
-project other than the plan they serve name `--group` too, so the browser's project
-sidebar groups a plan's runs and its kind filter tells them apart:
+Planning, spikes, main and follow-up runs are all listed under the project they serve. That
+project is what the browser's sidebar lists a run under, and whose human items it shares
+([below](#human-items)): a question one of them raises is answered to all of them. Every
+launch path here names the engine's `--label kind=<kind>`, which the sidebar's kind filter
+tells a project's runs apart by, and those that launch any other project than the one they
+serve name that one with `--group`:
 
-| Launch | `kind` | Group |
+| Launch | `kind` | Listed under |
 | --- | --- | --- |
-| `just orchestrate` | `main` | none named: the engine groups a launch from a board copy through the copy's origin, and any other by its own project |
-| `just plan`, `just finish-plan` and `just refresh-design` | `planning` | the plan's own project, named with `--group=<plan>`, so the planning project is not drawn as a project of its own; `just finish-plan` or `just refresh-design` given a board copy names the `authoring` plan the copy records as its origin, the group a main run launched from that copy resolves to |
-| a planning run's spikes run | `spikes` | none named: the plan's `<plan>-spikes` project, the group the success hook's discard selects the spike branches by |
-| `just follow-ups`, `just follow-ups-answer-comments`, `just groom` and each feedback or shard plan | `follow-ups` | none named: the engine groups each by its own project |
+| `just orchestrate` | `main` | no `--group`: the engine lists a launch from a board copy under the copy's origin, and any other under its own project. A launch from a public copy that records no origin is listed under the project it was copied from, where that project is in a local private source |
+| `just plan`, `just finish-plan` and `just refresh-design` | `planning` | the plan's own project, named with `--group=<plan>`; `just finish-plan` or `just refresh-design` given a board copy names the `authoring` plan the copy records as its origin, the project a main run launched from that copy is listed under |
+| `just spikes`, a planning run's spikes run | `spikes` | the plan's own project, named with `--group=<plan>`; its tasks stay stored in `<plan>-spikes`, and the success hook's discard selects its branches by the label |
+| `just follow-ups` | `follow-ups` | the project the run it verifies is listed under; no `--group` where that run has none |
+| `just follow-ups-answer-batch`, each feedback plan | `follow-ups` | the project of the run whose public id the batch is; no `--group` where this host no longer records that run or it has none |
+| `just groom` and its shards | `follow-ups` | no `--group`: each looks over the whole follow-ups board and serves no one project, so it keeps its own |
 
 A caller's own `kind` label to `just orchestrate`, as `--label kind=<value>` or
 `--label=kind=<value>`, replaces the default, because the engine refuses a key named
 twice; a label of any other key leaves it in place. The group is always written joined to
 its flag, `--group=<project>`, because the launch gate asks the store about every bare
-qualified id a launch names, and the plan a run is grouped under is not the one it runs.
-An adopted run keeps the labels it was launched with. A run recorded before launches
-carried labels is placed with `onepipeline label`, which writes an overlay beside its
-launch record and changes neither that record nor the journal.
+qualified id a launch names, and the project a run is listed under is not the one it runs.
+An adopted run keeps the labels it was launched with. A run listed under the wrong project, or
+recorded before launches carried labels, is placed with `onepipeline label`, which writes an
+overlay beside its launch record and changes neither that record nor the journal.
 `tests/e2e/registry_and_recipes/test_delegated_recipes_e2e.py` holds each launch's flags,
-`tests/e2e/planning/test_plan_names_e2e.py` the planning launches' group, and the planning
-and follow-ups journeys read the labels and group back off the engine's own launch records
-and readings, `tests/e2e/planning/test_parent_labels_e2e.py` a spikes run's among them, and a
-plan finished and launched from one board copy grouped as one.
+and the planning and follow-ups journeys read the labels and group back off the engine's own
+launch records and readings: `tests/e2e/planning/test_parent_labels_e2e.py` a planning, a
+spikes and a follow-up run's, and a plan finished and launched from one board copy listed as
+one, and `tests/e2e/follow_ups/test_follow_up_comments_e2e.py` a feedback run's.
 
 ### Stopping a run
 
@@ -3872,7 +3878,7 @@ the contract.
 
 **A landing a manager starts is owed the same way, from before it acts until it closes.**
 `just publish-branch`, `just repo-recover` and `just integrate` run the engine's own landing
-verbs, which on the adopted onepipeline 0.144.0 register each landing as supervised work of the
+verbs, which on the adopted onepipeline 0.144.1 register each landing as supervised work of the
 session that started it — in the live flow of that session the verb runs inside, or in a
 flow registered for that landing alone — before drafting, preparing or pushing anything,
 and print it:
@@ -4325,9 +4331,10 @@ a person may always answer in their own words instead or as well. `report`, `lis
 print an answered question's choice by its title and id, and its text. Several answers go as
 one **batch** — `answer-batch --input FILE`, its file `{"answers": [{"id", "choice"?,
 "text"?}]}`, or the page's send — under one batch id: each entry is accepted or refused on
-its own, the receipt naming both, and the batch reaches the owning manager's next `just
-human-items watch` as one delivery printing every answer it recorded, and each tied run's
-channel as one `human-item` surface listing that run's answers. A manager that recorded an
+its own, the receipt naming both, and the batch reaches every live run of its items' project
+as one `human-item` surface listing that project's answers, which the ordinary `just watch`
+wakes on, or the next run of the project to start ([below](#who-hears-what-a-person-did)). A
+manager that recorded an
 answer the user gave in chat did so acting for them, so a reader of the page sees the
 question answered, not still open.
 
@@ -4337,9 +4344,10 @@ with an optional reason, because nothing needs it any more; or the engine dismis
 dismissed with the reason "the run ended"**, while a host-wide hold and an item holding
 nothing survive. A run waiting on a person has not ended, and ending a manager session alone
 changes nothing about its items. Or a condition the asker declared holds, and the engine
-records it `expired` ([below](#an-item-expires-once-what-it-asks-about-has-passed)). Every resolution is delivered to the owning session's next
-`just human-items watch` exactly once, so a question answered while its manager was away
-reaches it when it reconnects.
+records it `expired` ([below](#an-item-expires-once-what-it-asks-about-has-passed)). What a
+person did reaches every live run of the item's project, or the next one to start, so a
+question answered after the run that asked has ended still reaches whoever supervises the
+project.
 
 ### An item expires once what it asks about has passed
 
@@ -4448,11 +4456,23 @@ and the page give one answer. `just human-items
 note <item>`, its text given as `--text`, comments on a completed item or states a dismissed one's reason, and
 releases nothing.
 
-**A person's action reaches the managers of the runs it touches.** Each answered, completed,
-dismissed, reopened or noted event not written by the engine is also a non-blocking planner
-surface of kind `human-item` on every live run tied to the item, naming the item, the action,
-the actor and any choice and text; a batch is one such surface per tied run. It reports what a
-person did and asks nothing of the run.
+### Who hears what a person did
+
+**A person's action reaches every live run of the item's project.** Each answered, completed,
+dismissed, reopened or noted event not written by the engine is a non-blocking planner
+surface of kind `human-item` on each of them, so the ordinary `just watch` on any of them
+wakes on it, though the run that asked has ended. It names the item, the action, the actor and
+any choice and text; a batch is one such surface per run. It reports what a person did and
+asks nothing of the run. An item holding work also reaches the run, the plan's runs or, for a
+host-wide hold, every live run that it holds.
+
+**Where no run of the project is live, the next one that starts or is adopted receives it**,
+before it dispatches anything, and the first to take it takes it.
+
+**A question belongs to the project of the run it names**, or of the plan it names, which is
+the project that run is [listed under](#a-runs-kind-and-the-project-it-is-listed-under). A
+question that names neither a run nor a plan has no project, and its manager is told only
+through `just human-items watch`, which prints each event of the session's own items once.
 
 ## The graph of record is the live graph
 
@@ -4553,7 +4573,7 @@ engine collapsed `context` into it and removed `context` from the reply envelope
 outright, so an envelope still carrying that op is refused by name at the wire. The
 field set, each field's default, and the dispositions the op answers with are declared
 once, on `onepipeline::channel::Command::Note`; everything below derives from that
-declaration as it stands in onepipeline 0.144.0 rather than restating it independently.
+declaration as it stands in onepipeline 0.144.1 rather than restating it independently.
 
 A note carries `id`, a required `addressee` of `worker`, `supervisor` or `both`,
 `text`, and four optional fields: a `criterion`; a `deliver` of `live`, `turn-end` or
@@ -4715,7 +4735,7 @@ outcome` — is answered by that next driver before anything it claims itself, s
 lost.
 
 **A `cancel` does not wait behind a note its node never answers.** On the adopted
-onepipeline 0.144.0 a `cancel` its envelope would apply refuses, in its node's
+onepipeline 0.144.1 a `cancel` its envelope would apply refuses, in its node's
 conversation's place, each note to that node still outstanding — offered or waiting
 behind another — with a reason naming the cancelling envelope, so no turn is presented
 with it; each such refusal is the note's own `edit-rejected` record, and the notes'

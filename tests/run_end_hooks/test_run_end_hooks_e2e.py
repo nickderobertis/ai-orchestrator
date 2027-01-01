@@ -7,12 +7,12 @@ spawning the hook, and by the script launching the follow-up run through `just f
 — so this module launches real plans through the real recipe and reads what each layer
 left: the hook's log under the run, `just results`, `just runs`, and the launch records.
 
-A successful run of a plan whose `<plan>-spikes` project's run preserved branches has those
-branches discarded by the success hook through the engine's `onepipeline unpublished
---project <plan>-spikes --discard`, one line each, before the follow-up run launches; a
-branch the discard refuses is kept and named, and a branch another project's run preserved
-is left alone. The branches are preserved in a seeded scratch `onevcs` registry, never this
-host's.
+A successful run whose project's spikes run preserved branches has those branches discarded
+by the success hook through the engine's `onepipeline unpublished --project <project> --label
+kind=spikes --discard`, one line each, before the follow-up run launches; a branch the
+discard refuses is kept and named, and a branch a main run of the same project preserved, or
+a spikes run of another project, is left alone. The branches are preserved in a seeded
+scratch `onevcs` registry, never this host's.
 
 Everything between the recipe and the model is real: `just orchestrate`,
 `scripts/orchestrate.sh`, `scripts/onepipeline.sh` and its design-approval gate, the
@@ -370,13 +370,15 @@ class Spiked(NamedTuple):
     log: str
     discarded: str
     refused: str
+    main: str
     another: str
     remote: frozenset[str]
 
 
-def _command_project(bench: Bench, project: str) -> str:
-    """Create ``project`` holding one command node, which is all a spikes project's run needs
-    to preserve branches under its group; start it to completion and answer its run."""
+def _command_project(bench: Bench, project: str, group: str, kind: str) -> str:
+    """Create ``project`` holding one command node, which is all a run needs to preserve
+    branches; start it to completion listed under ``group`` as a ``kind`` run, as `just
+    spikes` names both for a spikes run, and answer its run."""
     source, native = project.split(":")
     body = bench.tmp / "spikes-task.md"
     body.write_text("Measures nothing.\n", encoding="utf-8")
@@ -390,7 +392,8 @@ def _command_project(bench: Bench, project: str) -> str:
         + [flag for one in node for flag in ("--metadata", one)]
         + ["--no-interactive"],
         [str(REPO_ROOT / "scripts" / "onepipeline.sh"), "start", project]
-        + ["--launch-config", "config/onepipeline.workflows.yaml", "--dag-graph", "off"],
+        + ["--launch-config", "config/onepipeline.workflows.yaml", "--dag-graph", "off"]
+        + [f"--group={group}", "--label", f"kind={kind}"],
     ):
         ran = subprocess.run(  # noqa: S603 - the pinned plan store and this checkout's engine wrapper
             argv,
@@ -443,8 +446,9 @@ def _remote_branches(identity: Identity) -> frozenset[str]:
 
 @pytest.fixture(scope="module")
 def spiked(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Spiked:
-    """A plan drafting one follow-up, whose spikes project's run preserved two branches, and
-    another project's run one, launched to success through the recipe."""
+    """A plan drafting one follow-up, whose spikes run preserved two branches and whose earlier
+    main run one, with another project's spikes run preserving one, launched to success
+    through the recipe."""
     if shutil.which("just") is None:
         pytest.skip("just is not installed")
     tmp = tmp_path_factory.mktemp("run-end-spiked")
@@ -456,10 +460,14 @@ def spiked(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Spi
     run = f"hooks-spiked-{os.getpid()}"
     project = _project(bench, run)
     native = project.split(":")[1]
-    spikes_run = _command_project(bench, f"{project}-spikes")
-    another_run = _command_project(bench, f"{project}-another-spikes")
+    spikes_run = _command_project(bench, f"{project}-spikes", project, "spikes")
+    main_run = _command_project(bench, f"{project}-earlier", project, "main")
+    another_run = _command_project(
+        bench, f"{project}-another-spikes", f"{project}-another", "spikes"
+    )
     discarded = _preserve(identity, spikes_run, f"{native}/{DISCARDED_SPIKE}")
     refused = _preserve(identity, spikes_run, f"{native}/{REFUSED_SPIKE}")
+    main = _preserve(identity, main_run, f"{native}/landed-later")
     another = _preserve(identity, another_run, f"{native}-another/{DISCARDED_SPIKE}")
     # Checked out with an edit nobody committed, which `onevcs` refuses to discard before it
     # touches anything; put back once the run has settled.
@@ -473,11 +481,11 @@ def spiked(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> Spi
         log = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
         matched = LAUNCHED.search(log)
         follow_up = matched["follow_up"] if matched else ""
-        return Spiked(launch, log, discarded, refused, another, _remote_branches(identity))
+        return Spiked(launch, log, discarded, refused, main, another, _remote_branches(identity))
     finally:
         (identity.execution / "unsaved.txt").unlink()
         git("checkout", "-q", "main", cwd=identity.execution)
-        _stop(bench, run, spikes_run, another_run, *([follow_up] if follow_up else []))
+        _stop(bench, run, spikes_run, main_run, another_run, *([follow_up] if follow_up else []))
 
 
 @pytest.fixture(scope="module")
@@ -570,7 +578,7 @@ def test_a_completed_run_that_drafted_nothing_launches_no_follow_up_run(
     assert not list(ended.bench.runs.glob(f"{run}{FOLLOW_UPS_SUFFIX}*"))
 
 
-def test_a_successful_run_discards_exactly_its_plans_spike_branches_one_line_each(
+def test_a_successful_run_discards_exactly_its_projects_spike_branches_one_line_each(
     spiked: Spiked,
 ) -> None:
     run = spiked.launch.run
@@ -580,8 +588,9 @@ def test_a_successful_run_discards_exactly_its_plans_spike_branches_one_line_eac
     lines = spiked.log.splitlines()
     assert len([line for line in lines if spiked.discarded in line]) == 1, spiked.log
     assert spiked.discarded not in spiked.remote, spiked.remote
-    assert spiked.another not in spiked.log, spiked.log
-    assert spiked.another in spiked.remote, spiked.remote
+    for kept in (spiked.main, spiked.another):
+        assert kept not in spiked.log, spiked.log
+        assert kept in spiked.remote, spiked.remote
 
 
 def test_a_spike_branch_the_discard_refuses_is_kept_and_named_before_the_follow_up_run(
@@ -960,13 +969,13 @@ def test_the_success_hook_exits_with_the_recipes_status_when_the_recipe_refuses(
     ran = _hook(tmp_path, environment)
 
     assert ran.returncode != 0, ran.stdout + ran.stderr
-    # The plan's spike branches cannot be found for a run with no record either; the hook says
+    # The project's spike branches cannot be found for a run with no record either; the hook says
     # so, discards nothing, and still runs the recipe.
     lines = ran.stdout.splitlines()
     unread = [
         index
         for index, line in enumerate(lines)
-        if "run-ended: the plan of run refused could not be read from 'onepipeline status', "
+        if "run-ended: the project of run refused could not be read from 'onepipeline status', "
         "so no spike branch was discarded" in line
     ]
     recipe = [index for index, line in enumerate(lines) if "'just follow-ups refused'" in line]
@@ -1007,10 +1016,11 @@ def test_a_discard_that_fails_is_named_and_the_follow_up_recipe_still_runs(
             index
             for index, line in enumerate(lines)
             if line.startswith(
-                f"run-ended: 'onepipeline unpublished --project {_group(bench, run)}-spikes "
-                "--discard' exited "
+                f"run-ended: 'onepipeline unpublished --project {_group(bench, run)} "
+                "--label kind=spikes --discard' exited "
             )
-            and "'just unpublished --project" in line
+            and f"'just unpublished --project {_group(bench, run)} --label kind=spikes --discard'"
+            in line
         ]
         recipe = [
             index
@@ -1024,7 +1034,7 @@ def test_a_discard_that_fails_is_named_and_the_follow_up_recipe_still_runs(
 
 
 def _group(bench: Bench, run: str) -> str:
-    """The plan a run was launched from, as `onepipeline status` records its group."""
+    """The project a run is listed under, as `onepipeline status` reports its group."""
     shown = subprocess.run(  # noqa: S603 - this checkout's real engine wrapper
         [str(REPO_ROOT / "scripts" / "onepipeline.sh"), "status", run, "--json"],
         cwd=REPO_ROOT,

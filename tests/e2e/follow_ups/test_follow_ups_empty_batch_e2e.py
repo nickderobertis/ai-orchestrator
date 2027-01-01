@@ -11,7 +11,8 @@ launched case's verifying agent never reaches before it is stopped.
 A run that drafted nothing and landed nothing gives an empty batch: the recipe prints its
 one line, creates no follow-up plan and starts no run. A run that drafted nothing but landed
 a change over its delivery budget gives a batch holding one `budget-overrun` input, and the
-recipe launches its follow-up run.
+recipe launches its follow-up run, listed under the project the verified run is listed under
+where it has one.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 import follow_up_store
 import follow_up_variables
@@ -95,10 +97,10 @@ def test_a_batch_onefollowup_reports_empty_launches_no_follow_up_run(tmp_path: P
     assert list(store.plans.iterdir()) == []
 
 
-def _labels(environment: dict[str, str], run: str) -> dict[str, str]:
-    """The labels the installed engine reports for ``run``, read through `status --json`."""
+def _engine(environment: dict[str, str], *arguments: str) -> str:
+    """Run the installed engine through this checkout's wrapper; answer its output."""
     shown = subprocess.run(  # noqa: S603 - this checkout's own engine wrapper
-        [str(REPO_ROOT / "scripts" / "onepipeline.sh"), "status", run, "--json"],
+        [str(REPO_ROOT / "scripts" / "onepipeline.sh"), *arguments],
         cwd=REPO_ROOT,
         env=environment,
         text=True,
@@ -107,26 +109,48 @@ def _labels(environment: dict[str, str], run: str) -> dict[str, str]:
         check=False,
     )
     assert shown.returncode == 0, shown.stdout + shown.stderr
-    labels = json.loads(shown.stdout).get("labels")
-    assert isinstance(labels, dict), shown.stdout[:4000]
-    return {str(key): str(value) for key, value in labels.items()}
+    return shown.stdout
+
+
+class Listed(NamedTuple):
+    """The labels the installed engine reports for a run, and the project it lists it under."""
+
+    labels: dict[str, str]
+    group: str | None
+
+
+def _listed(environment: dict[str, str], run: str) -> Listed:
+    """How ``run`` is listed, read through `status --json`."""
+    reading = json.loads(_engine(environment, "status", run, "--json"))
+    labels = {str(key): str(value) for key, value in reading["labels"].items()}
+    return Listed(labels, reading["group"])
 
 
 def test_a_batch_holding_a_budget_overrun_launches_its_follow_up_run(tmp_path: Path) -> None:
     """Each follow-up run is labelled with the whole id of the run whose follow-ups it verifies.
 
     The id is past 99 characters, as a run named for a long plan title is, and the second
-    call over the same run starts the `-2` attempt, labelled with the same parent.
+    call over the same run starts the `-2` attempt, labelled with the same parent. The run has
+    no project at the first call, which goes ahead without one, and a label overlay lists it
+    under a plan before the second, which is listed there too.
     """
     environment, store = _host(tmp_path)
     runs = tmp_path / "runs"
     run = f"overran-{os.getpid()}-" + "a-plan-title-long-enough-to-pass-the-old-label-bound-" * 2
     assert len(run) >= LONG_RUN_ID, run
     recorded_run(runs, run, {"slow-change": Landed(OVER, 20)})
-    follow_ups = (f"{run}-follow-ups", f"{run}-follow-ups-2")
+    plan = "authoring:the-plan-it-ran-for"
+    # Each attempt's project: its own where the run it verifies has none, else that run's.
+    follow_ups = {
+        f"{run}-follow-ups": f"follow-up-runs:{run}-follow-ups",
+        f"{run}-follow-ups-2": plan,
+    }
+    assert _listed(environment, run).group is None
 
     try:
-        for follow_up in follow_ups:
+        for follow_up, project in follow_ups.items():
+            if project == plan:
+                _engine(environment, "label", run, f"--group={plan}", "--force")
             answered = _just(environment, "follow-ups", run)
 
             assert answered.returncode == 0, answered.stdout + answered.stderr
@@ -134,9 +158,10 @@ def test_a_batch_holding_a_budget_overrun_launches_its_follow_up_run(tmp_path: P
                 f"follow-up run: {follow_up}; watch it with: just watch {follow_up}\n"
             ), answered.stdout + answered.stderr
             assert (runs / follow_up / "launch.json").is_file(), answered.stderr
-            labels = _labels(environment, follow_up)
-            assert labels.get("parent") == run, labels
-            assert labels.get("kind") == "follow-ups", labels
+            listed = _listed(environment, follow_up)
+            assert listed.labels.get("parent") == run, listed
+            assert listed.labels.get("kind") == "follow-ups", listed
+            assert listed.group == project, listed
         assert list(store.plans.iterdir()) != []
     finally:
         for follow_up in follow_ups:

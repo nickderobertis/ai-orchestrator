@@ -951,6 +951,24 @@ LIVE_NOTES_AND_PUBLIC_BRANCH_LANDINGS = (
     ),
 )
 
+#: The engine half of listing every run under the project it serves: a discard that selects a
+#: project's branches by a run label, which `scripts/run-ended.sh` discards spikes with, and a
+#: person's answer reaching every live run of the item's project, or the next one to start.
+ITEMS_BELONG_TO_THE_PROJECT_LANDINGS = (
+    Landing(
+        node="cleanup-selects-a-label",
+        change_request=2179,
+        commit="426c255296ba143f50c195b4d7ed1b95a03f59ae",
+        did="discard only the preserved branches of runs carrying a named label",
+    ),
+    Landing(
+        node="items-belong-to-the-project",
+        change_request=2180,
+        commit="3bfd05e438786a991124e255f18be43c811c7e2c",
+        did="deliver what a person did to an item to any live run of its project, or the next",
+    ),
+)
+
 #: Every landing the adopted release is held to carry.
 LANDINGS = (
     Landing(
@@ -1031,6 +1049,7 @@ LANDINGS = (
     *INTERRUPTING_NOTES_LANDINGS,
     *COPY_SPEED_LANDINGS,
     *LIVE_NOTES_AND_PUBLIC_BRANCH_LANDINGS,
+    *ITEMS_BELONG_TO_THE_PROJECT_LANDINGS,
 )
 
 

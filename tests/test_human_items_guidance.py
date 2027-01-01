@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -180,8 +181,9 @@ QUESTION_RULE = (
     "event); words the user typed in another session, or before the hooks existed, the user "
     "restates here",
     "Answers given on the **Action items** page need no check and reach the history of every "
-    "session they concern; they arrive as answered items — one `just human-items watch` "
-    "delivery, or one `human-item` surface per tied run — so never ask again",
+    "session they concern; each arrives as a `human-item` surface on every live run of the "
+    "item's project, where the ordinary `just watch` wakes on it though the run that asked has "
+    "ended, or on the next run of the project to start — so never ask again",
     "**It restates every open question item `just human-items report` shows**, until it "
     "leaves the store",
     "the chat holds no question that has no item",
@@ -258,11 +260,141 @@ def test_the_manager_acts_for_the_user_only_after_their_decision_and_dismisses_w
     assert "`just human-items dismiss <item> [--reason TEXT]`" in manager
 
 
-def test_the_manager_reconnects_through_the_watch_and_the_cli_and_page_share_one_store() -> None:
+def test_the_cli_and_the_page_share_one_store() -> None:
     manager, mechanics = _manager(), _mechanics()
-    assert "reaches your next `just human-items watch` once" in manager
     assert "the browser's **Action items** page acts on the same store" in manager
     assert "the CLI and the page show and do the same things" in mechanics
+
+
+def _page() -> str:
+    return _flat((REPO_ROOT / "docs" / "dag-ui.md").read_text(encoding="utf-8"))
+
+
+#: How a person's action reaches a manager, as each document states it, beside the sentence of
+#: the pinned engine's contract it restates.
+DELIVERY = (
+    (
+        _manager,
+        "each arrives as a `human-item` surface on every live run of the item's project, where "
+        "the ordinary `just watch` wakes on it though the run that asked has ended, or on the "
+        "next run of the project to start",
+    ),
+    (_manager, "Whatever a person does to an item arrives as that non-blocking surface does"),
+    (
+        _manager,
+        "name a run or plan on every question you can, as one naming neither reaches you only "
+        "through `just human-items watch`",
+    ),
+    (
+        _mechanics,
+        "the batch reaches every live run of its items' project as one `human-item` surface "
+        "listing that project's answers, which the ordinary `just watch` wakes on, or the next "
+        "run of the project to start",
+    ),
+    (
+        _mechanics,
+        "What a person did reaches every live run of the item's project, or the next one to "
+        "start, so a question answered after the run that asked has ended still reaches whoever "
+        "supervises the project.",
+    ),
+    (_mechanics, "**A person's action reaches every live run of the item's project.**"),
+    (
+        _mechanics,
+        "so the ordinary `just watch` on any of them wakes on it, though the run that asked has "
+        "ended",
+    ),
+    (
+        _mechanics,
+        "**Where no run of the project is live, the next one that starts or is adopted receives "
+        "it**",
+    ),
+    (
+        _mechanics,
+        "A question that names neither a run nor a plan has no project, and its manager is told "
+        "only through `just human-items watch`",
+    ),
+    (
+        _page,
+        "which reaches every live run of its items' project as one surface the ordinary `just "
+        "watch` wakes on, or the next run of the project to start",
+    ),
+)
+#: Each sentence of the pinned contract the delivery rule above restates.
+DELIVERY_DEFINED = (
+    "an item is tied to every run whose project is the item's, whatever that run is for",
+    "no run of that project is live, it is also kept for the project",
+    "A driver that takes a run, by `start` or by `adopt`, is offered what is kept before it "
+    "dispatches anything",
+    "An item's project is the project of `owner.plan` where that is set, otherwise the project "
+    "of `owner.run` where that run is still recorded, otherwise none",
+)
+
+
+@pytest.mark.parametrize(("document", "said"), DELIVERY)
+def test_each_document_says_what_a_person_did_reaches_the_items_project(
+    document: Callable[[], str], said: str
+) -> None:
+    assert document().count(said) == 1, f"{document.__name__} must state {said!r} exactly once"
+
+
+@pytest.mark.parametrize("defined", DELIVERY_DEFINED)
+def test_the_delivery_rule_restates_the_pinned_engines(defined: str) -> None:
+    assert defined in _contract(), (
+        f"onepipeline {ONEPIPELINE_DOCS.ref}'s contract no longer says {defined!r}; re-read its "
+        "**An item belongs to a project** and restate AGENTS.md and docs/orchestration.md"
+    )
+
+
+#: Where a run is listed, as both documents that describe the navigation state it.
+LISTED = (
+    "Planning, spikes, main and follow-up runs are all listed under the project they serve",
+    "launch from a public copy that records no origin is listed under the project it was copied "
+    "from, where that project is in a local private source",
+)
+
+
+@pytest.mark.parametrize("document", (_mechanics, _page))
+@pytest.mark.parametrize("said", LISTED)
+def test_both_documents_list_every_run_under_the_project_it_serves(
+    document: Callable[[], str], said: str
+) -> None:
+    assert document().count(said) == 1, f"{document.__name__} must state {said!r} exactly once"
+
+
+#: Wordings of the rule before items belonged to a project: an answer reaching only the run
+#: that asked or a second watch, and a plan's spikes listed apart from it.
+SUPERSEDED = (
+    "tied run",
+    "the owning manager's next `just human-items watch`",
+    "the owning session's next `just human-items watch`",
+    "each owning manager's watch",
+    "reaches your next `just human-items watch`",
+    "one `just human-items watch` delivery",
+    "keeps its `<plan>-spikes` project as its group",
+    "the plan's `<plan>-spikes` project, the group",
+    "--project <plan>-spikes",
+    "each grouped by its own project",
+)
+
+
+@pytest.mark.parametrize("document", (_manager, _mechanics, _page))
+def test_no_document_still_states_the_superseded_delivery_or_listing(
+    document: Callable[[], str],
+) -> None:
+    said = document()
+    standing = [wording for wording in SUPERSEDED if wording in said]
+    assert not standing, f"{document.__name__} still says {standing}"
+
+
+@pytest.mark.parametrize("document", (_manager, _mechanics, _page))
+def test_the_second_watch_is_named_only_for_a_question_naming_no_run_or_plan(
+    document: Callable[[], str],
+) -> None:
+    """Every mention of `just human-items watch` is the one for a question with no project."""
+    said = document()
+    for found in re.finditer(r"`just human-items watch`", said):
+        before = said[max(0, found.start() - 200) : found.start()]
+        assert "neither" in before, f"{document.__name__} sends a manager to it: {before!r}"
 
 
 def test_the_planner_states_every_human_nodes_item_with_an_explicit_priority() -> None:

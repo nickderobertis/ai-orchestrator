@@ -46,7 +46,7 @@ def test_the_human_item_note_flag_and_surface_kind_agents_md_states_are_the_engi
     """The `note` verb's text flag, from its own help, and the kind, from the pinned contract."""
     stated = " ".join(MANAGER.read_text(encoding="utf-8").split())
     assert "`just human-items note <item>`, its text given as `--text`" in stated
-    assert "as a non-blocking `human-item` surface" in stated
+    assert "each arrives as a `human-item` surface on every live run" in stated
 
     help_text = subprocess.run(
         [str(ENGINE), "human-items", "note", "--help"],

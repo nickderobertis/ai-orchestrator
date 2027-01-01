@@ -239,9 +239,10 @@ upgrade:
 #   * `--review-reply-graph graphs/review-reply.yaml` — a launch naming none answers
 #     no reviewer: a rework's owed replies stay owed and surfaced, and a `decline` is
 #     refused, so `just review-comments` would find comments nothing could reply to.
-#   * `--label kind=main` — the run kind the browser groups a plan's runs by. No
-#     `--group`: the engine groups a launch from a board copy through the copy's
-#     origin, and a launch from its own project by that project.
+#   * `--label kind=main` — the run kind the browser tells a project's runs apart by. No
+#     `--group`: the engine lists a launch from a board copy under the copy's origin, one
+#     from a public copy recording no origin under the local private project it was copied
+#     from, and any other under its own project.
 #
 # An operator who names any of them themselves keeps it, per flag and including
 # `--dag-graph off` (and per label key for `kind`), and so does one naming a setting the
@@ -440,9 +441,10 @@ refresh-design plan destination="plans":
 
 # `just spikes <source>:<plan>` is the planning and finishing runs' `spikes` step: it starts
 # `<plan>-spikes` detached, under the workflows' launch config and the `<native>/<node id>`
-# branch template, labelled `kind=spikes` and naming no `--group`, so its group stays
-# `<plan>-spikes`, the one the success hook's `unpublished --project <plan>-spikes
-# --discard` selects exactly the spike branches by; it waits on the engine's own `watch
+# branch template, labelled `kind=spikes` and listed by `--group=<plan>` under the project it
+# spikes for, whose other runs then share its questions and answers; the success hook's
+# `unpublished --project <plan> --label kind=spikes --discard` selects exactly the spike
+# branches by that label. It waits on the engine's own `watch
 # --until settled`, which waits through a spike's question to its manager and returns at
 # the run's ending. The launch redoes each spike
 # whose task changed since it ran, and `finalize` behind it, so a re-finish with nothing
@@ -477,7 +479,7 @@ spikes plan:
     parent=()
     [ -z "${ONEPIPELINE_RUN_ID:-}" ] || parent=(--label "parent=$ONEPIPELINE_RUN_ID")
     run=$(scripts/onepipeline.sh start "$plan-spikes" --detach --launch-config config/onepipeline.workflows.yaml --dag-graph off \
-        --label kind=spikes "${parent[@]}" --branch-template "${plan#*:}/{{{{ node.id }}" | tail -n 1 | jq -er '.run_id') ||
+        --label kind=spikes --group="$plan" "${parent[@]}" --branch-template "${plan#*:}/{{{{ node.id }}" | tail -n 1 | jq -er '.run_id') ||
         { echo "spikes: the spikes run of $plan-spikes did not start (the engine's diagnostic is above); repair what it names, then rerun the flow's spikes step" >&2; exit 2; }
     # The watch's exit 0 is the run settled, and every node `done` in `status` says it
     # completed; status's `ending` can trail the watch's return, so that field is not read.
@@ -894,7 +896,8 @@ follow-up *args:
 # verify: for an empty one it prints one line saying so and launches nothing. Otherwise it
 # creates the `follow-ups` plan from `templates/follow-ups.md.j2` — prepare, the verifying
 # agent, check, publish, settle — and launches it detached, printing the follow-up run's id
-# and its watch command on one line, labelled `parent=<run-id>`, the run it verifies.
+# and its watch command on one line, labelled `parent=<run-id>`, the run it verifies, and
+# listed by `--group` under the project that run is listed under, where it has one.
 # `onefollowup.yaml` is the whole of what the loop is configured by; `scripts/run-ended.sh`
 # runs this recipe when a run ends with every node done.
 [doc("Create and launch the plan verifying a finished run's follow-ups through onefollowup.")]
@@ -906,7 +909,9 @@ follow-ups run:
     run=$1
     store=${ONEFOLLOWUP_STORE:-{{repo_root}}}
     [ -d "$store" ] || store=$(dirname -- "$store")
-    batch=$(onepipeline status "$run" --json | jq -er '.public_id')
+    reading=$(onepipeline status "$run" --json)
+    batch=$(jq -er '.public_id' <<<"$reading")
+    group=$(jq -r '.group // empty' <<<"$reading")
     # onefollowup alone decides whether the batch holds anything to verify; a failure or
     # refusal leaves its diagnostic on stderr and ends the recipe before anything is created.
     # It runs as the follow-up plan's steps do: here, owned by the launching manager session.
@@ -937,7 +942,8 @@ follow-ups run:
         --metadata 'onepipeline.schema_version=3' \
         --metadata "onepipeline.goal={\"text\": \"Verify the follow-ups of run $run\"}" >/dev/null
     ./scripts/onepipeline.sh start "follow-up-runs:$project" --dag-graph off --detach \
-        --label kind=follow-ups --label "parent=$run" --launch-config config/onepipeline.workflows.yaml >&2
+        --label kind=follow-ups --label "parent=$run" ${group:+--group="$group"} \
+        --launch-config config/onepipeline.workflows.yaml >&2
     printf 'follow-up run: %s; watch it with: just watch %s\n' "$project" "$project"
 
 # Answer people's comments on follow-up tickets through onefollowup:
@@ -1101,7 +1107,9 @@ groom *args:
 # batch, or once per batch and board group when the boards it answers on form more than one.
 # It creates the plan from `templates/follow-up-feedback.md.j2`, its answering task through the
 # `follow-up-task` template loader, and starts it attached, so a feedback run that fails fails
-# its batch.
+# its batch. A batch is its run's public id, which `onepipeline status` reads a run by, so the
+# feedback run is listed by `--group` under the project that run is listed under, where this
+# host still records the run and it has one.
 [doc("Run one batch's feedback plan, attached, for `onefollowup comments answer`.")]
 follow-ups-answer-batch batch feedback:
     #!/usr/bin/env bash
@@ -1121,8 +1129,12 @@ follow-ups-answer-batch batch feedback:
         --var "feedback=$feedback" --var "task_loader=$loader" --no-interactive \
         --metadata 'onepipeline.schema_version=3' \
         --metadata "onepipeline.goal={\"text\": \"Answer the comments on batch $batch\"}" >/dev/null
+    group=$(onepipeline status "$batch" --json | jq -er '.group | strings | select(. != "")') || {
+        group=
+        echo "follow-ups-answer-batch: no project could be read for the run of batch $batch, so $project is listed under its own; to list it with that run's project, run: onepipeline label $project --group <source>:<project>" >&2
+    }
     ./scripts/onepipeline.sh start "follow-up-runs:$project" --dag-graph off \
-        --label kind=follow-ups --launch-config config/onepipeline.workflows.yaml
+        --label kind=follow-ups ${group:+--group="$group"} --launch-config config/onepipeline.workflows.yaml
 
 # Register a repository checkout alias. Publication policy and approvals come from
 # the repository's own `onevcs.toml` and any host rule overriding it, never from flags here; `onevcs` detects
