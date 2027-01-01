@@ -15,7 +15,8 @@ Read the spike tasks of `{{ plan }}-spikes` and the draft plan `{{ plan }}`, and
 spike brief the manager relays while the spikes run beside you: exactly one document of
 `{{ plan }}` with the native id `{{ native }}-spike-brief`, rendered from the `spike-brief`
 template as `onepipeline template resolve spike-brief --json` resolves it, with one entry per
-spike task, by its node id.
+spike task, by its node id. Title it by its subject alone, without the word "spike": the
+tracker puts the label in front.
 
 Once that document is written, raise exactly one non-blocking `check-in` surface on your own
 run, its text on standard input and never through `--message`:

@@ -87,7 +87,8 @@ project is a harness spike it builds on, where it has one. With each spike, add 
 with every spike's `--depends-on`), and none onto the spike-brief member: `finalize` reworks
 the plan from the spikes' reports once they have all run, and the spikes run re-runs it
 behind any spike whose task changes. Each spike writes its report as the document `<native id>-<spike id>-report` of
-`{{ plan }}` from the `spike-report` template. Answer each task of `{{ plan }}` that builds on
+`{{ plan }}` from the `spike-report` template, titled by its subject alone, without the word
+"spike": the tracker puts the label in front. Answer each task of `{{ plan }}` that builds on
 a spike with its `spikes` entries now, one `{spike, report, branch}` per spike: the report
 that document's id, and the branch the spikes step's branch template names,
 `<native id>/<spike id>`. `finalize` reworks exactly the tasks whose stored `spikes` answer

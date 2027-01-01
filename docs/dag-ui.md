@@ -444,7 +444,7 @@ alone fails on this host rather than in what the browser then reads.
 One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
 admits exactly the linked and pinned engines it names with its reason and what retires
 it. It is `None` now: the adopted read API and the dispatching engine are both on engine
-0.142.0. When a pair is declared, unequal events schema versions pass only for additive
+0.144.0. When a pair is declared, unequal events schema versions pass only for additive
 changes within the same major version, naming the same event schemas and preserving
 every known definition without removing, retyping or tightening a known shape or
 requiring a new property; a new event kind is not additive, and waits for a read API
@@ -476,7 +476,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.103.1**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.104.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, a project's page listing the plan's registered
 outputs, each launching session above the runs it launched
@@ -485,7 +485,8 @@ person's own words, the per-run **Stop** with the owner-naming refusal, and the
 **Host** page with the one host-wide shutdown. It reads every turn whole from the
 oneharness history file its record points at, through the engine's transcript
 resolver, and a reference whose file this host no longer holds reads as **transcript
-unavailable** rather than as an empty turn. A node's timeline always finishes loading,
+unavailable** rather than as an empty turn. A conversation draws each turn and tool call at the
+time it ran, where a record says. A node's timeline always finishes loading,
 and every list of events — a node's, **Overall**'s, a conversation's turns — reads oldest
 first by each record's own time, so another record falling inside a dispatch splits its card,
 which goes on below as **continued**. A running node and a live run's **Overall** open at
