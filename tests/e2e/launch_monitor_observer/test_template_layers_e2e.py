@@ -74,7 +74,7 @@ def test_repository_document_extends_host_and_recovers_from_missing_parent(tmp_p
     def render(loader: str) -> str:
         rendered = subprocess.run(
             [
-                str(REPO_ROOT / ".venv/bin/onetaskgraph"),
+                str(REPO_ROOT / "node_modules/.bin/onetaskgraph"),
                 "template",
                 "render",
                 "--template-loader",

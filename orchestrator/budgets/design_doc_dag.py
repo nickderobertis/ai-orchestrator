@@ -238,7 +238,7 @@ def load(tasks: int, shape: Shape, fixtures: Path, env: Mapping[str, str], work:
     store gave the tasks it waits on.
     """
     native = f"plan-{tasks}"
-    store = [str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph"), "--no-interactive"]
+    store = [str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph"), "--no-interactive"]
     repair = "provision the checkout with 'just bootstrap' and retry"
     run(
         [
@@ -341,7 +341,7 @@ def measure(mode: str, shapes: Mapping[int, Shape], fixtures: Path) -> tuple[flo
         parts: list[str] = []
         for tasks, shape in shapes.items():
             project = load(tasks, shape, fixtures, env, work)
-            read = [str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph"), "project", "graph"]
+            read = [str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph"), "project", "graph"]
             read += [project, "--direction", "auto", "--group-by", UNIT_KEY]
             mermaid = work / f"plan-{tasks}.mmd"
             # Read from the scratch directory, which holds no `onetaskgraph.yaml`: a graph

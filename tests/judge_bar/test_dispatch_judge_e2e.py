@@ -35,7 +35,7 @@ from pathlib import Path
 
 from orchestrator.root import REPO_ROOT
 
-STORE = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+STORE = str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph")
 WRAPPER = str(REPO_ROOT / "scripts" / "onepipeline.sh")
 AGENT_GRAPH = str(REPO_ROOT / ".venv" / "bin" / "oneagentgraph")
 #: The command every judge here runs under: the identities, credentials and decline wrapper

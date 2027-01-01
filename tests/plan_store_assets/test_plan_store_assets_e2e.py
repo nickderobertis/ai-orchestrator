@@ -3,7 +3,7 @@
 A visual plan's spike report and design document reference paired and single screenshots
 and SVG diagrams as `![alt](./<name>)`, are written into the drafting source with each image
 as an `--asset`, and are copied onward from there. This drives that sequence through the
-locked `.venv/bin/onetaskgraph`, run from this checkout's root, over two scratch `local-md`
+locked `node_modules/.bin/onetaskgraph`, run from this checkout's root, over two scratch `local-md`
 sources declared the way the store's own environment layer declares a source. The
 screenshots are generated per test from seeded pseudo-random pixels, so compression cannot
 shrink them below the size a real screenshot has and no two are alike; the diagrams are drawn

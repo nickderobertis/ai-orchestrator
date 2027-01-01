@@ -380,7 +380,7 @@ def _command_project(bench: Bench, project: str) -> str:
     source, native = project.split(":")
     body = bench.tmp / "spikes-task.md"
     body.write_text("Measures nothing.\n", encoding="utf-8")
-    store = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+    store = str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph")
     node = ('onepipeline.id="probe"', 'onepipeline.kind="command"', 'onepipeline.command=["true"]')
     for argv in (
         [store, "project", "create", source, "--id", native, "--title", "Spikes"]

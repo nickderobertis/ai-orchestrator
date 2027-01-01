@@ -122,7 +122,7 @@ def _plan_budgets(budget: str) -> dict[str, object]:
     }
 
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
 
 

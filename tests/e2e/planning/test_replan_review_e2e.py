@@ -82,7 +82,7 @@ from orchestrator.root import REPO_ROOT
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("replan-review")]
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
 
 #: The planner persona's plan-review bar, as its first line states it.

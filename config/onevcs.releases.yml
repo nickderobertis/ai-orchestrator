@@ -33,7 +33,7 @@
 #     here replaces the producer's whole and stops matching it the day it moves. Such a
 #     rule is one of two kinds, and `orchestrator/host_installs.py` says which:
 #
-#       - A producer this host installs, whose `default_target` is the wheel this host
+#       - A producer this host installs, whose `default_target` is the artifact this host
 #         installs — a row of `INSTALLED`. `llmlint` is one of them: its `cli` is the
 #         `llmlint-cli` wheel `pyproject.toml` pins and `uv.lock` installs into this
 #         checkout's `.venv`, at the release `config/llmlint.version` names. Its `test-cli`,
@@ -65,7 +65,7 @@ repositories:
     - pypi:oneagentgraph-cli
     - pypi:onejudge-cli
     - pypi:oneharness-cli
-    - pypi:onetaskgraph-cli
+    - npm:@onetaskgraph/cli
     - npm:onepipeline-api-cli
     - pypi:onemessagebus-cli
     - pypi:onebudgetspec-cli
@@ -97,7 +97,7 @@ repositories:
   - match: {host: github.com, owner: nickderobertis, name: onetaskgraph}
     release_change: {head: "release-plz-*"}
     declaration: merge
-    default_target: pypi
+    default_target: npm
   - match: {host: github.com, owner: nickderobertis, name: onepipeline-ui}
     release_change: {head: "release-plz-*"}
     declaration: merge

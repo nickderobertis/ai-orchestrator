@@ -188,8 +188,8 @@ fi
 # absolute path through its installed command. Its environment is built above so that no
 # checkout's `VIRTUAL_ENV` reaches a dispatch, and `scripts/dispatch-env.sh` puts this
 # checkout's `.venv/bin` and `node_modules/.bin` on the PATH it builds. A read-only view
-# gets the checkout's `.venv/bin` in front of its PATH here instead, so a CLI the engine
-# spawns — `oneagentgraph health` among them — is this checkout's pinned one. A `flow` is
+# gets the same two directories in front of its PATH here instead, so a CLI the engine
+# spawns — `oneagentgraph health` and `onetaskgraph` among them — is this checkout's pinned one. A `flow` is
 # left the PATH it was given, as a launch is: its program is a launcher that resolves its
 # own tools, and that PATH is the caller's to choose.
 engine="${script_dir%/scripts}/node_modules/.bin/onepipeline"
@@ -197,7 +197,7 @@ if [ ! -x "$engine" ]; then
     echo "onepipeline: this checkout has no executable engine at $engine; run 'just bootstrap' to install the pinned releases from bun.lock, then retry" >&2
     exit 2
 fi
-[ "$launching" = true ] || [ "${1:-}" = flow ] || export PATH="${script_dir%/scripts}/.venv/bin${PATH:+:$PATH}"
+[ "$launching" = true ] || [ "${1:-}" = flow ] || export PATH="${script_dir%/scripts}/.venv/bin:${script_dir%/scripts}/node_modules/.bin${PATH:+:$PATH}"
 if [ "$launching" = true ]; then
     # The engine this launch requests and the one it is about to run, as one line on
     # stderr — stdout is what `monitor` prints and where an attached launch writes its
@@ -315,7 +315,7 @@ if [ "$plan_loading_words" -eq 2 ] && [ -z "${ONEPIPELINE_REQUIRE_RENDERED:-}" ]
         if [ -n "$checked_project" ]; then
             spikes_template="${script_dir%/scripts}/templates/planning/spikes.md.j2"
             # llmlint: ignore[tool_output_is_signal] A failed read is answered by keeping `true`, the strict check, and the engine's own load of the same project reports why the store could not read it, so its stderr here would only say it twice.
-            recorded_template=$("${script_dir%/scripts}/.venv/bin/onetaskgraph" project show "$checked_project" --json --no-interactive 2>/dev/null |
+            recorded_template=$("${script_dir%/scripts}/node_modules/.bin/onetaskgraph" project show "$checked_project" --json --no-interactive 2>/dev/null |
                 jq -r '.items[0].item.metadata["onetaskgraph.template"].template // empty' 2>/dev/null) || recorded_template=""
             if [ "$recorded_template" = "$spikes_template" ]; then
                 require_rendered=false

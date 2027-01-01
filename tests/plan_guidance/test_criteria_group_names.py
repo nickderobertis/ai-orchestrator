@@ -26,7 +26,7 @@ import yaml
 from orchestrator.root import REPO_ROOT
 
 WRAPPER = str(REPO_ROOT / "scripts" / "onepipeline.sh")
-STORE = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+STORE = str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph")
 #: The engine's own task template, as `template resolve` lists the built-in layer.
 BUILT_IN = "onepipeline/plan-task.md.j2"
 

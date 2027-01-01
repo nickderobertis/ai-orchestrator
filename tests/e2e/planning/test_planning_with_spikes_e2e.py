@@ -355,7 +355,7 @@ def _render(bench: Bench, template: str, verb: str, record: str, *answers: str) 
         "bash",
         "-c",
         f"scripts/onepipeline.sh template resolve {template} --json | "
-        f".venv/bin/onetaskgraph {verb} render {record} --template-loader - "
+        f"node_modules/.bin/onetaskgraph {verb} render {record} --template-loader - "
         + " ".join(f"--var {shlex.quote(answer)}" for answer in answers)
         + " --no-interactive",
     )

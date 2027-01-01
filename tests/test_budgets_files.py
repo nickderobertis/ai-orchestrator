@@ -273,7 +273,7 @@ class Checkout(NamedTuple):
     #: The checkout's root, and the fixture it renders.
     root: Path
     fixture: Path
-    #: Its `.venv/bin`, holding links to the locked interpreter and plan store.
+    #: Its `.venv/bin`, holding a link to the locked interpreter.
     binaries: Path
     #: The scratch root the command is pointed at, and the result file onebudgetspec names.
     scratch: Path
@@ -300,11 +300,11 @@ def _isolated_checkout(tmp_path: Path) -> Checkout:
     installed = Path(sys.prefix)
     (binaries.parent / "pyvenv.cfg").symlink_to(installed / "pyvenv.cfg")
     (binaries.parent / "lib").symlink_to(installed / "lib", target_is_directory=True)
-    for name in ("python", "onetaskgraph"):
-        (binaries / name).symlink_to(Path(sys.executable).parent / name)
-    engine = npm_installs.installed_command(node_modules=root / "node_modules")
-    engine.parent.mkdir(parents=True)
-    engine.symlink_to(npm_installs.ENGINE)
+    (binaries / "python").symlink_to(Path(sys.executable).parent / "python")
+    commands = npm_installs.installed_command(node_modules=root / "node_modules").parent
+    commands.mkdir(parents=True)
+    for command in (npm_installs.ENGINE, npm_installs.PLAN_STORE):
+        (commands / command.name).symlink_to(command)
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     result = tmp_path / "result.json"

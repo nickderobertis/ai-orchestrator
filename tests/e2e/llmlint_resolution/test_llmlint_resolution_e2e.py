@@ -319,7 +319,7 @@ def _record_project_create(root: Path) -> None:
     """The copy's `onetaskgraph`: the real one, but for `project create` under the recording
     variable, which writes its arguments there and stops, so `just plan` ends right after the
     call under test instead of launching a planning flow."""
-    store = root / ".venv" / "bin" / "onetaskgraph"
+    store = root / "node_modules" / ".bin" / "onetaskgraph"
     real = store.resolve()
     store.unlink()
     store.write_text(
@@ -482,7 +482,7 @@ def test_the_review_bar_is_read_through_the_checkouts_own_llmlint(copy: Copy) ->
     bar = own_bar.stdout.strip()
     body = copy.root / ".plan-body.md"
     body.write_text("Every consumer runs the checkout's pinned llmlint.\n", encoding="utf-8")
-    store = (".venv/bin/onetaskgraph",)
+    store = ("node_modules/.bin/onetaskgraph",)
     made = copy.run(
         *store,
         *("project", "create", "authoring", "--id", NATIVE, "--title", "Resolve llmlint"),

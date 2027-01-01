@@ -530,6 +530,11 @@ index](onejudge-integration.md#the-mode-a-judge-runs-in-and-the-tools-a-supervis
 from this pin alone. A turn the engine runs through the core it links, a sealed one among
 them, keeps the five-second wait until the engine relinks. History and usage formats are
 unchanged, so each reads what the other writes.
+The adoption after that installs the plan-store CLI from npmjs.com through `bun.lock`, as
+`@onetaskgraph/cli`, rather than from PyPI, whose project for it reached its size limit and
+takes no further release. The release stays 0.22.0, the one the engine links, and a node
+awaiting a onetaskgraph release now waits for its `npm` target. `onetaskgraph-sdk` leaves with
+it: nothing here reads the store through Python.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

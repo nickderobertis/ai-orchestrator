@@ -10,6 +10,7 @@ from orchestrator.root import REPO_ROOT
 __all__ = [
     "ENGINE",
     "NODE_MODULES",
+    "PLAN_STORE",
     "PLATFORMS",
     "READ_API",
     "platform_binary",
@@ -62,5 +63,7 @@ def installed_command(
 
 #: The engine command every module here runs.
 ENGINE = installed_command()
+#: The plan store every recipe and script runs.
+PLAN_STORE = installed_command("@onetaskgraph/cli", "onetaskgraph")
 #: The read API's binary, which `just dag-ui` and `just telemetry-server` run.
 READ_API = installed_command("onepipeline-api-cli", "onepipeline-api")

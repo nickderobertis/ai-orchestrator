@@ -48,7 +48,7 @@ from planning_bench import (
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("replan-board")]
 
 PLANS = "plans"
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
 #: The authoring tasks: one a person marks Done, one they withdraw, two that stay open.
 NODES = ("delivered", "withdrawn", "base", "kept")

@@ -260,7 +260,7 @@ def approval_of(bench: Bench, document: str) -> Attestation | None:
     """
     checked = run(
         bench,
-        *(".venv/bin/onetaskgraph", "document", "attestation", "check", document),
+        *("node_modules/.bin/onetaskgraph", "document", "attestation", "check", document),
         *("--kind", KIND, "--output", "json", "--no-interactive"),
     )
     assert checked.returncode in (0, 3), checked.stdout + checked.stderr

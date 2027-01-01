@@ -52,7 +52,7 @@ type SubjectId = RecordId | NodeId
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("review-subject")]
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 #: What the hook says of every task's subject, beside naming it.
 ALONE = "that file alone is the subject of this verdict"
 CONTEXT = "every artifact named beside it is context"

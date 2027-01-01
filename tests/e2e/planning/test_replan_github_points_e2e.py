@@ -58,7 +58,7 @@ BUDGET = "replan-github-points"
 #: The budget the review steps' judge-only reviewer calls are recorded under.
 JUDGE_CALLS_BUDGET = "replan-review-judge-calls"
 PLANS = "plans"
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
 #: The workload: the authoring tasks by status, and what the run wrote on the board since.
 DONE, TODO, CANCELLED = 17, 9, 1

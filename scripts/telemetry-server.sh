@@ -179,7 +179,7 @@ if [ ! -x "$api" ]; then
 fi
 # The server runs `onevcs` for its links and `llmlint-test` for the test cases and suite runs,
 # which runs `oneharness` for a case's conversation, each as PATH finds it: this checkout's.
-export PATH="${script_dir%/scripts}/.venv/bin:$PATH"
+export PATH="${script_dir%/scripts}/.venv/bin:${script_dir%/scripts}/node_modules/.bin:$PATH"
 # llmlint: ignore[boundary_inputs_validated] Forwarded untouched by design: `onepipeline-api serve` owns these flags and refuses a value it will not take, naming it.
 # `execfail` brings a binary the kernel refuses — a missing loader, another architecture —
 # back here to be explained rather than ending on the shell's own error.

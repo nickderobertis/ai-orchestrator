@@ -31,11 +31,11 @@ case "${1:-}" in
             echo "design-approval: the engine resolved no design-doc template digest to record the approval under, so nothing was recorded; repair the template until 'scripts/onepipeline.sh template check design-doc' passes, then approve again" >&2
             exit 2
         }
-        exec scripts/plan-store.sh .venv/bin/onetaskgraph document approval record --kind design-approval \
+        exec scripts/plan-store.sh node_modules/.bin/onetaskgraph document approval record --kind design-approval \
             --bar "$bar" --label Design --no-interactive
         ;;
     undo)
-        exec scripts/plan-store.sh .venv/bin/onetaskgraph document approval undo --kind design-approval \
+        exec scripts/plan-store.sh node_modules/.bin/onetaskgraph document approval undo --kind design-approval \
             --no-interactive
         ;;
     *)

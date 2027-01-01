@@ -900,7 +900,7 @@ def test_a_persons_comment_is_answered_once_and_a_second_pass_answers_nothing(
     items = [i for i in (verified.store.board / "tasks").glob("*.md") if i.stem != EXISTING_ITEM]
     item = items[0]
     commented = subprocess.run(  # noqa: S603 - a person writing through the store
-        [str(REPO_ROOT / ".venv/bin/onetaskgraph"), "task", "comment", "add"]
+        [str(REPO_ROOT / "node_modules/.bin/onetaskgraph"), "task", "comment", "add"]
         + [f"{follow_up_store.DESTINATION}:{item.stem}", "--author", "alice", "--json"],
         cwd=verified.store.directory,
         env=verified.environment,
@@ -953,7 +953,7 @@ def _stored_draft(case: Verified, title: str) -> dict[str, object]:
     """The draft recorded for ``title``, as the installed plan store reads it back."""
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
     shown = subprocess.run(  # noqa: S603 - the installed plan store, as anyone reads a draft
-        [str(REPO_ROOT / ".venv/bin/onetaskgraph"), "--no-interactive", "task", "show"]
+        [str(REPO_ROOT / "node_modules/.bin/onetaskgraph"), "--no-interactive", "task", "show"]
         + [f"{follow_up_variables.source()}:{slug}", "--json"],
         cwd=case.store.directory,
         env=case.environment,

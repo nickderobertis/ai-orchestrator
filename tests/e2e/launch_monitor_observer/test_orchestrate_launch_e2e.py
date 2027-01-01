@@ -4631,21 +4631,17 @@ def test_launch_omits_withdrawn_tasks_and_refuses_their_dependents(
         encoding="utf-8",
     )
     source = project_from_plan(plan)
-    store, native = source.split(":", 1)
     withdrawn = next(
-        task.id.model_dump()
-        for page in plan_store_client.every_page(
-            source, plan_store_client.client().task_list, source=[store], project=native
-        )
-        for task in page.items
-        if task.item.metadata.get("onepipeline.id") == "withdrawn"
+        task.id
+        for task in plan_store_client.project_tasks(source)
+        if task.metadata.get("onepipeline.id") == "withdrawn"
     )
     closed = subprocess.run(
         [
-            str(REPO_ROOT / ".venv/bin/onetaskgraph"),
+            str(REPO_ROOT / "node_modules/.bin/onetaskgraph"),
             "task",
             "update",
-            str(withdrawn),
+            withdrawn,
             "--status",
             "cancelled",
         ],

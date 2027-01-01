@@ -82,8 +82,8 @@ def bench(tmp_path: Path) -> Bench:
     checkout, trace = checkout_for(tmp_path)
     shutil.copytree(REPO_ROOT / "templates/planning", checkout / "templates/planning")
     shutil.copy2(REPO_ROOT / "templates/brief.md.j2", checkout / "templates/brief.md.j2")
-    store = checkout / ".venv/bin/onetaskgraph"
-    store.write_text(f'#!/bin/sh\nexec {REPO_ROOT / ".venv/bin/onetaskgraph"} "$@"\n')
+    store = checkout / "node_modules/.bin/onetaskgraph"
+    store.write_text(f'#!/bin/sh\nexec {REPO_ROOT / "node_modules/.bin/onetaskgraph"} "$@"\n')
     store.chmod(0o755)
     # `just plan` runs this checkout's own llmlint, from its `.venv`.
     llmlint = checkout / ".venv/bin/llmlint"
@@ -111,7 +111,13 @@ def _planned(bench: Bench, brief: str) -> subprocess.CompletedProcess[str]:
 def _projects(bench: Bench) -> list[object]:
     """Every project the real store holds in the checkout's authoring root."""
     listed = subprocess.run(  # noqa: S603 - the pinned store this checkout installs
-        [str(REPO_ROOT / ".venv/bin/onetaskgraph"), "project", "list", "--source", "authoring"]
+        [
+            str(REPO_ROOT / "node_modules/.bin/onetaskgraph"),
+            "project",
+            "list",
+            "--source",
+            "authoring",
+        ]
         + ["--json", "--no-interactive"],
         cwd=bench.checkout,
         env={

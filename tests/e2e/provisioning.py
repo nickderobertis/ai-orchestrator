@@ -87,10 +87,10 @@ EMPTY_MANIFEST = '{\n  "name": "fixture",\n  "private": true\n}\n'
 def engine_manifest_and_lock() -> tuple[str, str]:
     """This repository's `dependencies` and the `bun.lock` entries resolving them, alone.
 
-    Session setup installs the engine and the read API from `bun.lock`, and a fixture
-    repository has to hold them for setup to verify them. The whole tracked lock would
+    Session setup installs the engine, the read API and the plan store from `bun.lock`, and a
+    fixture repository has to hold them for setup to verify them. The whole tracked lock would
     install every development tool beside them, so a fixture carries the tracked
-    manifest's runtime `dependencies` — those two and the browser bundle — and exactly
+    manifest's runtime `dependencies` — those three and the browser bundle — and exactly
     the tracked lock's entries for them and their platform packages, unchanged: the
     frozen install over them is the one the real lock would make for those packages.
     """

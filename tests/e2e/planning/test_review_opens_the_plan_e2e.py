@@ -89,7 +89,7 @@ from orchestrator.root import REPO_ROOT
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("review-plan")]
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 #: One record as the store's `--json` listing parses: its shape is onetaskgraph's to declare,
 #: and these tests read a few keys of it, so `Any` stands at that deserialization boundary.
 StoreRecord = dict[str, Any]

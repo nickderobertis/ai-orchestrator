@@ -18,33 +18,31 @@
 #      installed into this worktree's project venv by the same `uv sync` and
 #      verified as both a distribution and CLI.
 #   3. The published tools this repository is a configuration layer over —
-#      oneagentgraph, onevcs, onemessagebus, onetaskgraph, onebudgetspec, onefollowup, and
+#      oneagentgraph, onevcs, onemessagebus, onebudgetspec, onefollowup, and
 #      llmlint, the LLM-judge tier, with llmlint-test — arrive from
 #      PyPI through that same `uv sync` at the versions adopted in `config/`, and are
 #      verified as both a distribution and a CLI (see PUBLISHED_TOOL_SPECS below). The
-#      engine (`onepipeline`) and the read API (`onepipeline-api`) arrive from npmjs.com
-#      through step 6's locked Bun install instead, and are verified as CLIs at the pins
-#      `config/` adopts (see NPM_TOOL_SPECS below).
+#      engine (`onepipeline`), the read API (`onepipeline-api`) and the plan store
+#      (`onetaskgraph`) arrive from npmjs.com through step 6's locked Bun install instead,
+#      and are verified as CLIs at the pins `config/` adopts (see NPM_TOOL_SPECS below).
 #   4. `codex` (the fallback PRIMARY harness) is installed via npm. Auth is a
 #      one-time manual `codex login`. See docs/onejudge-integration.md.
 #   5. `bun` is installed via npm and verified so oneharness's `sdk-check` gate
 #      can run in dispatched worktrees.
-#   6. This checkout's `node_modules`, Nx, the engine and the read API among it, is
+#   6. This checkout's `node_modules`, Nx and the npm-installed tools among it, is
 #      installed from `bun.lock` by `scripts/workspace-install.sh`, frozen, which installs
 #      only what differs from the lock and never rewrites it.
 #      Setup is the one place a worktree is provisioned (AGENTS.md, "The checks"):
 #      `scripts/nx.sh` installs nothing, so without this step no Nx target can run.
-#   7. The onetaskgraph SDK dependency installs its matching CLI from the lock at the
-#      version in `config/onetaskgraph.version`, into this checkout's own `.venv/bin`.
-#   8. The schema cache holds every bundle `config/onemessagebus.yaml` links, so the
+#   7. The schema cache holds every bundle `config/onemessagebus.yaml` links, so the
 #      monitor's judge side never waits on the network (`serve` uses a cached bundle
 #      without revalidating). Never fatal: each link is reported by name with the
 #      version it stored, or why it could not be warmed, and a cold link is fetched on
 #      first use instead.
-#   9. `scripts/host-sweep.sh --detach`, which starts `just sweep` as this hook's own
+#   8. `scripts/host-sweep.sh --detach`, which starts `just sweep` as this hook's own
 #      detached job and never waits on it; docs/host-setup.md, "The host sweep", is the
 #      account of when it starts one and what it reports.
-#  10. Last, `just repos-bootstrap --detach`: every registered sibling checkout's own
+#   9. Last, `just repos-bootstrap --detach`: every registered sibling checkout's own
 #      `just bootstrap`, memoized per checkout, started as a job detached from this
 #      hook so the gate a dispatch publishes through gets its tools however long they
 #      take to fetch. Last because it is the one step about other repositories, and a
@@ -80,20 +78,20 @@ readonly PUBLISHED_TOOL_SPECS=(
   "oneagentgraph|oneagentgraph-cli|oneagentgraph.version"
   "onevcs|onevcs-cli|onevcs.version"
   "onemessagebus|onemessagebus-cli|onemessagebus.version"
-  "onetaskgraph|onetaskgraph-cli|onetaskgraph.version"
   "onebudgetspec|onebudgetspec-cli|onebudgetspec.version"
   "onefollowup|onefollowup-cli|onefollowup.version"
   "llmlint|llmlint-cli|llmlint.version"
   "llmlint-test|llmlint-test-cli|llmlint-test.version"
 )
 # The published tools installed from npmjs.com instead, through `bun.lock`, as
-# `<CLI binary>|<npm package>|<config version file>`: the engine, and the read API whose
-# release `config/onepipeline-ui.version` names. Each package's launcher lands in this
+# `<CLI binary>|<npm package>|<config version file>`: the engine, the read API whose
+# release `config/onepipeline-ui.version` names, and the plan store. Each package's launcher lands in this
 # checkout's `node_modules/.bin` and reports `<binary> <version>` like a wheel's console
 # script, so they are verified the same way, at that path.
 readonly NPM_TOOL_SPECS=(
   "onepipeline|onepipeline-cli|onepipeline.version"
   "onepipeline-api|onepipeline-api-cli|onepipeline-ui.version"
+  "onetaskgraph|@onetaskgraph/cli|onetaskgraph.version"
 )
 declare -A PUBLISHED_TOOL_VERSIONS=()
 ADOPTED_ONEJUDGE_VERSION="$(tr -d '[:space:]' <"$ONEJUDGE_VERSION_FILE")"
@@ -109,7 +107,7 @@ readonly JUST_MIN="1.42.4"
 readonly NODE_BIN="$HOME/.local/node/bin"   # npm global prefix (codex lands here)
 readonly PROJECT_VENV_BIN="$REPO_ROOT/.venv/bin"
 readonly NODE_MODULES_BIN="$REPO_ROOT/node_modules/.bin"
-export PATH="$PROJECT_VENV_BIN:$BIN_DIR:$CARGO_BIN:$NODE_BIN:$PATH"
+export PATH="$PROJECT_VENV_BIN:$NODE_MODULES_BIN:$BIN_DIR:$CARGO_BIN:$NODE_BIN:$PATH"
 # onevcs's `gh` usage shim, once `just github-usage-install` has written it there, goes in
 # front of `$BIN_DIR`, where this host's real `gh` lives, so every `gh` an agent session runs
 # is recorded (docs/host-setup.md, "GitHub usage"). The same directory
@@ -158,9 +156,20 @@ if [ -n "${CI:-}" ]; then
   exit 0
 fi
 
+holds_retired_wheel() {
+  # A venv synced before a tool moved to npm still holds that tool's PyPI command, which
+  # `.venv/bin` leading PATH would answer a bare call with; only a sync removes it.
+  local spec binary
+  for spec in "${NPM_TOOL_SPECS[@]}"; do
+    IFS='|' read -r binary _ _ <<<"$spec"
+    [ ! -e "$PROJECT_VENV_BIN/$binary" ] || return 0
+  done
+  return 1
+}
+
 install_project_dependencies() {
   if verify_onejudge >/dev/null 2>&1 && verify_oneharness >/dev/null 2>&1 \
-    && verify_published_tools >/dev/null 2>&1; then
+    && verify_published_tools >/dev/null 2>&1 && ! holds_retired_wheel; then
     return 0
   fi
   if ! command -v uv >/dev/null 2>&1; then
@@ -234,10 +243,10 @@ ensure_just() {
   hash -r
   # `uv tool` links into its own bin directory, which a caller may have moved with
   # UV_TOOL_BIN_DIR; put it on PATH so the steps below and the persisted session
-  # environment both resolve what was installed, still behind this checkout's `.venv/bin`
-  # so a tool it pins, llmlint among them, is never shadowed by a host-wide copy there.
+  # environment both resolve what was installed, still behind this checkout's own
+  # two install directories so a tool it pins, llmlint among them, is never shadowed by a host-wide copy there.
   if ! command -v just >/dev/null 2>&1; then
-    PATH="$PROJECT_VENV_BIN:$(uv tool dir --bin):$PATH"
+    PATH="$PROJECT_VENV_BIN:$NODE_MODULES_BIN:$(uv tool dir --bin):$PATH"
     hash -r
   fi
 }
@@ -548,7 +557,7 @@ fi
 # proven in onevcs's repository, and `tests/family_scans/test_upstream_workaround_rule.py` keeps
 # the retired lease from returning. A journey here would re-test a published CLI.
 # `--provision-only` is the checkout's own toolchain and nothing else: steps 0, 1-3, 5
-# and 6, verified — the npm-installed engine and read API after step 6 — and the plan store's `local-md` roots its gate's budgets read, with no
+# and 6, verified — the npm-installed engine, read API and plan store after step 6 — and the plan store's `local-md` roots its gate's budgets read, with no
 # host sweep, sibling bootstrap, codex, llmlint or
 # session environment. It is what `.githooks/pre-push` runs in a publication worktree,
 # which no session start ever provisioned; the follow-up "onevcs provisions a session or
@@ -667,7 +676,7 @@ if [ "$provision_only" -eq 1 ]; then
   timed_step report_npm_tools report_npm_tools || toolchain_failed=1
   finish "$toolchain_failed"
 fi
-# The host sweep, detached (step 9 above): never waited on, and a report from it — the
+# The host sweep, detached (step 8 above): never waited on, and a report from it — the
 # last sweep having failed — never touches `toolchain_failed`.
 if [ -f "$REPO_ROOT/justfile" ] && command -v just >/dev/null 2>&1; then
   timed_step host_sweep detached_start host_sweep bash "$SCRIPT_DIR/host-sweep.sh" --detach \
@@ -714,7 +723,7 @@ if ! timed_step verify_bun verify_bun; then
   log "bun is required — the oneharness sdk-check gate will fail until setup succeeds"
   toolchain_failed=1
 fi
-# The sibling gates, detached (step 10 above). A non-zero exit is a report to relay,
+# The sibling gates, detached (step 9 above). A non-zero exit is a report to relay,
 # never a reason for this session to be without a toolchain: it never touches
 # `toolchain_failed`.
 if [ -f "$REPO_ROOT/justfile" ] && command -v just >/dev/null 2>&1; then

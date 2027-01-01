@@ -227,7 +227,12 @@ FOREIGN = re.compile(
 #: Every path a thin wrapper may run, besides the named wrappers and `SHARED` helpers: the
 #: locked library CLIs, llmlint among them.
 LIBRARY_PATHS = frozenset(
-    {".venv/bin/onetaskgraph", ".venv/bin/oneagentgraph", ".venv/bin/onevcs", ".venv/bin/llmlint"}
+    {
+        "node_modules/.bin/onetaskgraph",
+        ".venv/bin/oneagentgraph",
+        ".venv/bin/onevcs",
+        ".venv/bin/llmlint",
+    }
 )
 
 
@@ -463,7 +468,7 @@ def test_a_thin_wrapper_composes_only_library_verbs(where: str, body: str) -> No
         f"{where} runs host Python, which no planning wrapper does"
     )
     named = {*RESIDUE, *WRAPPERS, *SHARED, *LIBRARY_PATHS}
-    paths = set(re.findall(r"(?:\.venv/bin/\w+|scripts/[\w.-]+\.sh)", code))
+    paths = set(re.findall(r"(?:(?:\.venv/|node_modules/\.)bin/\w+|scripts/[\w.-]+\.sh)", code))
     paths |= {f"scripts/{one}" for one in re.findall(r"\$script_dir/([\w.-]+\.sh)", code)}
     unnamed = sorted(path for path in paths if path not in named)
     assert not unnamed, f"{where} runs {unnamed}, which is no library verb or named helper"
@@ -692,12 +697,15 @@ def hook_invocations(code: str) -> set[str]:
 @pytest.mark.parametrize(
     ("snippet", "verb"),
     [
-        ('"$root/.venv/bin/onetaskgraph" task list --project x', "onetaskgraph task list"),
+        ('"$root/node_modules/.bin/onetaskgraph" task list --project x', "onetaskgraph task list"),
         (
-            'st="$root/.venv/bin/onetaskgraph"\nx=$("$st" project show "$p")',
+            'st="$root/node_modules/.bin/onetaskgraph"\nx=$("$st" project show "$p")',
             "onetaskgraph project show",
         ),
-        ('st=.venv/bin/onetaskgraph\n"${st}" project graph "$p"', "onetaskgraph project graph"),
+        (
+            'st=node_modules/.bin/onetaskgraph\n"${st}" project graph "$p"',
+            "onetaskgraph project graph",
+        ),
         (
             'st=onetaskgraph\n$st project attestation check "$p"',
             "onetaskgraph project attestation check",

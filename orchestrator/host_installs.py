@@ -3,11 +3,11 @@
 Twelve repositories publish the tools this harness configures, and each publishes
 several artifacts — a crate, a wheel, an npm launcher, an SDK — of which this host
 installs one (and from `llmlint` a second, below): the wheel `pyproject.toml` pins, or,
-for `onejudge` and `onetaskgraph`, the CLI wheel the pinned SDK carries from `uv.lock`
-at its own version, which is the one `config/onetaskgraph.version` names, or, for
-`onepipeline` and `onepipeline-ui`, the npm package `package.json` pins and `bun.lock`
-installs from npmjs.com — the engine's `onepipeline-cli` and the read API's
-`onepipeline-api-cli`, whose ``npm:`` artifacts are the only ones here not from PyPI. A
+for `onejudge`, the CLI wheel the pinned SDK carries from `uv.lock` at its own version,
+or, for `onepipeline`, `onepipeline-ui` and `onetaskgraph`, the npm package
+`package.json` pins and `bun.lock` installs from npmjs.com — the engine's
+`onepipeline-cli`, the read API's `onepipeline-api-cli` and the plan store's
+`@onetaskgraph/cli`, whose ``npm:`` artifacts are the only ones here not from PyPI. A
 node waiting on a release has to say *which* artifact it waits for, because "the crate
 is out" and "the wheel is out" are different waits, and `config/onevcs.releases.yml`
 says it once per producer as that producer's ``default_target``. This module is the one
@@ -137,8 +137,8 @@ INSTALLED: tuple[Installed, ...] = (
     ),
     Installed(
         producer="github.com/nickderobertis/onetaskgraph",
-        target="pypi",
-        artifact="pypi:onetaskgraph-cli",
+        target="npm",
+        artifact="npm:@onetaskgraph/cli",
         pin="onetaskgraph",
         governs_dispatch=False,
     ),

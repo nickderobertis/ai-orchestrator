@@ -181,7 +181,7 @@ def surface_of(tool: str) -> Surface:
     tool found on the ambient PATH instead could be any version, and a drift gate
     answering from the wrong one is worse than none.
     """
-    npm = tool in {"onepipeline", "onepipeline-api"}
+    npm = tool in {"onepipeline", "onepipeline-api", "onetaskgraph"}
     binary = REPO_ROOT / ("node_modules/.bin" if npm else ".venv/bin") / tool
     if not binary.is_file():
         pytest.fail(f"the pinned {tool} is not installed at {binary} — run 'just bootstrap'")

@@ -3,7 +3,7 @@
 
 The journeys that run the real `scripts/session-setup.sh` in a fixture repository
 `tests/e2e/provisioning.py` builds, where its real `uv sync` installs the adopted
-published tools from PyPI and its frozen `bun install` the engine and the read API from
+published tools from PyPI and its frozen `bun install` the engine, the read API and the plan store from
 npmjs.com: session setup's own behaviour, what each installed binary reports, and what
 the installed engine binary really links.
 

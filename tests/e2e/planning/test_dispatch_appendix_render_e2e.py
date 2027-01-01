@@ -63,7 +63,7 @@ def test_a_task_rendered_as_a_planner_renders_it_tells_its_worker_to_read_the_ru
         timeout=120,
         check=True,
     ).stdout
-    store = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+    store = str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph")
     project = subprocess.run(  # noqa: S603 - the locked plan store, on a scratch source
         [store, "project", "create", "scratch", "--id", "probe", "--title", "Probe"]
         + ["--no-interactive"],

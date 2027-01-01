@@ -1,7 +1,7 @@
 # Host setup
 
-The plan-store SDK and its matching `onetaskgraph` CLI are installed from `uv.lock`;
-`config/onetaskgraph.version` is reconciled with those locked distributions.
+The `onetaskgraph` plan-store CLI is installed from npmjs.com through `bun.lock`, as
+`@onetaskgraph/cli` at the release `config/onetaskgraph.version` names.
 
 The one-time, **manual** steps that bring a new machine to a working state — and,
 just as importantly, what is **already automated**, so nothing here is redone by
@@ -42,8 +42,8 @@ idempotent. It:
   and the judged-lint tier's `llmlint` with its `llmlint-test` from PyPI through that same `uv sync`, into
   the worktree's own `.venv` rather than anywhere the host shares, verified the same
   two ways, and the
-  engine `onepipeline` (`onepipeline-cli`) and the read API `onepipeline-ui`
-  (`onepipeline-api-cli`) from npmjs.com through `bun.lock`, installed frozen — at the
+  engine `onepipeline` (`onepipeline-cli`), the read API `onepipeline-ui`
+  (`onepipeline-api-cli`) and the plan store `onetaskgraph` (`@onetaskgraph/cli`) from npmjs.com through `bun.lock`, installed frozen — at the
   releases adopted in `config/<tool>.version` — refusing a checkout whose installed
   binary reports another version than its pin;
 - starts the host sweep detached from the hook, at most one at a time and once an hour

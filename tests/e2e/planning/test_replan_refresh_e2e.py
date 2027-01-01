@@ -66,7 +66,7 @@ from planning_bench import (
 
 pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group("replan-refresh")]
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
 NODES = ("landed", "moving", "amended", "stale")
 DONE: dict[str, object] = {"status": "done", "branch": "me/landed", "landing": "landed"}

@@ -74,7 +74,7 @@ FLAKY, ROUTE, DOCS = "flaky", "route", "docs"
 #: What `just channel-reply` exits with for every refusal.
 REFUSED = 2
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
 
 #: The lines the hook encloses an amendment's applied-record framing between, which hold it

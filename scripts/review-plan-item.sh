@@ -102,9 +102,10 @@ export_dispatch_environment review-plan-item || exit "$?"
 # The panel's `plan-checklist` judge is llmlint, which `oneagentgraph` spawns from the PATH it
 # inherits, and the engine's driver starts this hook with the PATH its launcher left: this
 # checkout's `.venv/bin` goes first, so the judge is the llmlint `config/llmlint.version` pins
-# rather than whatever another repository installed host-wide.
-export PATH="$root/.venv/bin:$PATH"
-store="$root/.venv/bin/onetaskgraph"
+# rather than whatever another repository installed host-wide, then its `node_modules/.bin`,
+# so a bare `onetaskgraph` the reviewer runs is the pinned plan store.
+export PATH="$root/.venv/bin:$root/node_modules/.bin:$PATH"
+store="$root/node_modules/.bin/onetaskgraph"
 judge=("$root/.venv/bin/oneagentgraph" run graphs/planner.yaml --judge-only --member worker)
 # Every record is judged under the planner persona's plan-review bar ("a principal engineer
 # reviewing a plan before anyone builds from it"), never under the task's own worker persona:

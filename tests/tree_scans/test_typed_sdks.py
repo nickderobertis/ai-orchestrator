@@ -53,7 +53,7 @@ pytestmark = pytest.mark.reads_docs
 #: The importable SDK modules this repository adapts, each from a distribution
 #: `pyproject.toml` pins. Reconciled against what the tree imports below, so this is a
 #: statement to read rather than a list to maintain by hand.
-TYPED_SDKS = frozenset({"onejudge_sdk", "onetaskgraph_sdk", "yaml"})
+TYPED_SDKS = frozenset({"onejudge_sdk", "yaml"})
 
 #: The trees whose imports decide which distributions count as SDKs here.
 IMPORTING_TREES = ("orchestrator", "tests")
@@ -271,14 +271,14 @@ def test_the_sdk_set_is_derived_from_imports_of_pinned_distributions(tmp_path: P
     tree = tmp_path / "scratch_tree"
     tree.mkdir()
     (tree / "uses.py").write_text(
-        "import json\nimport pydantic\nfrom onetaskgraph_sdk import Client\n"
+        "import json\nimport pydantic\nfrom onejudge_sdk import Client\n"
         "from . import sibling\nfrom orchestrator import root\n",
         encoding="utf-8",
     )
-    assert imported_sdks([tree], frozenset({"onetaskgraph-sdk"})) == {"onetaskgraph_sdk"}
+    assert imported_sdks([tree], frozenset({"onejudge"})) == {"onejudge_sdk"}
     # `pydantic` is installed and imported, and is an SDK here only once it is pinned.
-    assert imported_sdks([tree], frozenset({"onetaskgraph-sdk", "pydantic"})) == {
-        "onetaskgraph_sdk",
+    assert imported_sdks([tree], frozenset({"onejudge", "pydantic"})) == {
+        "onejudge_sdk",
         "pydantic",
     }
     assert imported_sdks([tree], frozenset()) == frozenset()

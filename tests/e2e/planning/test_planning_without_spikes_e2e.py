@@ -317,7 +317,7 @@ def sequence(tmp_path_factory: pytest.TempPathFactory, oneharness_bin: str) -> I
         "bash",
         "-c",
         "scripts/onepipeline.sh template resolve plan-task --json | "
-        f".venv/bin/onetaskgraph task render {edited_task} --template-loader - "
+        f"node_modules/.bin/onetaskgraph task render {edited_task} --template-loader - "
         f"--var {shlex.quote('user_words=' + json.dumps(BRIEF_WORDS))} "
         "--var 'what=Do route.' --var 'why=Operators need it.' "
         f"{plan_words.goals_flags()} "
@@ -586,7 +586,7 @@ def test_the_planning_project_records_the_brief_rendering_and_its_answers_as_giv
     and the answers `user_words` and `manager_guidance` are the file's."""
     rendered = run(
         sequence.bench,
-        *(".venv/bin/onetaskgraph", "template", "render", "templates/brief.md.j2"),
+        *("node_modules/.bin/onetaskgraph", "template", "render", "templates/brief.md.j2"),
         *("--answers", sequence.brief, "--json", "--no-interactive"),
         seconds=120,
     )

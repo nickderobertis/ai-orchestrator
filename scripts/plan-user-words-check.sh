@@ -44,7 +44,7 @@ if ! script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) ||
     echo "plan-user-words-check: could not enter the checkout this script lives in; run it by its path inside a readable checkout, then retry" >&2
     exit 2
 fi
-store="$root/.venv/bin/onetaskgraph"
+store="$root/node_modules/.bin/onetaskgraph"
 if ! input=$(cat) || ! plan=$(jq -er '.project | strings | select(test("^[^:\\s]+:\\S+$"))' <<<"$input"); then
     echo "plan-user-words-check: the engine handed this check no loaded plan naming its project on stdin; run it as a check the engine registers ('onepipeline plan check --check' or a launch config's 'checks'), then retry" >&2
     exit 2

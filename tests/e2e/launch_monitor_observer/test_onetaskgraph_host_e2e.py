@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import inspect
 import json
 import os
 import re
@@ -66,13 +65,6 @@ from github_board import (
     _StatusOption,
     _write_inputs,
 )
-from onetaskgraph_sdk import (
-    CopyReport,
-    ProjectAttestationCheck,
-    QueryResponseOfQualifiedTask,
-    TaskDetail,
-)
-from onetaskgraph_sdk._generated.copy_report import CopyOutcome
 from plan_store_client import PlanDocument, PlanNode
 from plan_store_pin import (
     PACING_FLOOR,
@@ -1321,10 +1313,9 @@ def _review_states(environment: dict[str, str], project: str) -> dict[str, str]:
         check=False,
     )
     assert checked.returncode in (0, 3), checked.stdout + checked.stderr
-    report = ProjectAttestationCheck.model_validate_json(checked.stdout)
     return {
-        entry.id.root: entry.state.value + (f" ({entry.reason.value})" if entry.reason else "")
-        for entry in report.tasks
+        entry["id"]: entry["state"] + (f" ({entry['reason']})" if entry.get("reason") else "")
+        for entry in json.loads(checked.stdout)["tasks"]
     }
 
 
@@ -1341,7 +1332,7 @@ def test_a_plan_review_stays_valid_on_the_board_copy_of_a_task_with_a_dependency
     The launch gate refuses a task whose plan review is not valid, and onetaskgraph 0.14.15
     voided the review of every task with a dependency once the plan was copied onto the
     board, because the copy renumbers the dependency edge the digest covers — so every real
-    plan was refused at launch. Driven through the installed `.venv/bin/onetaskgraph`: the
+    plan was refused at launch. Driven through the installed `node_modules/.bin/onetaskgraph`: the
     review is attested on both tasks of an authoring plan, the plan is copied with its
     documents onto the loopback GitHub Projects board, and the copy is checked.
     """
@@ -1383,13 +1374,13 @@ def test_a_plan_review_stays_valid_on_the_board_copy_of_a_task_with_a_dependency
             )
         assert set(_review_states(environment, authored).values()) == {"valid"}
 
-        report = CopyReport.model_validate_json(
+        report = json.loads(
             _store(environment, "project", "copy", authored, "--to", "plans", "--documents")
         )
         placed = {
-            outcome.root.source.root: outcome.root.destination.root
-            for outcome in report.items
-            if getattr(outcome.root, "destination", None) is not None
+            outcome["source"]: outcome["destination"]
+            for outcome in report["items"]
+            if outcome.get("destination") is not None
         }
         board_project = placed[authored]
         upstream, downstream = (
@@ -1453,8 +1444,7 @@ def _plan_review_states(environment: dict[str, str], project: str) -> dict[str, 
         check=False,
     )
     assert checked.returncode in (0, 3), checked.stdout + checked.stderr
-    report = ProjectAttestationCheck.model_validate_json(checked.stdout)
-    return {entry.id.root: entry.state.value for entry in report.tasks}
+    return {entry["id"]: entry["state"] for entry in json.loads(checked.stdout)["tasks"]}
 
 
 # llmlint: ignore-block[expensive_tests_stay_behind_their_own_edge, shell_test_tiers_stay_split] This journey drives the launch gate through the engine's `plan check` over the pinned store and the planner's real review bar, the same inputs as the launch journeys around it in `launch-monitor-observer`; no narrower project holds the engine, the store and the planner graph together, so a project of its own would carry the same inputs and dependencies as this one.  # noqa: E501
@@ -1487,10 +1477,8 @@ def test_the_launch_check_skips_a_withdrawn_tasks_void_review_and_refuses_a_live
     project = f"{AUTHORING_SOURCE}:{WITHDRAWN_PROJECT}"
     environment = _plan_environment(tmp_path)
     titled = {
-        task.item.title: task.id.root
-        for task in QueryResponseOfQualifiedTask.model_validate_json(
-            _store(environment, "task", "list", "--project", project)
-        ).items
+        task["item"]["title"]: task["id"]
+        for task in json.loads(_store(environment, "task", "list", "--project", project))["items"]
     }
     live, withdrawn = titled[LIVE_TITLE], titled[WITHDRAWN_TITLE]
     attested_reviewed(project, environment)
@@ -1553,20 +1541,72 @@ def _store(environment: dict[str, str], *args: str) -> str:
 
 
 def _listed(environment: dict[str, str], *args: str) -> list[str]:
-    """The qualified ids one `task list` answers, read through the store's own model."""
-    page = QueryResponseOfQualifiedTask.model_validate_json(
-        _store(environment, "task", "list", *args)
-    )
-    return [task.id.root for task in page.items]
+    """The qualified ids one `task list` answers."""
+    page = json.loads(_store(environment, "task", "list", *args))
+    return [task["id"] for task in page["items"]]
 
 
-def _copy_outcome(environment: dict[str, str], task: str, destination: str) -> CopyOutcome:
-    """The one outcome a `task copy` reports, read through the store's own model."""
-    report = CopyReport.model_validate_json(
-        _store(environment, "task", "copy", task, "--to", destination)
+class _CopyOutcome(TypedDict):
+    """What `task copy` reports of one item it placed, in the fields read here."""
+
+    destination: _QualifiedId
+    action: str
+    via: str
+    link: str
+
+
+def _copy_outcome(environment: dict[str, str], task: str, destination: str) -> _CopyOutcome:
+    """The one outcome a `task copy` reports, held to the schema the installed CLI emits."""
+    report = _conforming(
+        _store(environment, "task", "copy", task, "--to", destination), "CopyReport"
     )
-    (outcome,) = report.items
-    return outcome
+    items = report["items"]
+    assert isinstance(items, list)
+    (outcome,) = items
+    return _CopyOutcome(
+        destination=_QualifiedId(outcome["destination"]),
+        action=outcome["action"],
+        via=outcome["via"],
+        link=outcome["link"],
+    )
+
+
+#: More tasks than the store answers on one page under this checkout's configuration.
+LISTED_TASKS = 120
+
+
+# llmlint: ignore-block[test_tiers_split_by_project_not_by_marker, expensive_tests_stay_behind_their_own_edge, shell_test_tiers_stay_split] The task that moved the helper onto the installed command names this module as this check's home, and its inputs, the installed plan-store CLI over a scratch `local-md` root, are those of the journeys beside it; it makes four short reads and waits on nothing.  # noqa: E501
+def test_the_suites_store_reader_answers_every_page_and_refuses_a_source_that_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`plan_store_client` reads a listing longer than a page whole, and nothing partial."""
+    project = _ProjectId("paged")
+    tasks = [PlanNode(id="n0", title="feat: n0", task="## What\nWork.\n")] + [
+        PlanNode(id=f"n{at}", title=f"feat: n{at}", task="## What\nWork.\n", deps=[f"n{at - 1}"])
+        for at in range(1, LISTED_TASKS)
+    ]
+    write_plan_project(tmp_path, PlanDocument(name=project, tasks=tasks))
+    qualified = f"{AUTHORING_SOURCE}:{project}"
+    monkeypatch.setenv(AUTHORING_ROOT_ENV, str(tmp_path))
+    first = json.loads(_store(dict(os.environ), "task", "list", "--project", qualified))
+    assert first["next"] and len(first["items"]) < LISTED_TASKS, "the listing fits on one page"
+
+    held = plan_store_client.project_tasks(qualified)
+
+    nodes = {task.id: task.metadata["onepipeline.id"] for task in held}
+    assert len(held) == len(nodes) == LISTED_TASKS
+    assert set(nodes.values()) == {f"n{at}" for at in range(LISTED_TASKS)}
+    edges = plan_store_client.project_edges(qualified)
+    assert {(nodes[edge.dependency], nodes[edge.dependent]) for edge in edges} == {
+        (f"n{at - 1}", f"n{at}") for at in range(1, LISTED_TASKS)
+    }
+
+    monkeypatch.setenv(AUTHORING_ROOT_ENV, str(tmp_path / "absent"))
+    with pytest.raises(OSError, match=f"source {AUTHORING_SOURCE} could not answer"):
+        plan_store_client.project_tasks(qualified)
+
+
+# llmlint: ignore-end[test_tiers_split_by_project_not_by_marker, expensive_tests_stay_behind_their_own_edge, shell_test_tiers_stay_split]  # noqa: E501
 
 
 def _enumerations() -> list[str]:
@@ -1624,7 +1664,7 @@ def test_metadata_and_origin_queries_and_copy_links_spare_the_board(tmp_path: Pa
         _store(
             environment, "project", "copy", f"{AUTHORING_SOURCE}:{FILED_PROJECT}", "--to", "plans"
         )
-        created = QueryResponseOfQualifiedTask.model_validate_json(
+        created = json.loads(
             _store(
                 environment,
                 *("task", "create", AUTHORING_SOURCE),
@@ -1636,7 +1676,7 @@ def test_metadata_and_origin_queries_and_copy_links_spare_the_board(tmp_path: Pa
                 ),
             )
         )
-        filed = created.items[0].id.root
+        filed = created["items"][0]["id"]
         seed = f"{AUTHORING_SOURCE}:seed"
         never_copied = f"{AUTHORING_SOURCE}:never-copied"
 
@@ -1651,19 +1691,19 @@ def test_metadata_and_origin_queries_and_copy_links_spare_the_board(tmp_path: Pa
             )
             == []
         )
-        local_copy = _copy_outcome(environment, filed, EXAMPLES_SOURCE).root.destination.root
+        local_copy = _copy_outcome(environment, filed, EXAMPLES_SOURCE)["destination"]
         assert _listed(environment, "--source", EXAMPLES_SOURCE, "--origin", filed) == [local_copy]
         assert _listed(environment, "--source", EXAMPLES_SOURCE, "--origin", seed) == []
 
-        first = _copy_outcome(environment, filed, "plans").root
-        assert (str(first.action), str(first.via.value), str(first.link.value)) == (
+        first = _copy_outcome(environment, filed, "plans")
+        assert (first["action"], first["via"], first["link"]) == (
             "created",
             "created",
             "recorded",
         ), f"a first copy onto the board creates its item and records the link: {first}"
-        on_board = first.destination.root
-        (shown,) = TaskDetail.model_validate_json(_store(environment, "task", "show", filed)).items
-        copies = shown.item.metadata.get(COPIES_KEY)
+        on_board = first["destination"]
+        (shown,) = json.loads(_store(environment, "task", "show", filed))["items"]
+        copies = shown["item"]["metadata"].get(COPIES_KEY)
         assert copies == {EXAMPLES_SOURCE: local_copy, "plans": on_board}, (
             f"{COPIES_KEY} on {filed} has to name each item it was copied to, {on_board} on "
             f"the board among them, and holds {copies}"
@@ -1694,9 +1734,9 @@ def test_metadata_and_origin_queries_and_copy_links_spare_the_board(tmp_path: Pa
         assert _enumerations() == [], f"an origin query walked the board's items: {_enumerations()}"
 
         _GitHubFixture.requests.clear()
-        again = _copy_outcome(environment, filed, "plans").root
-        assert again.destination.root == on_board, f"a re-copy reached another item: {again}"
-        assert str(again.via.value) == "link", (
+        again = _copy_outcome(environment, filed, "plans")
+        assert again["destination"] == on_board, f"a re-copy reached another item: {again}"
+        assert again["via"] == "link", (
             f"a re-copy of an item carrying {COPIES_KEY} follows it, and this one did not: {again}"
         )
         assert _enumerations() == [], (
@@ -1963,24 +2003,19 @@ def test_the_cache_rules_agents_md_restates_are_the_adopted_stores_and_this_host
     )
     said = " ".join(readme.stdout.split())
     assert [rule for rule in STORE_CACHE_RULES if rule not in said] == []
-    # Every SDK read that takes a pin, read off the installed client's own signatures.
-    pinned_reads = {
-        name
-        for name, member in inspect.getmembers(plan_store_client.client(), callable)
-        if not name.startswith("_") and "pin" in inspect.signature(member).parameters
-    }
-    assert {"task_show", "project_show", "document_show"} <= pinned_reads, pinned_reads
+    # The flag a pinned read carries, held to the installed CLI's own single-item reads.
+    for kind in ("task", "project", "document"):
+        shown = subprocess.run(
+            [str(ONETASKGRAPH_BIN), kind, "show", "--help"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert "--pin <" in shown.stdout, f"`{kind} show` takes no `--pin`: {shown.stdout}"
     pinned = []
     for module in sorted((REPO_ROOT / "orchestrator").glob("*.py")):
         for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and node.value == "--pin":
-                pinned.append(f"{module.name}:{node.lineno}")
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr in pinned_reads
-                and any(keyword.arg == "pin" for keyword in node.keywords)
-            ):
                 pinned.append(f"{module.name}:{node.lineno}")
     assert pinned == [], f"a store read in orchestrator/ is pinned now: {pinned}"
 
@@ -3409,33 +3444,21 @@ class _RenderedTask(NamedTuple):
 
 
 def _rendered_task(qualified: str) -> _RenderedTask:
-    """One of :data:`RENDERED_PROJECT`'s tasks, read through the store's own SDK verbs.
+    """One of :data:`RENDERED_PROJECT`'s tasks, read through the installed store.
 
     Its dependencies are the node ids of the tasks its edges in the store's `project graph`
     come from, which is how the engine reads a plan's edges.
     """
-    source, native = RENDERED_QUALIFIED.split(":", 1)
-    held = [
-        task
-        for page in plan_store_client.every_page(
-            RENDERED_QUALIFIED,
-            plan_store_client.client().task_list,
-            source=[source],
-            project=native,
-        )
-        for task in page.items
-    ]
-    nodes = {task.id.model_dump(): task.item.metadata.get("onepipeline.id") for task in held}
-    graph = plan_store_client.sdk(
-        plan_store_client.client().project_graph(RENDERED_QUALIFIED, complete=True)
-    )
-    (task,) = [one for one in held if one.id.model_dump() == qualified]
+    held = plan_store_client.project_tasks(RENDERED_QUALIFIED)
+    nodes = {task.id: task.metadata.get("onepipeline.id") for task in held}
+    edges = plan_store_client.project_edges(RENDERED_QUALIFIED)
+    (task,) = [one for one in held if one.id == qualified]
     return _RenderedTask(
         qualified,
         nodes[qualified],
-        tuple(nodes[edge.from_.root] for edge in graph.edges if edge.to.root == qualified),
-        task.item.content,
-        task.item.metadata,
+        tuple(nodes[edge.dependency] for edge in edges if edge.dependent == qualified),
+        task.content,
+        task.metadata,
     )
 
 

@@ -5,6 +5,7 @@
     "": {
       "name": "ai-orchestrator",
       "dependencies": {
+        "@onetaskgraph/cli": "0.22.0",
         "onepipeline-api-cli": "0.103.1",
         "onepipeline-cli": "0.142.0",
         "onepipeline-ui": "0.103.1",
@@ -114,6 +115,16 @@
     "@nx/nx-win32-arm64-msvc": ["@nx/nx-win32-arm64-msvc@23.1.3", "", { "os": "win32", "cpu": "arm64" }, "sha512-sL3kNFk25M/hBG4YMkSB7DWMs8goBo34AOlUn4hU1+16ix9hpyHtqpMxgPWcGpFu2lB6RaFHV4hFPYSpJs6AJQ=="],
 
     "@nx/nx-win32-x64-msvc": ["@nx/nx-win32-x64-msvc@23.1.3", "", { "os": "win32", "cpu": "x64" }, "sha512-Ggr9WiV2VdcCEsOhTg6evYtfsN2TpS8vnAOdNxV4e5E6/Oipn7Ex0HACjXQL3YKyLDfkArOn/lQpmjfWEHk21A=="],
+
+    "@onetaskgraph/cli": ["@onetaskgraph/cli@0.22.0", "", { "optionalDependencies": { "@onetaskgraph/cli-darwin-arm64": "0.22.0", "@onetaskgraph/cli-linux-arm64": "0.22.0", "@onetaskgraph/cli-linux-x64": "0.22.0", "@onetaskgraph/cli-win32-x64": "0.22.0" }, "bin": { "onetaskgraph": "bin/onetaskgraph.js" } }, "sha512-MLVXzYk2zwcNJWzHHMIIMeAGV/jhC7Ylk2QG312jZiC0C1dtjPb+usEq7oPqhWIQyU34lKy4tKAC9i6O22VL5A=="],
+
+    "@onetaskgraph/cli-darwin-arm64": ["@onetaskgraph/cli-darwin-arm64@0.22.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-xVzovb0pxgGF5xYpUh6Vcz+Iax1gFOBNy9LAUbrgllgHDVZd4oSzVKOlH5HbjBxtgSCQoa0NbyWSOeyeQ2DgEg=="],
+
+    "@onetaskgraph/cli-linux-arm64": ["@onetaskgraph/cli-linux-arm64@0.22.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-UFMKMedirKOsD3MJf/QNJFvCr00S569n3znWn/Z4qfqJkLy73UI2seArgbL/902L86dJZtbdwc3xQIX7VmWYQQ=="],
+
+    "@onetaskgraph/cli-linux-x64": ["@onetaskgraph/cli-linux-x64@0.22.0", "", { "os": "linux", "cpu": "x64" }, "sha512-HXGuwfiVDJ4z5wxNm3it7MBeIeD/hv01W7+tcQ+wjaCZQht242KUQtT8TK4SJcng2Mrc7E+NeL7Q1VW9Hg1O0A=="],
+
+    "@onetaskgraph/cli-win32-x64": ["@onetaskgraph/cli-win32-x64@0.22.0", "", { "os": "win32", "cpu": "x64" }, "sha512-mkwW4n2fM1+frY/zClHRhET0tF2laNerQS83gVoU2cE+dxctjvrV5EUXbYai9mwfPnSKx4aslY9KFbdJObpF5w=="],
 
     "@puppeteer/browsers": ["@puppeteer/browsers@2.6.1", "", { "dependencies": { "debug": "^4.4.0", "extract-zip": "^2.0.1", "progress": "^2.0.3", "proxy-agent": "^6.5.0", "semver": "^7.6.3", "tar-fs": "^3.0.6", "unbzip2-stream": "^1.4.3", "yargs": "^17.7.2" }, "bin": { "browsers": "lib/cjs/main-cli.js" } }, "sha512-aBSREisdsGH890S2rQqK82qmQYU3uFpSH8wcZWHgHzl3LfzsxAKbLNiAG9mO8v1Y0UICBeClICxPJvyr0rcuxg=="],
 

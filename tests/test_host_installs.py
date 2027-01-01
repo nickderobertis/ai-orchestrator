@@ -56,7 +56,7 @@ from orchestrator.root import REPO_ROOT
 #: The rows this table is fixed to, stated here in full rather than derived from the
 #: module: a test that read them out of the code under test would hold the module to
 #: itself. Twelve producers, the override's order, the engine alone marked as what a
-#: dispatch runs, and the engine and the read API alone installed from npm.
+#: dispatch runs, and the engine, the read API and the plan store alone installed from npm.
 EXPECTED_ROWS = (
     Installed(
         "github.com/nickderobertis/onepipeline", "npm", "npm:onepipeline-cli", "onepipeline", True
@@ -79,8 +79,8 @@ EXPECTED_ROWS = (
     ),
     Installed(
         "github.com/nickderobertis/onetaskgraph",
-        "pypi",
-        "pypi:onetaskgraph-cli",
+        "npm",
+        "npm:@onetaskgraph/cli",
         "onetaskgraph",
         False,
     ),
@@ -164,10 +164,7 @@ LIBRARIES_THIS_PACKAGE_IMPORTS = frozenset({"pyyaml"})
 #: arrives as that SDK's own dependency at the same version. `scripts/session-setup.sh`
 #: verifies both, and the reconciliation below reads the SDK's requirement rather than
 #: taking the pairing on trust.
-SDK_CARRYING_A_ROWS_WHEEL = {
-    "onejudge": "onejudge-cli",
-    "onetaskgraph-sdk": "onetaskgraph-cli",
-}
+SDK_CARRYING_A_ROWS_WHEEL = {"onejudge": "onejudge-cli"}
 
 
 def test_the_table_holds_exactly_the_expected_rows_in_the_overrides_order() -> None:

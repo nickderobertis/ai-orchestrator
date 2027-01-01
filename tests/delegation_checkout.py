@@ -206,8 +206,8 @@ def delegation_checkout(tmp_path: Path) -> tuple[Path, Path]:
     (checkout / "personas").mkdir()
     (checkout / "config").mkdir()
     (checkout / "templates").mkdir()
-    # Where `uv.lock` installs every tool but the engine and the read API, which a journey
-    # links the store and the rest into as it needs them.
+    # Where `uv.lock` installs every tool but the npm-installed ones, which a journey
+    # links its tools into as it needs them.
     (checkout / ".venv" / "bin").mkdir(parents=True)
     shutil.copy2(ROOT / "justfile", checkout / "justfile")
     # The one source the wrappers read the read API's address from; a checkout
@@ -270,7 +270,7 @@ if [ ! -t 0 ]; then
 fi
 case "$*" in
   "run onetaskgraph project graph "*)
-    cd "$PINNED_ROOT" && exec .venv/bin/onetaskgraph "${@:3}" ;;
+    cd "$PINNED_ROOT" && exec node_modules/.bin/onetaskgraph "${@:3}" ;;
   "run onetaskgraph task create "*)
     record="$PLAN_ROOT"/tasks/write-the-design-document.md
     location="${FAKE_CREATED_LOCATION-}"

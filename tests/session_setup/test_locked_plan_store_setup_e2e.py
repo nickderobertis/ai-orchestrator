@@ -577,7 +577,7 @@ def test_session_setup_keeps_the_locked_plan_store_and_plan_root_in_force(
 
         assert first.returncode == 0, first.stdout + first.stderr
         adopted = (REPO_ROOT / "config" / "onetaskgraph.version").read_text().strip()
-        located = setup_root / ".venv" / "bin" / "onetaskgraph"
+        located = setup_root / "node_modules" / ".bin" / "onetaskgraph"
         assert f"ready (onetaskgraph: {adopted} at {located})" in first.stderr
         assert (plans / "tasks").is_dir()
         assert (plans / "projects").is_dir()

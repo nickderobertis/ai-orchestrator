@@ -251,9 +251,10 @@ DISPATCH_ENVIRONMENT_WORKTREE_BIN=".venv/bin"
 #: rather than from `$PWD`, because the environment being built is this checkout's.
 DISPATCH_ENVIRONMENT_CHECKOUT_BIN=".venv/bin"
 
-#: And behind that, this checkout's npm-installed tools, where `bun.lock` puts the engine
-#: and the read API. The monitor, the planner and the
-#: design-document writer each run a bare `onepipeline`, which this is what resolves.
+#: And behind that, this checkout's npm-installed tools, where `bun.lock` puts the engine,
+#: the read API and the plan store. The monitor, the planner and the
+#: design-document writer each run a bare `onepipeline` and `onetaskgraph`, which this is what
+#: resolves.
 DISPATCH_ENVIRONMENT_CHECKOUT_ENGINE_BIN="node_modules/.bin"
 
 # Whether $1 is a name a dispatch keeps. Reads the three tables above and the record of

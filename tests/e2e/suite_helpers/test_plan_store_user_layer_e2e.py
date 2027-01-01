@@ -38,7 +38,7 @@ HOSTILE_LAYER = (
     "      root: /nonexistent/host-private-store\n"
 )
 #: The installed plan store this checkout locks.
-ONETASKGRAPH = REPO_ROOT / ".venv" / "bin" / "onetaskgraph"
+ONETASKGRAPH = REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph"
 
 
 @pytest.fixture(autouse=True)

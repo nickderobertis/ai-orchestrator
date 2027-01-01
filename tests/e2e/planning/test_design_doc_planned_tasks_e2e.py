@@ -31,7 +31,7 @@ from planning_bench import local_source
 
 from orchestrator.root import REPO_ROOT
 
-STORE = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+STORE = str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph")
 
 
 def _run(environment: dict[str, str], *argv: str, stdin: str | None = None) -> str:

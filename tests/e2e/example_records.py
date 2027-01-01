@@ -126,7 +126,7 @@ def said_in(project: str, base: dict[str, str]) -> None:
     """Have the session ``project``'s description claims say each of its quotes, into the
     history store ``base`` names; a project claiming none is left alone."""
     shown = subprocess.run(
-        [str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph"), "project", "show", project]
+        [str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph"), "project", "show", project]
         + ["--json", "--no-interactive"],
         cwd=REPO_ROOT,
         env=base,

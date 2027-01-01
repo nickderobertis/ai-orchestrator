@@ -55,7 +55,7 @@ pytestmark = [pytest.mark.usefixtures("module_tmpdir"), pytest.mark.xdist_group(
 
 PLANS = "plans"
 LINEAR = road.LINEAR
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
 DESIGN_TEMPLATE = "onepipeline:design-doc"
 TITLE = "Health route approval"

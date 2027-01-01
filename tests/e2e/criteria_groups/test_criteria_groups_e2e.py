@@ -25,7 +25,7 @@ from pathlib import Path
 
 from orchestrator.root import REPO_ROOT
 
-STORE = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+STORE = str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph")
 WRAPPER = str(REPO_ROOT / "scripts" / "onepipeline.sh")
 GOLDEN = Path(__file__).parent / "goldens"
 #: What the stub appendix holds, so a rendering's tail is known exactly.

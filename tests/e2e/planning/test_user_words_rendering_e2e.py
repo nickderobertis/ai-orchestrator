@@ -23,7 +23,7 @@ from planning_bench import local_source
 
 from orchestrator.root import REPO_ROOT
 
-STORE = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+STORE = str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph")
 WRAPPER = str(REPO_ROOT / "scripts" / "onepipeline.sh")
 
 #: The brief's answers: a context on the second entry, a quote over three lines in the third.

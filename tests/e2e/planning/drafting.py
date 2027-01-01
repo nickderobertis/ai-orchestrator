@@ -32,7 +32,7 @@ SPIKE_BRIEF_MARKER = "spike brief the manager relays while the spikes run beside
 SPIKE_MARKER = "SPIKE-WORK: measure the health route"
 FINALIZE_MARKER = "**Which tasks to rework**"
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 RESOLVE = "scripts/onepipeline.sh template resolve"
 
 

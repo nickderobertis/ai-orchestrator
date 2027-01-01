@@ -28,6 +28,7 @@ import pytest
 from plan_sources import read_default_sources, read_plan_sources
 from published_tools import ONETASKGRAPH_BIN
 
+from orchestrator import npm_installs
 from orchestrator.root import REPO_ROOT
 
 #: The documents that state where a plan of this repository lives.
@@ -168,17 +169,19 @@ def test_the_installed_plan_store_cli_ships_none_of_the_live_crate() -> None:
     absence proves nothing: a stripped binary that embedded no paths at all would satisfy
     a one-sided check while saying nothing about either landing.
     """
-    assert ONETASKGRAPH_BIN.is_file(), (
-        f"this checkout's own onetaskgraph is missing at {ONETASKGRAPH_BIN} — run 'just bootstrap'"
+    # The binary its npm platform package carries: the installed command is its launcher.
+    installed = npm_installs.platform_binary("@onetaskgraph/cli", "onetaskgraph")
+    assert installed.is_file(), (
+        f"this checkout's own onetaskgraph is missing at {installed} — run 'just bootstrap'"
     )
-    compiled = ONETASKGRAPH_BIN.read_bytes()
+    compiled = installed.read_bytes()
     shipped = CRATE_SOURCE_PATH.format(crate=SHIPPED_CRATE).encode()
     live = CRATE_SOURCE_PATH.format(crate=LIVE_ONLY_CRATE).encode()
 
     assert shipped in compiled, (
         f"the installed plan-store CLI embeds no source path for {SHIPPED_CRATE}, so "
         "this measurement can no longer tell a crate the archive omits from one it "
-        f"carries. Re-read how {ONETASKGRAPH_BIN} is built before trusting the "
+        f"carries. Re-read how {installed} is built before trusting the "
         "absence below"
     )
     assert live not in compiled, (

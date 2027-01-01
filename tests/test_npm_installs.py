@@ -1,4 +1,4 @@
-"""Where `bun.lock` installs the engine and the read API, read off this checkout's install."""
+"""Where `bun.lock` installs each npm tool, read off this checkout's install."""
 
 from __future__ import annotations
 
@@ -16,11 +16,12 @@ def test_the_commands_are_this_checkouts_installed_commands() -> None:
     for command, name in (
         (npm_installs.ENGINE, "onepipeline"),
         (npm_installs.READ_API, "onepipeline-api"),
+        (npm_installs.PLAN_STORE, "onetaskgraph"),
     ):
         assert command == REPO_ROOT / "node_modules" / ".bin" / name
 
 
-@pytest.mark.parametrize("package", ["onepipeline-cli", "onepipeline-api-cli"])
+@pytest.mark.parametrize("package", ["onepipeline-cli", "onepipeline-api-cli", "@onetaskgraph/cli"])
 def test_the_platform_table_is_every_platform_package_the_lock_resolves(package: str) -> None:
     """DRIFT-GATE `PLATFORMS` against the producer's own platform packages in `bun.lock`.
 

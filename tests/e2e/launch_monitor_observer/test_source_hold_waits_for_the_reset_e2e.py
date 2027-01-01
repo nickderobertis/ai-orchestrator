@@ -92,17 +92,13 @@ def _layer(endpoint: str) -> dict[str, Any]:
 
 def _edge_into_the_tracker(project: str) -> None:
     """Record, beside `edged`'s own dependency, its opaque edge to the tracker's item."""
-    source, native = project.split(":", 1)
     (edged,) = [
         task
-        for page in plan_store_client.every_page(
-            project, plan_store_client.client().task_list, source=[source], project=native
-        )
-        for task in page.items
-        if task.item.metadata.get("onepipeline.id") == "edged"
+        for task in plan_store_client.project_tasks(project)
+        if task.metadata.get("onepipeline.id") == "edged"
     ]
-    assert edged.item.location is not None, edged
-    task = Path(edged.item.location.model_dump(mode="python")["path"])
+    task = edged.path
+    assert task is not None, edged
     written = task.read_text(encoding="utf-8")
     own = "depends_on:\n"
     assert own in written, written

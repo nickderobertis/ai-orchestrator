@@ -6,7 +6,7 @@ adopted plan store writes a hand-authored expandable block onto a GitHub Project
 authored block and onto Linear as Linear's own collapsible section, and reads either back in
 the authored form, as onetaskgraph's README states under *Expandable blocks*.
 
-This journey drives the locked `.venv/bin/onetaskgraph` itself: a `local-md` project whose
+This journey drives the locked `node_modules/.bin/onetaskgraph` itself: a `local-md` project whose
 task body, project description and document each hold one authored block, its summary
 carrying `<code>`, copied with the CLI's own `project copy` and `document copy` to the
 loopback GitHub board (`tests/github_board.py`) and the loopback Linear wire

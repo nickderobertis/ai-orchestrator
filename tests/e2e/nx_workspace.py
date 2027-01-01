@@ -90,7 +90,7 @@ def read_a_plan_graph(checkout: Path, env: dict[str, str]) -> subprocess.Complet
     the whole configuration, naming that root — where a listing answers regardless.
     """
     return subprocess.run(
-        [str(checkout / ".venv" / "bin" / "onetaskgraph"), "project", "graph"]
+        [str(checkout / "node_modules" / ".bin" / "onetaskgraph"), "project", "graph"]
         + ["examples:health-endpoint", "--format", "json"],
         cwd=checkout,
         env=env,

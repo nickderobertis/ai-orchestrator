@@ -58,7 +58,7 @@ register <checkout>`, as every lifecycle plan needs.
 | --- | --- |
 | [`AGENTS.md`](AGENTS.md) | The orchestrator's durable instructions: decompose → schedule → dispatch, and the granularity judgment. |
 | `config/onejudge.base.yaml` | The one base config: settings common to every subtask. |
-| `config/*.version` | The exact adopted release of every tool session setup installs from PyPI: onejudge, oneharness, oneagentgraph, onevcs, onepipeline, and onepipeline-ui. |
+| `config/*.version` | The exact adopted release of every tool session setup installs, from PyPI or npmjs.com. |
 | `personas/` | Per-persona onejudge deltas (roles). See [`personas/README.md`](personas/README.md). |
 | `graphs/` | The three agent graphs a run launches — `dag-scope.yaml` for the monitor, which also writes the run's progress report when its scheduled note arrives, `node-scope.yaml` for every dispatched node, and `pr-author.yaml` for the body each remote change request opens under. `onepipeline` ships these *paths*, not the files, because they name the configs and personas above. |
 | `oneharness.toml` / `oneharness.judge.toml` | The two conversation sides (agent / judge) — harness + model selection. |

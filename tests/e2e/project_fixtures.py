@@ -818,7 +818,7 @@ def approve_design(
             )
         return done.stdout
 
-    store = ["scripts/plan-store.sh", ".venv/bin/onetaskgraph"]
+    store = ["scripts/plan-store.sh", "node_modules/.bin/onetaskgraph"]
     listed = json.loads(
         run(
             [

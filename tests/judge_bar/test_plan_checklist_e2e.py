@@ -33,7 +33,7 @@ import pytest
 
 from orchestrator.root import REPO_ROOT
 
-STORE = str(REPO_ROOT / ".venv" / "bin" / "onetaskgraph")
+STORE = str(REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph")
 #: This checkout's own llmlint, at the release `config/llmlint.version` pins.
 LLMLINT = REPO_ROOT / ".venv" / "bin" / "llmlint"
 WRAPPER = str(REPO_ROOT / "scripts" / "onepipeline.sh")

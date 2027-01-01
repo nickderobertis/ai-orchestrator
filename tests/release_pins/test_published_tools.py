@@ -7,8 +7,9 @@ the version file through the dependency declaration and the lockfile's resolved
 source to the CLI the checkout installed — a git ref, a path dependency, or a vendored
 copy fails at the lockfile step, and a version nobody published fails at the install
 step, because neither `uv sync` nor a frozen `bun install` could have produced it. A
-PyPI tool is followed through `pyproject.toml` and `uv.lock`; the engine and the read
-API, which this host installs from npmjs.com, through `package.json` and `bun.lock`.
+PyPI tool is followed through `pyproject.toml` and `uv.lock`; the engine, the read API
+and the plan store, which this host installs from npmjs.com, through `package.json` and
+`bun.lock`.
 """
 
 from __future__ import annotations
@@ -36,8 +37,11 @@ NPM_TOOL_IDS = [tool.distribution for tool in NPM_TOOLS]
 #: What a PyPI-resolved lockfile entry names as its source. Anything else — a git
 #: ref, a local path, a directory — is what this repository's pins exclude.
 PYPI_REGISTRY = "https://pypi.org/simple"
-#: The engine's and the read API's platform packages this host's own platform installs.
-NPM_PLATFORM = "linux-x64"
+#: The Linux platform packages every npm tool's release must resolve to.
+NPM_LINUX_PLATFORMS = ("linux-x64", "linux-arm64")
+#: The PyPI distributions of a tool this host now installs from npm, by its npm package:
+#: a name of its own there, so the package's absence says nothing about them.
+RETIRED_PYPI_DISTRIBUTIONS = {"@onetaskgraph/cli": ("onetaskgraph-cli", "onetaskgraph-sdk")}
 
 
 def _bun_lock_packages() -> dict[str, list[object]]:
@@ -53,11 +57,11 @@ def test_pyproject_pins_the_distribution_to_the_adopted_version(tool: PublishedT
     """`config/<tool>.version` is the pin, so the dependency spec may not drift from it."""
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     dependencies = pyproject["project"]["dependencies"]
-    declared = "onetaskgraph-sdk" if tool.distribution == "onetaskgraph-cli" else tool.distribution
-    specs = [item for item in dependencies if item.split("==")[0] == declared]
+    specs = [item for item in dependencies if item.split("==")[0] == tool.distribution]
 
-    assert specs == [f"{declared}=={tool.adopted_version}"], (
-        f"pyproject.toml must pin {declared} exactly to config/{tool.version_file}; found {specs!r}"
+    assert specs == [f"{tool.distribution}=={tool.adopted_version}"], (
+        f"pyproject.toml must pin {tool.distribution} exactly to config/{tool.version_file}; "
+        f"found {specs!r}"
     )
 
 
@@ -95,7 +99,8 @@ def test_an_npm_tool_is_pinned_and_locked_from_npm_and_absent_from_pypi(
         f"({tool.adopted_version}); found {manifest['dependencies'].get(tool.distribution)!r}"
     )
     packages = _bun_lock_packages()
-    for name in (tool.distribution, f"{tool.distribution}-{NPM_PLATFORM}"):
+    platforms = (f"{tool.distribution}-{platform}" for platform in NPM_LINUX_PLATFORMS)
+    for name in (tool.distribution, *platforms):
         locked = packages.get(name)
         assert locked is not None, f"bun.lock resolves no {name}"
         assert locked[0] == f"{name}@{tool.adopted_version}", (
@@ -106,10 +111,14 @@ def test_an_npm_tool_is_pinned_and_locked_from_npm_and_absent_from_pypi(
         )
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
-    assert f'"{tool.distribution}==' not in pyproject, (
-        f"pyproject.toml still requires {tool.distribution}, which this host installs from npm"
-    )
-    assert not [package for package in lock["package"] if package["name"] == tool.distribution]
+    locked_names = {package["name"] for package in lock["package"]}
+    for name in RETIRED_PYPI_DISTRIBUTIONS.get(tool.distribution, (tool.distribution,)):
+        assert name not in pyproject, (
+            f"pyproject.toml still names {name}, which this host installs from npm"
+        )
+        assert name not in locked_names, (
+            f"uv.lock still resolves {name}, which this host installs from npm"
+        )
 
 
 @pytest.mark.parametrize("tool", PUBLISHED_TOOLS, ids=PUBLISHED_TOOL_IDS)

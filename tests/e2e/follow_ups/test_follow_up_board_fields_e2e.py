@@ -71,7 +71,7 @@ from waits import timeout as e2e_timeout
 from orchestrator.root import REPO_ROOT
 
 ONEFOLLOWUP = REPO_ROOT / ".venv" / "bin" / "onefollowup"
-ONETASKGRAPH = REPO_ROOT / ".venv" / "bin" / "onetaskgraph"
+ONETASKGRAPH = REPO_ROOT / "node_modules" / ".bin" / "onetaskgraph"
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "follow-ups"
 #: onetaskgraph#4039 as the `followups` board holds it, and the body its agent authors.
 BOARD_TICKET = FIXTURES / "onetaskgraph-4039.md"

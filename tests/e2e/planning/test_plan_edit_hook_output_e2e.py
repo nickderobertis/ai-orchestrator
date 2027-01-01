@@ -65,7 +65,7 @@ CODE_FRAMING = "are the current code of the repositories this plan changes"
 #: `just channel-reply`'s exit status for a reply refused with nothing appended.
 REFUSED = 2
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 
 
 def _task(*criteria: str) -> str:

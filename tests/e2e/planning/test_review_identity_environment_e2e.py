@@ -64,7 +64,7 @@ pytestmark = [
     pytest.mark.xdist_group("review-identity-environment"),
 ]
 
-STORE = ".venv/bin/onetaskgraph"
+STORE = "node_modules/.bin/onetaskgraph"
 ROUTE, DOCS = "route", "docs"
 #: What the passing amend and retry carry, so their reviewer turns are found by it.
 AMENDED = "LIVE-AMEND: a request-level test reads the route's JSON body."

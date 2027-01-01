@@ -32,7 +32,7 @@ if ! script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) ||
     echo "plan-attestation-check: could not enter the checkout this script lives in; run it by its path inside a readable checkout, then retry" >&2
     exit 2
 fi
-store="$root/.venv/bin/onetaskgraph"
+store="$root/node_modules/.bin/onetaskgraph"
 # The bar's fingerprint covers the planner graph's llmlint judge, which `oneagentgraph` reads
 # from the llmlint on its PATH: this checkout's pinned one, first.
 export PATH="$root/.venv/bin:$PATH"

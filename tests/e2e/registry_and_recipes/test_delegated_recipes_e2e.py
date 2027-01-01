@@ -1930,7 +1930,7 @@ def _board_checkout(tmp_path: Path, credentials: str | None) -> tuple[Path, Path
     # So do the plan recipes that reach the engine's plan load and the judge-only review's
     # graph runner, each of which this checkout's own install provides.
     for recorder in (
-        checkout / ".venv" / "bin" / "onetaskgraph",
+        checkout / "node_modules" / ".bin" / "onetaskgraph",
         checkout / ".venv" / "bin" / "oneagentgraph",
         Path(_at(checkout, ENGINE)),
     ):
@@ -1977,10 +1977,10 @@ def test_a_board_command_that_fails_without_a_credential_names_the_file_that_sup
     neither of them named.
     """
     checkout, trace = _board_checkout(tmp_path, None)
-    (checkout / ".venv/bin/onetaskgraph").write_text(
+    (checkout / "node_modules/.bin/onetaskgraph").write_text(
         "#!/usr/bin/env bash\nexit 1\n", encoding="utf-8"
     )
-    (checkout / ".venv/bin/onetaskgraph").chmod(0o755)
+    (checkout / "node_modules/.bin/onetaskgraph").chmod(0o755)
 
     result = _run(checkout, trace, "copy-plan", "plans:example")
 
@@ -2006,10 +2006,10 @@ def test_a_board_command_that_fails_with_its_credential_present_gets_no_note_and
     than one the wrapper composed.
     """
     checkout, trace = _board_checkout(tmp_path, f"{BOARD_CREDENTIAL}={PLANTED_CREDENTIAL}\n")
-    (checkout / ".venv/bin/onetaskgraph").write_text(
+    (checkout / "node_modules/.bin/onetaskgraph").write_text(
         "#!/usr/bin/env bash\nexit 7\n", encoding="utf-8"
     )
-    (checkout / ".venv/bin/onetaskgraph").chmod(0o755)
+    (checkout / "node_modules/.bin/onetaskgraph").chmod(0o755)
 
     result = _run(checkout, trace, "copy-plan", "plans:example")
 
@@ -2034,10 +2034,10 @@ def test_a_board_refusal_tells_an_existing_env_file_apart_from_a_missing_one(
     file that is already there and reads as the pointer being wrong about the checkout.
     """
     checkout, trace = _board_checkout(tmp_path, "SOMETHING_ELSE=unrelated\n")
-    (checkout / ".venv/bin/onetaskgraph").write_text(
+    (checkout / "node_modules/.bin/onetaskgraph").write_text(
         "#!/usr/bin/env bash\nexit 1\n", encoding="utf-8"
     )
-    (checkout / ".venv/bin/onetaskgraph").chmod(0o755)
+    (checkout / "node_modules/.bin/onetaskgraph").chmod(0o755)
 
     result = _run(checkout, trace, "copy-plan", "plans:example")
 
@@ -2086,10 +2086,10 @@ def test_a_board_refusal_names_each_absent_credential_once_and_no_present_one(
         f"      token_env: {SECOND_BOARD_CREDENTIAL}\n",
         encoding="utf-8",
     )
-    (checkout / ".venv/bin/onetaskgraph").write_text(
+    (checkout / "node_modules/.bin/onetaskgraph").write_text(
         "#!/usr/bin/env bash\nexit 1\n", encoding="utf-8"
     )
-    (checkout / ".venv/bin/onetaskgraph").chmod(0o755)
+    (checkout / "node_modules/.bin/onetaskgraph").chmod(0o755)
 
     result = _run(
         checkout,
@@ -2142,10 +2142,10 @@ def test_a_refusal_names_an_absent_linear_api_key_as_it_names_an_absent_board_to
         "      team: ENG\n",
         encoding="utf-8",
     )
-    (checkout / ".venv/bin/onetaskgraph").write_text(
+    (checkout / "node_modules/.bin/onetaskgraph").write_text(
         "#!/usr/bin/env bash\nexit 1\n", encoding="utf-8"
     )
-    (checkout / ".venv/bin/onetaskgraph").chmod(0o755)
+    (checkout / "node_modules/.bin/onetaskgraph").chmod(0o755)
 
     result = _run(
         checkout,
@@ -2177,10 +2177,10 @@ def test_a_board_refusal_tells_an_empty_credential_line_apart_from_an_absent_one
     the value is, which is nothing here and a credential everywhere else.
     """
     checkout, trace = _board_checkout(tmp_path, f"{BOARD_CREDENTIAL}=\n")
-    (checkout / ".venv/bin/onetaskgraph").write_text(
+    (checkout / "node_modules/.bin/onetaskgraph").write_text(
         "#!/usr/bin/env bash\nexit 1\n", encoding="utf-8"
     )
-    (checkout / ".venv/bin/onetaskgraph").chmod(0o755)
+    (checkout / "node_modules/.bin/onetaskgraph").chmod(0o755)
 
     result = _run(checkout, trace, "copy-plan", "plans:example")
 
@@ -2207,10 +2207,10 @@ def test_a_board_refusal_says_an_exported_empty_name_beats_the_files_value(
     what to fix, where it is set, rather than send somebody to a file that is correct.
     """
     checkout, trace = _board_checkout(tmp_path, f"{BOARD_CREDENTIAL}={PLANTED_CREDENTIAL}\n")
-    (checkout / ".venv/bin/onetaskgraph").write_text(
+    (checkout / "node_modules/.bin/onetaskgraph").write_text(
         "#!/usr/bin/env bash\nexit 1\n", encoding="utf-8"
     )
-    (checkout / ".venv/bin/onetaskgraph").chmod(0o755)
+    (checkout / "node_modules/.bin/onetaskgraph").chmod(0o755)
 
     result = _run(checkout, trace, "copy-plan", "plans:example", env={BOARD_CREDENTIAL: ""})
 

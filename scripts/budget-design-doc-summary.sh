@@ -95,7 +95,7 @@ PY
 # which a copy of the root file puts outside the checkout, and there a source root the
 # environment sets (as a launch or the test suite does) is a setting with no source to
 # belong to, which the store refuses before it renders anything.
-body=$(cd -- "$root" && "$root/.venv/bin/onetaskgraph" template render --template-loader "$loader" --answers "$answers" --no-interactive) ||
+body=$(cd -- "$root" && "$root/node_modules/.bin/onetaskgraph" template render --template-loader "$loader" --answers "$answers" --no-interactive) ||
   fail "the pinned plan store did not render the design document from the fixture (its diagnostic is above); repair the fixture's answers or the template it names until the store renders them, then retry"
 measured=$(BUDGET_DESIGN_DOC_BODY="$body" "$python" - <<'PY'
 import json, os, re, sys

@@ -294,7 +294,7 @@ plan brief destination="plans":
     [ -f {{ quote(brief) }} ] && [ -r {{ quote(brief) }} ] || { echo "plan: the brief answers {{ brief }} cannot be read; name a readable answers file for templates/brief.md.j2, then retry" >&2; exit 2; }
     scratch=$(mktemp -d) || { echo "plan: no temporary directory could be made for the brief's rendering; make TMPDIR (or /tmp) a writable directory with free space, then retry" >&2; exit 2; }
     trap 'rm -rf -- "$scratch"' EXIT
-    rendered=$(.venv/bin/onetaskgraph template render templates/brief.md.j2 --answers {{ quote(brief) }} --json --no-interactive 2>"$scratch/said") || {
+    rendered=$(node_modules/.bin/onetaskgraph template render templates/brief.md.j2 --answers {{ quote(brief) }} --json --no-interactive 2>"$scratch/said") || {
         if grep -q "the answers document is refused" "$scratch/said"; then
             echo "plan: {{ brief }} is not the brief template's answers (a Markdown brief, or another document that is no YAML mapping); write it as a YAML mapping answering templates/brief.md.j2's variables — title, plan_project, repositories, user_words and manager_guidance — then retry" >&2
         else
@@ -315,7 +315,7 @@ plan brief destination="plans":
     id="$native-planning-$(date +%Y%m%d%H%M%S)"
     checklist=$(.venv/bin/llmlint rules -c config/plan-checklist.llmlint.yml --files "projects/$native.md" "tasks/$native-task.md" --format markdown) ||
         { echo "plan: this checkout's llmlint could not print the plan checklist's rules (its diagnostic is above); repair config/plan-checklist.llmlint.yml, or run 'just bootstrap' if .venv/bin/llmlint is missing, then retry" >&2; exit 2; }
-    .venv/bin/onetaskgraph project create "${plan%%:*}" --id "$id" --title "$title planning" \
+    node_modules/.bin/onetaskgraph project create "${plan%%:*}" --id "$id" --title "$title planning" \
         --template templates/planning/planning.md.j2 --metadata onepipeline.schema_version=3 \
         --metadata "onepipeline.user_words=$claim" \
         --answers "$scratch/answers.json" \
@@ -353,7 +353,7 @@ refresh-plan plan destination="plans":
         { echo "refresh-plan: the engine printed no run-written keys as lists of non-empty names; check that 'scripts/onepipeline.sh plan writeback-keys --json' answers at the adopted pin, then retry" >&2; exit 2; }
     mapfile -t strip <<<"$keys"
     shown_status=0
-    shown=$(scripts/plan-store.sh .venv/bin/onetaskgraph project show "$plan" --json --no-interactive) || shown_status=$?
+    shown=$(scripts/plan-store.sh node_modules/.bin/onetaskgraph project show "$plan" --json --no-interactive) || shown_status=$?
     # A plan not yet drafted has nothing to refresh: the draft writes it. Any other failure stops.
     ! jq -e '.failure.kind == "no-such-item"' >/dev/null <<<"$shown" 2>/dev/null || exit 0
     if [ "$shown_status" -ne 0 ] || ! jq -e '(.errors // []) == [] and (.items | length) == 1' >/dev/null <<<"$shown" 2>/dev/null ||
@@ -362,7 +362,7 @@ refresh-plan plan destination="plans":
         exit 2
     fi
     [ -n "$board" ] || exit 0
-    scripts/plan-store.sh .venv/bin/onetaskgraph project copy "$board" --to "${plan%%:*}" --update-fields status \
+    scripts/plan-store.sh node_modules/.bin/onetaskgraph project copy "$board" --to "${plan%%:*}" --update-fields status \
         "${strip[@]}" --no-interactive >&2
 
 # `just finish-plan <source>:<project> [destination]` runs the planning road from `refresh`
@@ -384,7 +384,7 @@ finish-plan plan destination="plans":
     plan={{ quote(plan) }}
     native=${plan#*:}
     id="$native-finishing-$(date +%Y%m%d%H%M%S)"
-    shown=$(scripts/plan-store.sh .venv/bin/onetaskgraph project show "$plan" --json --no-interactive) && brief_text=$(jq -er '.items[0].item.content // ""' <<<"$shown") ||
+    shown=$(scripts/plan-store.sh node_modules/.bin/onetaskgraph project show "$plan" --json --no-interactive) && brief_text=$(jq -er '.items[0].item.content // ""' <<<"$shown") ||
         { echo "finish-plan: $plan could not be read from the plan store (its diagnostic is above); name a plan the store holds, then retry" >&2; exit 2; }
     title=$(jq -r '.items[0].item.title // ""' <<<"$shown")
     [ -n "$title" ] || { echo "finish-plan: $plan has no title in the plan store; give it the brief's title, whose first words name what the work changes, then retry" >&2; exit 2; }
@@ -393,7 +393,7 @@ finish-plan plan destination="plans":
     # from, and otherwise the plan itself.
     group=$(jq -r '.items[0].item.metadata["onetaskgraph.origin"] // empty' <<<"$shown")
     group=${group:-$plan}
-    scripts/plan-store.sh .venv/bin/onetaskgraph project create authoring --id "$id" --title "$title finishing" \
+    scripts/plan-store.sh node_modules/.bin/onetaskgraph project create authoring --id "$id" --title "$title finishing" \
         --template templates/planning/finishing.md.j2 --metadata onepipeline.schema_version=3 \
         --var "plan=$plan" --var "native=$native" --var "plan_title=$title" --var destination={{ quote(destination) }} \
         --var "brief_text=$brief_text" \
@@ -416,11 +416,11 @@ refresh-design plan destination="plans":
     set -euo pipefail
     plan={{ quote(plan) }}
     native=${plan#*:}
-    shown=$(scripts/plan-store.sh .venv/bin/onetaskgraph project show "$plan" --json --no-interactive) && brief_text=$(jq -er '.items[0].item.content // ""' <<<"$shown") ||
+    shown=$(scripts/plan-store.sh node_modules/.bin/onetaskgraph project show "$plan" --json --no-interactive) && brief_text=$(jq -er '.items[0].item.content // ""' <<<"$shown") ||
         { echo "refresh-design: $plan could not be read from the plan store (its diagnostic is above); name a plan the store holds, then retry" >&2; exit 2; }
     title=$(jq -r '.items[0].item.title // ""' <<<"$shown")
     [ -n "$title" ] || { echo "refresh-design: $plan has no title in the plan store; give it the brief's title, whose first words name what the work changes, then retry" >&2; exit 2; }
-    listed=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
+    listed=$(scripts/plan-store.sh node_modules/.bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
         --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive) ||
         { echo "refresh-design: the design documents of $plan could not be listed (the plan store's diagnostic is above); repair what it names, then retry" >&2; exit 2; }
     document=$(jq -er --arg plan "$plan" '.items | if length == 1 then .[0].id
@@ -430,7 +430,7 @@ refresh-design plan destination="plans":
     group=$(jq -r '.items[0].item.metadata["onetaskgraph.origin"] // empty' <<<"$shown")
     group=${group:-$plan}
     id="${native//[^A-Za-z0-9._-]/-}-design-$(date +%Y%m%d%H%M%S)"
-    scripts/plan-store.sh .venv/bin/onetaskgraph project create authoring --id "$id" --title "$title design" \
+    scripts/plan-store.sh node_modules/.bin/onetaskgraph project create authoring --id "$id" --title "$title design" \
         --template templates/planning/refresh-design.md.j2 --metadata onepipeline.schema_version=3 \
         --var "plan=$plan" --var "native=$native" --var "document=$document" --var destination={{ quote(destination) }} \
         --var "brief_text=$brief_text" \
@@ -458,18 +458,18 @@ spikes plan:
     plan={{ quote(plan) }}
     said=$(mktemp) || { echo "spikes: no temporary file could be made for the plan store's diagnostics; make TMPDIR (or /tmp) a writable directory with free space, then retry" >&2; exit 2; }
     trap 'rm -f "$said"' EXIT
-    shown=$(.venv/bin/onetaskgraph project show "$plan-spikes" --json --no-interactive 2>"$said") || {
+    shown=$(node_modules/.bin/onetaskgraph project show "$plan-spikes" --json --no-interactive 2>"$said") || {
         [ "$(jq -r '.failure.kind // empty' <<<"$shown" 2>/dev/null)" = no-such-item ] ||
             { echo "spikes: the plan store could not show $plan-spikes: ${shown:-nothing on stdout} $(cat "$said"); repair what it names, then retry" >&2; exit 2; }
         echo "no spikes project: $plan-spikes does not exist, so nothing runs"; exit 0; }
     template=$(scripts/onepipeline.sh template resolve plan-task --json) &&
-        open=$(.venv/bin/onetaskgraph task list --source "${plan%%:*}" --project "$plan-spikes" --not-status "done" --not-status cancelled --all --json --no-interactive) &&
+        open=$(node_modules/.bin/onetaskgraph task list --source "${plan%%:*}" --project "$plan-spikes" --not-status "done" --not-status cancelled --all --json --no-interactive) &&
         spikes=$(jq -er 'if (.errors // []) == [] then [.items[] | select(.item.metadata["onetaskgraph.template"].template == "onepipeline:plan-task") | .id] | join("\n") else error("the listing is partial: \(.errors)") end' <<<"$open") ||
         { echo "spikes: the open spikes of $plan-spikes could not be read against the current plan-task template (the diagnostic is above); repair what it names, then retry" >&2; exit 2; }
     while IFS= read -r spike; do
         [ -n "$spike" ] || continue
-        answers=$(.venv/bin/onetaskgraph task answers "$spike" --json --no-interactive) &&
-            .venv/bin/onetaskgraph template validate --template-loader <(printf '%s' "$template") --answers - --no-interactive <<<"$answers" >/dev/null ||
+        answers=$(node_modules/.bin/onetaskgraph task answers "$spike" --json --no-interactive) &&
+            node_modules/.bin/onetaskgraph template validate --template-loader <(printf '%s' "$template") --answers - --no-interactive <<<"$answers" >/dev/null ||
             { echo "spikes: $spike does not answer the current plan-task template (the refusal is above), so no spike of $plan-spikes ran; regenerate it, answering what the refusal names, with: onepipeline template resolve plan-task --json | onetaskgraph task render $spike --template-loader - --no-interactive --var 'goals=[\"<an outcome this spike must reach>\"]' and then run 'just finish-plan $plan'" >&2; exit 2; }
     done <<<"$spikes"
     # A command step's environment names the planning or finishing run it is a step of, so the
@@ -573,9 +573,9 @@ copy-plan plan destination="plans":
     set -euo pipefail
     plan={{ quote(plan) }}
     destination={{ quote(destination) }}
-    scripts/plan-store.sh .venv/bin/onetaskgraph project copy "$plan" --to "$destination" --documents --no-interactive
+    scripts/plan-store.sh node_modules/.bin/onetaskgraph project copy "$plan" --to "$destination" --documents --no-interactive
     [ -n "${ONEPIPELINE_STEP_OUTPUTS:-}" ] || exit 0
-    listed=$(scripts/plan-store.sh .venv/bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
+    listed=$(scripts/plan-store.sh node_modules/.bin/onetaskgraph document list --source "${plan%%:*}" --project "$plan" \
         --metadata onetaskgraph.template/template=onepipeline:design-doc --json --no-interactive)
     copied=$(jq -ec --arg plan "$plan" --arg to "$destination" '
         "copy-plan: the copy of \($plan) into \($to) recorded no design-document copy to publish" as $none
@@ -591,7 +591,7 @@ copy-plan plan destination="plans":
     bar=$(scripts/onepipeline.sh template resolve design-doc --json | jq -er '.digest | select(type == "string" and . != "")') ||
         { echo "copy-plan: the engine resolved no design-doc template digest to read the design document's approval key under; repair the template until 'scripts/onepipeline.sh template check design-doc' passes, then retry" >&2; exit 1; }
     document=$(jq -r .design_document <<<"$copied")
-    snapshot=$(scripts/plan-store.sh .venv/bin/onetaskgraph document approval snapshot "$document" \
+    snapshot=$(scripts/plan-store.sh node_modules/.bin/onetaskgraph document approval snapshot "$document" \
         --kind design-approval --bar "$bar" --json --no-interactive) || exit 1
     outputs=$(jq -ec --argjson copied "$copied" '$copied + {design_approval_key: (.key | strings | select(. != ""))}' <<<"$snapshot") ||
         { echo "copy-plan: the plan store's approval snapshot of $document named no key: $snapshot; repair what it names, then retry" >&2; exit 1; }
@@ -1411,7 +1411,7 @@ session-setup:
 # The selected query's result is this viewing command's product; onetaskgraph's
 # own diagnostics name failed sources and corrective actions.
 #
-# This checkout's own `.venv/bin`, never a directory the whole host shares: session
+# This checkout's own `node_modules/.bin`, never a directory the whole host shares: session
 # setup installs the release `config/onetaskgraph.version` names there, so the binary
 # this reads is the one this checkout pinned rather than whichever checkout on the
 # host provisioned last.
@@ -1420,7 +1420,7 @@ session-setup:
 # header is the one account of why.
 # llmlint: ignore[tool_output_is_signal] The selected query's result is this viewing command's product.
 plans *args:
-    @./scripts/plan-store.sh ./.venv/bin/onetaskgraph {{args}}
+    @./scripts/plan-store.sh ./node_modules/.bin/onetaskgraph {{args}}
 
 # --- llmlint (LLM-judge tier) --------------------------------------------
 # Non-deterministic, harness-backed, and kept OUT of `just check`. It runs at

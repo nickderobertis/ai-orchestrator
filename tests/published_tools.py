@@ -27,7 +27,7 @@ class PublishedTool(NamedTuple):
 
     ``registry`` says which package registry this host installs ``distribution`` from:
     PyPI through `uv.lock` into `.venv/bin`, or npmjs.com through `bun.lock` into
-    `node_modules/.bin`. The engine and the read API are the npm ones.
+    `node_modules/.bin`. The engine, the read API and the plan store are the npm ones.
 
     ``npm_package`` is set only for a further npm artifact of the same release.
     `onepipeline-ui` ships the read API and its browser bundle as two packages of one
@@ -76,7 +76,7 @@ PUBLISHED_TOOLS = (
         registry="npm",
     ),
     PublishedTool("onemessagebus.version", "onemessagebus-cli", "onemessagebus"),
-    PublishedTool("onetaskgraph.version", "onetaskgraph-cli", "onetaskgraph"),
+    PublishedTool("onetaskgraph.version", "@onetaskgraph/cli", "onetaskgraph", registry="npm"),
     PublishedTool("onebudgetspec.version", "onebudgetspec-cli", "onebudgetspec"),
     PublishedTool("onefollowup.version", "onefollowup-cli", "onefollowup"),
     PublishedTool("llmlint.version", "llmlint-cli", "llmlint"),
@@ -109,7 +109,7 @@ NPM_TOOLS = tuple(tool for tool in PUBLISHED_TOOLS if tool.registry == "npm")
 ENGINE_BIN = REPO_ROOT / "node_modules" / ".bin" / "onepipeline"
 
 #: The search path this checkout's locked installs lead: `uv.lock`'s `.venv/bin`, then the
-#: directory of the engine binary `bun.lock` installs, so a bare `onepipeline` or
+#: directory of the npm commands `bun.lock` installs, so a bare `onepipeline` or
 #: `onetaskgraph` a command runs is the pinned release rather than one a caller's PATH
 #: offers. Prepended to a caller's own PATH, never standing in for it.
 LOCKED_INSTALLS_PATH = os.pathsep.join(
@@ -126,7 +126,7 @@ def node_interpreter() -> Path:
     found = shutil.which("node")
     if found is None:
         pytest.fail(
-            "no `node` is on this suite's PATH, and the engine and read API commands "
+            "no `node` is on this suite's PATH, and the commands "
             "`bun.lock` installs are launchers node runs"
         )
     answered = subprocess.run(  # noqa: S603 - the node the suite's own PATH resolves
@@ -138,7 +138,7 @@ def node_interpreter() -> Path:
 def interpreter_directory(root: Path) -> Path:
     """A directory under ``root`` holding the `node` interpreter and nothing else.
 
-    `node_modules/.bin/onepipeline` and `onepipeline-api` name `node` on their
+    `node_modules/.bin/onepipeline`, `onepipeline-api` and `onetaskgraph` name `node` on their
     `#!/usr/bin/env node` line, then replace themselves with the platform binary, so a
     journey that narrows PATH to leave a tool out keeps this directory on it — never the
     directory node is installed in, which holds other tools such a journey may be leaving
@@ -159,4 +159,4 @@ def interpreter_directory(root: Path) -> Path:
 #: directory the whole host shares — `scripts/session-setup.sh` says why — so a test
 #: that read a shared path would be answering about whichever checkout provisioned
 #: last rather than about this one.
-ONETASKGRAPH_BIN = REPO_ROOT / ".venv" / "bin" / "onetaskgraph"
+ONETASKGRAPH_BIN = npm_installs.PLAN_STORE

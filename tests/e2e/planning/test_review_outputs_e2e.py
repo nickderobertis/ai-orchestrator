@@ -245,7 +245,7 @@ def hook(host: Bench, document: str, body: str) -> subprocess.CompletedProcess[s
 def observed_store(host: Bench, answered: str = "cat") -> Iterator[Callable[[], list[str]]]:
     """Record each call the hook makes of the copy's plan store, every one answered by the real
     store; ``answered`` is the shell the hook's answers pass through on their way to it."""
-    command = host.checkout / ".venv/bin/onetaskgraph"
+    command = host.checkout / "node_modules/.bin/onetaskgraph"
     real = command.readlink()
     log = host.tmp / "hook-store-calls"
     log.write_text("", encoding="utf-8")

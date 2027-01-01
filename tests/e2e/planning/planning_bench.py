@@ -262,7 +262,7 @@ def just(bench: Bench, *arguments: str, seconds: float = 900) -> subprocess.Comp
 
 def store(bench: Bench, *arguments: str) -> subprocess.CompletedProcess[str]:
     """The copy's own pinned plan store."""
-    binary = str(bench.checkout / ".venv" / "bin" / "onetaskgraph")
+    binary = str(bench.checkout / "node_modules" / ".bin" / "onetaskgraph")
     return run(bench, binary, *arguments, "--no-interactive")
 
 

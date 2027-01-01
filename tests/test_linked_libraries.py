@@ -818,7 +818,7 @@ RECONCILED_PINS = {
 #: A pin whose release no crate of its own name carries, but a family of crates released
 #: beside it at one workspace version does: pin → the crate prefix. `onetaskgraph` is one
 #: Cargo workspace whose `[workspace.package] version` is every crate's and the CLI's, so
-#: the `onetaskgraph-cli` release `config/onetaskgraph.version` names is the release of
+#: the `@onetaskgraph/cli` release `config/onetaskgraph.version` names is the release of
 #: every `onetaskgraph-*` crate the engine links — from onepipeline 0.50.0, which reads
 #: and projects plans through them rather than through the spawned CLI alone. Held as a
 #: family rather than one crate, because a build resolving two releases of it has no one

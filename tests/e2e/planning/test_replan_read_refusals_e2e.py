@@ -364,7 +364,8 @@ def _rendered_review_command(bench_: Bench, template: str, native: str) -> list[
     project = f"{native}-{template}"
     _sh(
         bench_,
-        f".venv/bin/onetaskgraph project create authoring --id {project} --title 'Rendered' "
+        f"node_modules/.bin/onetaskgraph project create authoring --id {project} "
+        "--title 'Rendered' "
         f"--template templates/planning/{template}.md.j2 "
         "--metadata onepipeline.schema_version=3 "
         f"--var plan=authoring:{native} --var native={native} --var plan_title=Rendered "
