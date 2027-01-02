@@ -214,10 +214,8 @@ chain, on Linux (off Linux every harness withholds the grant and runs as above):
   itself, for hours on a home holding many. The seed is given up when both helpers run out
   of time, or at once when one ends, answers with an error or builds an unusable index.
   oneharness then prints one `{"type":"codex-reindex",…}` line on the JSON stream before that
-  Codex starts, which onejudge 0.31.0 refuses. The dispatch fails with `provider error
-  (supervisor): streamed provider line broke the oneharness stream protocol: unknown run
-  stream envelope type`, and the line itself with its `reason`. The remedy is to `retry` the
-  node onto its branch.
+  Codex starts, which onejudge 0.32.0 reads and passes over, so the turn goes on, slowly. An
+  earlier onejudge refused that line and failed the dispatch.
 
 A harness that withholds it runs exactly as it would with no grant and reports the
 withheld rule in the run's `diagnostics`; the judge then names the ruling and its reason in
@@ -353,8 +351,8 @@ plan changes, and reads the verdict from the run's `judge-verdict` envelope. The
 starts without the writable escape hatch**: onejudge refuses a panel of two or more judges
 holding one whose mode is writable (`refuse_writable_panels` in its `cli/config.rs`), and
 the reviewer is `read-only` for the reason the section above gives, so the graph sets no
-`allow_writable_judges`. The shape is stated in [onejudge v0.31.0's
-`judges.md`](https://github.com/nickderobertis/onejudge/blob/onejudge-v0.31.0/docs/judges.md)
+`allow_writable_judges`. The shape is stated in [onejudge v0.32.0's
+`judges.md`](https://github.com/nickderobertis/onejudge/blob/onejudge-v0.32.0/docs/judges.md)
 — the config, how a panel decides, and what each surface carries per judge — and, for a
 graph member, in [oneagentgraph v0.5.6's
 `contract.md`](https://github.com/nickderobertis/oneagentgraph/blob/v0.5.6/docs/contract.md).
@@ -1840,7 +1838,7 @@ gate before downstream consumer gates.
 ## Testing against a harness without a paid model
 
 onejudge's `command` provider speaks a small JSON-lines protocol
-([onejudge v0.31.0 docs/protocol.md](https://github.com/nickderobertis/onejudge/blob/onejudge-v0.31.0/docs/protocol.md)),
+([onejudge v0.32.0 docs/protocol.md](https://github.com/nickderobertis/onejudge/blob/onejudge-v0.32.0/docs/protocol.md)),
 so any command can stand in for the harness — which is how the engines that
 dispatch prove themselves in their own repositories. What this repository's own
 suite drives is the layer above: the real recipes, the real wrapper scripts, and

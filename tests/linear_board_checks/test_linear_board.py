@@ -226,7 +226,10 @@ def test_a_document_thread_is_refused_and_its_approval_is_a_project_comment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Linear's refusal of a new thread on a document, quoted text or not, and the installed
-    CLI's whole approval against it: recorded, approved again, read and undone on the project."""
+    CLI's whole approval against it: recorded, approved again, read and undone on the project.
+
+    Approving again adds a comment and leaves the earlier one as it was, the newest being the
+    approval that counts, and an undo takes back every one."""
     source = onetaskgraph_user_layer.ORGANIZATION_PLANS
     layer = onetaskgraph_user_layer.example()
     layer["sources"] = {source: layer["sources"][source]}
@@ -311,8 +314,11 @@ def test_a_document_thread_is_refused_and_its_approval_is_a_project_comment(
         assert (state(approved), state(sibling)) == ("valid", "absent")
 
         asked = recorded("user:second-approver")
-        (second,) = board.document_project_comments(native)
+        held = board.document_project_comments(native)
+        assert len(held) == 2 and first in held, held
+        (second,) = (comment for comment in held if comment != first)
         assert "second-approver" in second and "first-approver" not in second, second
+        assert state(approved) == "valid"
 
         cli("document", "approval", "undo", "--kind", "design-approval", input=asked)
         assert board.document_project_comments(native) == []

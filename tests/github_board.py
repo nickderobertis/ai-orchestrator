@@ -428,6 +428,36 @@ def login_of(node_id: _UserNodeId) -> _Login:
     return _Login(node_id.removeprefix("U_"))
 
 
+class _Page(NamedTuple):
+    """One page of a connection: its rows, and what its `pageInfo` answers."""
+
+    rows: list[_Issue]
+    info: dict[str, object]
+
+
+def _page(rows: list[_Issue], first: object, after: object = None) -> _Page:
+    """The page of ``first`` rows after a cursor, which is the offset the next page starts at."""
+    start = int(after) if isinstance(after, str) else 0
+    end = start + first if isinstance(first, int) else len(rows)
+    more = end < len(rows)
+    return _Page(rows[start:end], {"hasNextPage": more, "endCursor": str(end) if more else None})
+
+
+def _last_page(rows: list[_Issue], last: object, before: object = None) -> _Page:
+    """The page of ``last`` rows before a cursor, or the connection's own last ones."""
+    end = int(before) if isinstance(before, str) else len(rows)
+    start = max(0, end - last) if isinstance(last, int) else 0
+    more = start > 0
+    info = {"hasPreviousPage": more, "startCursor": str(start) if more else None}
+    return _Page(rows[start:end], info)
+
+
+def _sent_slots(variables: Mapping[str, object]) -> list[int]:
+    """The slots `<n>` of a batch of aliased reads that `$send<n>` asks for, in order."""
+    sent = [name for name, on in variables.items() if re.fullmatch(r"send\d+", name) and on is True]
+    return sorted(int(name.removeprefix("send")) for name in sent)
+
+
 @dataclass
 class _Issue:
     """One issue on the board, under the two node ids GitHub gives it.
@@ -519,6 +549,8 @@ class _Issue:
     #: repository's issues newest first reads to find a create it lost the answer to; `None`
     #: for an issue planted on the board, which answers the fixed creation moment.
     created_at: str | None = field(default=None, compare=False)
+    #: When the issue's body was last edited, GitHub's `lastEditedAt`: `None` until it is.
+    edited_at: str | None = field(default=None, compare=False)
     _seen: _IssueState | None = field(default=None, compare=False, repr=False)
     _seen_row: _RowState | None = field(default=None, compare=False, repr=False)
     _seen_edges: frozenset[_Edge] | None = field(default=None, compare=False, repr=False)
@@ -551,6 +583,8 @@ class _Issue:
         )
         if self._seen is not None and state != self._seen:
             self.changed_at = _one_second_after(self.updated_at())
+            if state.body != self._seen.body:
+                self.edited_at = self.changed_at
         if self._seen_row is not None and row != self._seen_row:
             self.item_changed_at = _one_second_after(self.item_changed_at)
         self.relationship_events += len(edges ^ (self._seen_edges or frozenset()))
@@ -654,8 +688,9 @@ class _Issue:
             "title": self.title,
             "body": self.body,
             "url": f"https://github.com/{self.repository}/issues/{self.number}",
-            "createdAt": self.created_at or ISSUE_CREATED_AT,
+            "createdAt": self.content_created(),
             "updatedAt": self.updated_at(),
+            "lastEditedAt": self.edited_at,
             "state": self.state,
             "stateReason": self.state_reason,
             "repository": {"nameWithOwner": str(self.repository)},
@@ -668,6 +703,10 @@ class _Issue:
             "labels": {"nodes": [], "pageInfo": {"hasNextPage": False}},
             "assignees": self.assignees_answer(),
         }
+
+    def content_created(self) -> str:
+        """When GitHub says this issue was created."""
+        return self.created_at or ISSUE_CREATED_AT
 
     def assignees_answer(self) -> dict[str, object]:
         """The issue's `assignees` connection, each person by the node id a lookup answers."""
@@ -760,6 +799,97 @@ class _Issue:
                 "pageInfo": {"hasNextPage": False, "endCursor": None},
             }
         }
+
+    def listed_row(self) -> dict[str, object]:
+        """This issue's row as an unscoped listing finds it: its item's two ids, and the issue.
+
+        `fullDatabaseId` is the order GitHub gave its items ids in, a number in a string, which
+        is what the store puts a listing in the board's own order by.
+        """
+        return {
+            "id": self.item_id,
+            "fullDatabaseId": str(self.number),
+            "content": self.listed_content(),
+        }
+
+    def listed_content(self) -> dict[str, object]:
+        """The issue as a listing's search finds it, naming the board item it is."""
+        placed = [
+            {
+                "id": self.item_id,
+                "fullDatabaseId": str(self.number),
+                "project": {"id": self.held_by.node_id},
+            }
+        ]
+        return self.content() | {
+            "projectItems": {
+                "nodes": placed if self.placed else [],
+                "pageInfo": {"hasNextPage": False},
+            }
+        }
+
+    def plan_item(self) -> dict[str, object]:
+        """The issue as a whole-plan read selects it: each board field asked for by name.
+
+        GitHub answers a field the row holds no value of with `null`, and what blocks the
+        issue by id alone.
+        """
+        content = self.content()
+        status = next(one for one in self.held_by.options if one.name == self.status)
+        priority = next((one for one in self.held_by.priorities if one.name == self.priority), None)
+        card = {
+            "id": self.item_id,
+            "updatedAt": self.item_changed_at,
+            "project": {"id": self.held_by.node_id, "number": self.held_by.number},
+            "status": _selected(_BoardField.STATUS, "Status", status),
+            "priority": None
+            if priority is None
+            else _selected(_BoardField.PRIORITY, "Priority", priority),
+            "origin": None
+            if self.origin is None
+            else {
+                "text": self.origin,
+                "field": {"id": _BoardField.ORIGIN, "name": ORIGIN_FIELD_NAME},
+            },
+        }
+        return content | {
+            "projectItems": {
+                "nodes": [card] if self.placed else [],
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+            },
+            "blockedBy": self.blocker_ids(),
+        }
+
+    def blocker_ids(self) -> dict[str, object]:
+        """What blocks this issue, by id alone."""
+        return {
+            "nodes": [{"id": held} for held in self.blocked_by],
+            "pageInfo": {"hasNextPage": False},
+        }
+
+    def plan_mark(self) -> dict[str, object]:
+        """What a second read of a held plan asks of each item, under the aliases it uses."""
+        content = self.content()
+        blockers = self.blocker_ids()
+        return {
+            "id": self.content_id,
+            "title": self.title,
+            "e": content["lastEditedAt"],
+            "u": content["updatedAt"],
+            "s": self.state,
+            "r": self.state_reason,
+            "p": {"n": [{"id": self.item_id, "u": self.item_changed_at}] if self.placed else []},
+            "b": {"n": blockers["nodes"], "i": blockers["pageInfo"]},
+        }
+
+
+def _selected(field_id: _BoardField, name: str, option: _StatusOption) -> dict[str, object]:
+    """One single-select value as `fieldValueByName` answers it."""
+    return {
+        "name": option.name,
+        "optionId": option.id,
+        "field": {"id": field_id, "name": name},
+    }
 
 
 # llmlint: ignore-block[e2e_not_mocked] The task requires a loopback GitHub board: a
@@ -1148,12 +1278,30 @@ class _Board:
         """Every issue of this board ``search`` matches, before any page is cut from it."""
         wanted = _FIELD_QUALIFIER.search(search)
         since = _UPDATED_QUALIFIER.search(search)
-        return [
+        in_body = _BODY_PHRASE.search(search)
+        found = [
             issue
             for issue in self.issues
             if (wanted is None or _found_by(wanted, issue))
             and (since is None or _moment(issue.updated_at()) >= _moment(since["since"]))
+            and (
+                in_body is None
+                or (_unescaped(in_body["phrase"]) in issue.body) is (in_body["left_out"] is None)
+            )
+            and ("no:parent-issue" not in search or issue.parent_id is None)
+            and all(
+                (_moment(issue.content_created()) <= _moment(bound["at"]))
+                if bound["way"] == "<="
+                else (_moment(issue.content_created()) >= _moment(bound["at"]))
+                for bound in _CREATED_QUALIFIER.finditer(search)
+            )
         ]
+        if (order := _CREATED_ORDER.search(search)) is not None:
+            found.sort(
+                key=lambda issue: (_moment(issue.content_created()), issue.number),
+                reverse=order["way"] == "desc",
+            )
+        return found
 
     def search_response(
         self, search: str, first: object = None, after: object = None
@@ -1186,6 +1334,201 @@ class _Board:
                 }
             }
         }
+
+    def _listed(self, filter_: object) -> list[_Issue]:
+        """The board's rows an unscoped listing's filter answers, in the board's own order.
+
+        Only the filters the store sends are understood, and any other is refused rather than
+        answered with every row: these reads exist so that the board is never walked.
+        """
+        placed = [issue for issue in self.issues if issue.placed]
+        match filter_:
+            case "no:parent-issue":
+                return [issue for issue in placed if issue.parent_id is None]
+            case "is:issue":
+                return placed
+            case "is:draft":
+                # This board holds issues alone.
+                return []
+            case _:
+                raise ValueError(f"the unscoped listing sent another filter: {filter_!r}")
+
+    def _listed_board(self, connections: dict[str, object]) -> dict[str, object]:
+        return {"listedItems": {"projectV2": {"id": self.node_id} | connections}}
+
+    def listed_items_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """Where a listing of the projects begins: the rows filed under nothing, the board's
+        newest rows by no filter, and the issue search for the same."""
+        first = variables.get("first")
+        matching = self._listed(variables.get("filter"))
+        newest = self._listed("is:issue")
+        page = _page(matching, first)
+        return {
+            "data": self._listed_board(
+                {
+                    "matching": {
+                        "totalCount": len(matching),
+                        "nodes": [issue.listed_row() for issue in page.rows],
+                        "pageInfo": page.info,
+                    },
+                    "newest": {
+                        "nodes": [issue.listed_row() for issue in _last_page(newest, first).rows]
+                    },
+                }
+            )
+            | {"search": self._listed_search(variables, "search")}
+        }
+
+    def listed_newest_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """What the board itself answers of a listing of documents: how many issues it holds,
+        its drafts, and its newest rows."""
+        first = variables.get("first")
+        issues = self._listed(variables.get("issues"))
+        drafts = _page(self._listed(variables.get("drafts")), first)
+        return {
+            "data": self._listed_board(
+                {
+                    "issues": {"totalCount": len(issues)},
+                    "drafts": {
+                        "nodes": [issue.listed_row() for issue in drafts.rows],
+                        "pageInfo": drafts.info,
+                    },
+                    "newest": {
+                        "nodes": [issue.listed_row() for issue in _last_page(issues, first).rows]
+                    },
+                }
+            )
+        }
+
+    def _listed_search(
+        self, variables: dict[str, object], name: str, after: object = None
+    ) -> dict[str, object]:
+        """One of a listing's issue searches, by the variable carrying it, and a page of it."""
+        found = self.found(str(variables[name]))
+        page = _page(found, variables.get("first"), after)
+        return {
+            "issueCount": len(found),
+            "nodes": [issue.listed_content() for issue in page.rows],
+            "pageInfo": page.info,
+        }
+
+    def listed_documents_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """What the issue search answers of a listing of documents, its three searches at once."""
+        return {
+            "data": {
+                name: self._listed_search(variables, name)
+                for name in ("search", "unslotted", "indexed")
+            }
+        }
+
+    def listed_search_page(self, variables: dict[str, object]) -> dict[str, object]:
+        """A later page of one of a listing's searches."""
+        return {
+            "data": {"search": self._listed_search(variables, "search", variables.get("after"))}
+        }
+
+    def listed_forward_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """The rows a board filter answers after a cursor."""
+        rows = self._listed(variables.get("filter"))
+        page = _page(rows, variables.get("first"), variables.get("after"))
+        return self._listed_page(page)
+
+    def listed_backward_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """The rows a board filter answers before a cursor, or its last ones before none."""
+        rows = self._listed(variables.get("filter"))
+        page = _last_page(rows, variables.get("first"), variables.get("before"))
+        return self._listed_page(page)
+
+    def _listed_page(self, page: _Page) -> dict[str, object]:
+        nodes = [issue.listed_row() for issue in page.rows]
+        return {"data": self._listed_board({"items": {"nodes": nodes, "pageInfo": page.info}})}
+
+    def listed_bodies_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """The body of each issue a listing could not tell the kind of, by aliased node reads."""
+        return {
+            "data": {
+                f"i{n}": self._issue(variables[f"id{n}"]).content() for n in _sent_slots(variables)
+            }
+        }
+
+    def listed_details_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """The rows of one page of a listing, each by its board item's own id."""
+        answer: dict[str, object] = {}
+        for n in _sent_slots(variables):
+            issue = self._row(variables[f"id{n}"])
+            answer[f"i{n}"] = issue.item() | {
+                "__typename": "ProjectV2Item",
+                "fullDatabaseId": str(issue.number),
+            }
+        return {"data": answer}
+
+    def _plan_member(self, node_id: object) -> dict[str, object]:
+        """One issue as a whole-plan read holds it, its first page of comments with it."""
+        issue = self._issue(node_id)
+        return issue.plan_item() | {"comments": self._comment_page(issue, None)}
+
+    def _plan_root(self, project: _Issue, variables: dict[str, object]) -> dict[str, object]:
+        members = [held for held in self.issues if held.parent_id == project.content_id]
+        page = _page(members, variables.get("planFirst"), variables.get("after"))
+        return project.plan_item() | {
+            "subIssues": {
+                "pageInfo": page.info,
+                "nodes": [self._plan_member(member.content_id) for member in page.rows],
+            }
+        }
+
+    def plan_whole_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """A project with every member and its comments, in one request."""
+        root = self._plan_root(self._issue(variables.get("id")), variables)
+        return {"data": {"viewer": {"login": TOKEN_ACCOUNT}, "node": root}}
+
+    def plan_of_document_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """The whole project one of its documents names, `null` for one filed under nothing."""
+        document = self._issue(variables.get("id"))
+        project = (
+            None
+            if document.parent_id is None
+            else self._plan_root(self._issue(document.parent_id), variables)
+        )
+        node = {"__typename": "Issue", "id": document.content_id, "project": project}
+        return {"data": {"viewer": {"login": TOKEN_ACCOUNT}, "node": node}}
+
+    def plan_light_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """What may have moved in a held plan: each item's mark, and each slot sent beside them."""
+        project = self._issue(variables.get("id"))
+        members = [held for held in self.issues if held.parent_id == project.content_id]
+        page = _page(members, variables.get("planFirst"), variables.get("after"))
+        board: dict[str, object] = {}
+        if variables.get("statusHeld") is True:
+            board["status"] = {"options": [option.rendered() for option in self.options]}
+        if variables.get("priorityHeld") is True:
+            board["priority"] = {"options": [option.rendered() for option in self.priorities]}
+        marks = project.plan_mark() | {
+            "subIssues": {
+                "pageInfo": page.info,
+                "nodes": [member.plan_mark() for member in page.rows],
+            }
+        }
+        return {
+            "data": {"viewer": {"login": TOKEN_ACCOUNT}, "board": board, "node": marks}
+            | self._plan_slots(variables)
+        }
+
+    def plan_moved_response(self, variables: dict[str, object]) -> dict[str, object]:
+        """The items a held plan's second read found moved, whole."""
+        return {"data": {"viewer": {"login": TOKEN_ACCOUNT}} | self._plan_slots(variables)}
+
+    def _plan_slots(self, variables: dict[str, object]) -> dict[str, object]:
+        """Each slot a held plan's read was sized to, by the kind of thing it names."""
+        answer: dict[str, object] = {}
+        for name, node_id in variables.items():
+            slot = re.fullmatch(r"(document|label|far|item|unknown)\d+", name)
+            if slot is None:
+                continue
+            if slot[1] == "label":
+                raise ValueError("this board's issues hold no label to read")
+            answer[name] = self._plan_member(node_id)
+        return answer
 
     def origin_items(self, filter_: str, first: object, after: object) -> dict[str, object]:
         """The board's own rows whose origin field ``filter_`` names, a page of ``first`` from
@@ -2015,7 +2358,7 @@ class _Board:
         )
         comment: dict[str, object] = {
             "id": f"IC_fixture_{self.commented}",
-            "author": {"login": TOKEN_ACCOUNT},
+            "author": {"__typename": "User", "login": TOKEN_ACCOUNT},
             "createdAt": moment,
             "updatedAt": moment,
             "body": payload["body"],
@@ -2030,6 +2373,19 @@ class _Board:
                 }
             }
         }
+
+    def add_document_comment(self, variables: dict[str, object]) -> dict[str, object]:
+        """Add one comment, answered with the document it is on as it then stands.
+
+        An approval is this one request from onetaskgraph 0.24.0: the store compares the title
+        and the body's last edit it is answered with against what the approver read.
+        """
+        answered = self.add_comment(variables)
+        payload = answered["data"]
+        assert isinstance(payload, dict)
+        added = payload["addComment"]
+        added["subject"] = self._issue(added["subject"]["id"]).plan_item()
+        return answered
 
     def _commented(self, comment_id: object) -> tuple[_Issue, dict[str, object]]:
         """The issue holding the comment ``comment_id`` names, and that comment."""
@@ -2543,12 +2899,51 @@ class _Operation(StrEnum):
     ISSUES_BY_REFERENCE = "issuesByReference"
     ISSUES_BY_CREATION = "issuesByCreation"
     USER_IDS = "userIds"
+    LISTED_ITEMS = "listedItems"
+    LISTED_NEWEST = "listedNewest"
+    LISTED_DOCUMENTS = "listedDocuments"
+    LISTED_DOCUMENTS_PAGE = "listedDocumentsPage"
+    LISTED_SEARCH = "listedSearch"
+    LISTED_FORWARD = "listedForward"
+    LISTED_BACKWARD = "listedBackward"
+    LISTED_BODIES = "listedBodies"
+    LISTED_DETAILS = "listedDetails"
+    ADD_COMMENT_SEEN = "addCommentSeen"
+    ADD_COMMENT_READ = "addCommentRead"
+    PLAN_LIGHT = "planLight"
+    PLAN_OF_DOCUMENT = "planOfDocument"
+    PLAN_WHOLE = "planWhole"
+    PLAN_MOVED = "planMoved"
 
 
 #: Each operation's marker in the document the source sends, in the order they are
 #: tried. The source ships its queries as constants, so the root field is a stable
 #: substring of each one and is what tells a board read from the writes that follow it.
 _OPERATIONS: dict[str, _Operation] = {
+    # The documents onetaskgraph 0.24.0 began sending, before every marker their fragments and
+    # searches also carry: an unscoped listing's, each of its searches told by the light fields
+    # it selects and its first request by what only that one reads; then an approval's one
+    # request, and a plan read whole, whose `PlanItem` fragment all of these share, so the
+    # read carrying nothing but that fragment is told last.
+    "matching:items(": _Operation.LISTED_ITEMS,
+    "drafts:items(": _Operation.LISTED_NEWEST,
+    "unslotted:search(": _Operation.LISTED_DOCUMENTS,
+    "{issueCount nodes{__typename ... on Issue{id createdAt parent{id} body ": (
+        _Operation.LISTED_DOCUMENTS_PAGE
+    ),
+    "{issueCount nodes{__typename ... on Issue{id createdAt number ": _Operation.LISTED_SEARCH,
+    "items(first:$first,after:$after,query:$filter){nodes{id fullDatabaseId": (
+        _Operation.LISTED_FORWARD
+    ),
+    "items(last:$first,before:$before,query:$filter)": _Operation.LISTED_BACKWARD,
+    "fragment ListedBody on Issue": _Operation.LISTED_BODIES,
+    "fragment ListedItem on ProjectV2Item": _Operation.LISTED_DETAILS,
+    "subject{... on Issue{id title createdAt lastEditedAt}}": _Operation.ADD_COMMENT_SEEN,
+    "subject{... on Issue{id ...PlanItem}}": _Operation.ADD_COMMENT_READ,
+    "fragment PlanMark on Issue": _Operation.PLAN_LIGHT,
+    "project:parent{...PlanItem": _Operation.PLAN_OF_DOCUMENT,
+    "node(id:$id){__typename ... on Issue{...PlanItem": _Operation.PLAN_WHOLE,
+    "fragment PlanItem on Issue": _Operation.PLAN_MOVED,
     # The lookup of the people an assignee write names, one aliased `user` per login.
     ":user(login:$login": _Operation.USER_IDS,
     # A copy's aliased documents, each before every marker its slots also carry: the batched
@@ -2647,6 +3042,29 @@ _OPERATIONS: dict[str, _Operation] = {
 }
 
 
+#: The documents whose every answer is held to what the document the store sent selects, so a
+#: release that selects one field more fails the journey meeting it, naming the field.
+HELD_TO_THEIR_SELECTIONS = frozenset(
+    {
+        _Operation.LISTED_ITEMS,
+        _Operation.LISTED_NEWEST,
+        _Operation.LISTED_DOCUMENTS,
+        _Operation.LISTED_DOCUMENTS_PAGE,
+        _Operation.LISTED_SEARCH,
+        _Operation.LISTED_FORWARD,
+        _Operation.LISTED_BACKWARD,
+        _Operation.LISTED_BODIES,
+        _Operation.LISTED_DETAILS,
+        _Operation.ADD_COMMENT_SEEN,
+        _Operation.ADD_COMMENT_READ,
+        _Operation.PLAN_WHOLE,
+        _Operation.PLAN_OF_DOCUMENT,
+        _Operation.PLAN_LIGHT,
+        _Operation.PLAN_MOVED,
+    }
+)
+
+
 #: What the adopted store selects under a mutation that answers with the whole issue it left
 #: behind — its `whole_issue!` — and the twin each plain mutation is sent as while a write the
 #: store's cache expects runs (its `graphql::whole_twin`). A twin applies exactly what its
@@ -2676,6 +3094,13 @@ _FIELD_QUALIFIER = re.compile(
 
 
 _PHRASE = re.compile(r'"(?P<phrase>(?:[^"\\]|\\.)*)"')
+
+
+#: How an unscoped listing's search spells a phrase of the body, before its qualifier, and the
+#: one it leaves out; the creation times it goes on from past a search's limit; and its order.
+_BODY_PHRASE = re.compile(r'(?P<left_out>NOT )?"(?P<phrase>(?:[^"\\]|\\.)*)" in:body(?!\s+")')
+_CREATED_QUALIFIER = re.compile(r"created:(?P<way><=|>=)(?P<at>\S+)")
+_CREATED_ORDER = re.compile(r"sort:created-(?P<way>asc|desc)")
 
 
 #: The qualifier a `commented_since` query narrows the board's issue search with.
@@ -3028,6 +3453,12 @@ class _GitHubFixture(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         answer = self._answer(request)
+        if operation in HELD_TO_THEIR_SELECTIONS and "data" in answer:
+            missing = unanswered_selections(request.query, request.variables, answer["data"])
+            # What a read cost, which the store asks beside every read and does without.
+            if missing := [path for path in missing if path != "actualCost"]:
+                message = f"the board answers {operation} without {', '.join(missing)}"
+                answer = {"errors": [{"message": message}]}
         request.answered.data = answer.get("data")
         request.answered.at = time.monotonic()
         self._send(200, answer)
@@ -3132,6 +3563,32 @@ class _GitHubFixture(BaseHTTPRequestHandler):
                 )
             case _Operation.ADD_COMMENT:
                 return self.board.add_comment(request.variables)
+            case _Operation.ADD_COMMENT_SEEN | _Operation.ADD_COMMENT_READ:
+                return self.board.add_document_comment(request.variables)
+            case _Operation.LISTED_ITEMS:
+                return self.board.listed_items_response(request.variables)
+            case _Operation.LISTED_NEWEST:
+                return self.board.listed_newest_response(request.variables)
+            case _Operation.LISTED_DOCUMENTS:
+                return self.board.listed_documents_response(request.variables)
+            case _Operation.LISTED_DOCUMENTS_PAGE | _Operation.LISTED_SEARCH:
+                return self.board.listed_search_page(request.variables)
+            case _Operation.LISTED_FORWARD:
+                return self.board.listed_forward_response(request.variables)
+            case _Operation.LISTED_BACKWARD:
+                return self.board.listed_backward_response(request.variables)
+            case _Operation.LISTED_BODIES:
+                return self.board.listed_bodies_response(request.variables)
+            case _Operation.LISTED_DETAILS:
+                return self.board.listed_details_response(request.variables)
+            case _Operation.PLAN_WHOLE:
+                return self.board.plan_whole_response(request.variables)
+            case _Operation.PLAN_OF_DOCUMENT:
+                return self.board.plan_of_document_response(request.variables)
+            case _Operation.PLAN_LIGHT:
+                return self.board.plan_light_response(request.variables)
+            case _Operation.PLAN_MOVED:
+                return self.board.plan_moved_response(request.variables)
             case _Operation.COMMENT_ISSUE:
                 return self.board.comment_issue_response(request.variables.get("id"))
             case _Operation.UPDATE_COMMENT:
@@ -3961,6 +4418,21 @@ REQUEST_PRICES: dict[_Operation, DocumentPrice] = {
     _Operation.ADD_BLOCKED_BYS: DocumentPrice("ADD_BLOCKED_BYS", 1),
     _Operation.WRITE_FIELDS_AND_EDGES: DocumentPrice("WRITE_FIELDS_AND_EDGES", 1),
     _Operation.DELETE_ISSUES: DocumentPrice("DELETE_ISSUES", 1),
+    _Operation.LISTED_ITEMS: DocumentPrice("LISTED_ITEMS", 1),
+    _Operation.LISTED_NEWEST: DocumentPrice("LISTED_NEWEST", 1),
+    _Operation.LISTED_DOCUMENTS: DocumentPrice("LISTED_DOCUMENTS", 2),
+    _Operation.LISTED_DOCUMENTS_PAGE: DocumentPrice("LISTED_DOCUMENTS_PAGE", 1),
+    _Operation.LISTED_SEARCH: DocumentPrice("LISTED_SEARCH", 1),
+    _Operation.LISTED_FORWARD: DocumentPrice("LISTED_FORWARD", 1),
+    _Operation.LISTED_BACKWARD: DocumentPrice("LISTED_BACKWARD", 1),
+    _Operation.LISTED_BODIES: DocumentPrice("LISTED_BODIES", 1),
+    _Operation.LISTED_DETAILS: DocumentPrice("LISTED_DETAILS", 1),
+    _Operation.ADD_COMMENT_SEEN: DocumentPrice("ADD_COMMENT_SEEN", 1),
+    _Operation.ADD_COMMENT_READ: DocumentPrice("ADD_COMMENT_READ", 1),
+    _Operation.PLAN_LIGHT: DocumentPrice("PLAN_LIGHT", 2),
+    _Operation.PLAN_OF_DOCUMENT: DocumentPrice("PLAN_OF_DOCUMENT", 4),
+    _Operation.PLAN_WHOLE: DocumentPrice("PLAN_WHOLE", 4),
+    _Operation.PLAN_MOVED: DocumentPrice("PLAN_MOVED", 1),
 }
 
 

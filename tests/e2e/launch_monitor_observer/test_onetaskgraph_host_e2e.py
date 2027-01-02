@@ -415,27 +415,22 @@ def test_credentialed_plan_store_reads_local_and_remote_sources(tmp_path: Path) 
         "the board is a container of projects and not a project, and this read "
         f"returned its own title among {titles}"
     )
-    # The committed pair reaches the fixture as the *scope of a search* rather than as
-    # the arguments of a board walk: the adopted release reads a board's projects by
-    # searching its issues, so `project:<owner>/<number>` is where those two values now
-    # appear on the wire. Asserted as that scope rather than as any board read, because
-    # a walk is what this release stopped doing — a journey still demanding one would
-    # fail on the improvement.
-    searches = [
-        request for request in _GitHubFixture.requests if request.operation is _Operation.SEARCH
-    ]
-    asked = [str(request.operation) for request in _GitHubFixture.requests]
-    assert searches, (
-        "the adopted release reads this board by searching its issues; the source made "
-        f"no such request, and asked instead for {asked}"
-    )
-    assert all(
-        f"project:{CONFIGURED_OWNER}/{CONFIGURED_PROJECT_NUMBER} " in request.string("search")
-        for request in searches
-    ), (
-        "every board search has to be scoped to the configured owner and project "
-        f"number, and this read sent {[request.string('search') for request in searches]}"
-    )
+    # The committed pair reaches the fixture as what one request is scoped to, the board's own
+    # rows filed under nothing and the issue search beside them, and never as a board walk: a
+    # walk is what this release stopped doing, so a journey still demanding one would fail on
+    # the improvement.
+    asked = [request.operation for request in _GitHubFixture.requests]
+    assert not BOARD_ENUMERATIONS & set(asked), asked
+    listings = _sent(_Operation.LISTED_ITEMS, _GitHubFixture.requests)
+    assert listings, f"the source asked no listing of this board, and asked instead for {asked}"
+    for listing in listings:
+        assert (listing.variables["owner"], listing.variables["number"]) == (
+            CONFIGURED_OWNER,
+            CONFIGURED_PROJECT_NUMBER,
+        ), listing.variables
+        assert f"project:{CONFIGURED_OWNER}/{CONFIGURED_PROJECT_NUMBER} " in listing.string(
+            "search"
+        ), listing.variables
 
 
 # llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge, shell_test_tiers_stay_split]

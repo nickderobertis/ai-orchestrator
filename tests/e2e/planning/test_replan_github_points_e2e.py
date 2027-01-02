@@ -427,20 +427,19 @@ def test_batched_gate_selects_only_required_verdicts_and_preserves_recovery(repl
     edit(original.replace(digest, "wrong-design-bar"))
     assert any("design-approval is void (bar-moved)" in reason for reason in reasons())
     edit(original)
-    duplicate = json.loads(
+    # A document approved twice is judged by the approval written last, so a newer one under
+    # another bar voids it, and taking that one back leaves the earlier approval standing.
+    newer = json.loads(
         graphql(
             "mutation($input:AddCommentInput!){addComment(input:$input){commentEdge{node{id}}}}",
-            {"input": {"subjectId": native, "body": original}},
+            {"input": {"subjectId": native, "body": original.replace(digest, "wrong-design-bar")}},
         )
     )["data"]["addComment"]["commentEdge"]["node"]["id"]
-    refused = checked()
-    assert (
-        refused.returncode != 0 and "holds 2 design-approval approval comments" in refused.stderr
-    ), refused.stderr
+    assert any("design-approval is void (bar-moved)" in reason for reason in reasons())
     graphql(
         "mutation($input:DeleteIssueCommentInput!){deleteIssueComment(input:$input)"
         "{clientMutationId}}",
-        {"input": {"id": duplicate}},
+        {"input": {"id": newer}},
     )
     assert reasons() == []
     missing, _ = _generated(host, "no-design-output")

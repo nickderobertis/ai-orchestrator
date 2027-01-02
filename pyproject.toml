@@ -8,12 +8,12 @@ requires-python = ">=3.13"
 classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     "onebudgetspec-cli==0.3.4",
-    "oneagentgraph-cli==0.22.0",
+    "oneagentgraph-cli==0.23.0",
     "oneharness-cli==0.42.1",
-    "onejudge==0.31.0",
-    "onemessagebus-cli==0.11.2",
+    "onejudge==0.32.0",
+    "onemessagebus-cli==0.11.3",
     "onevcs-cli==0.80.1",
-    "onefollowup-cli==0.32.0",
+    "onefollowup-cli==0.33.0",
     "llmlint-cli==0.4.31",
     "llmlint-test-cli==0.2.6",
     # The skilltest CLI each skill's `skilltest` target runs, bundled in the SDK's platform

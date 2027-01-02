@@ -22,7 +22,7 @@ that names one active launch. Naming a run is the request, so it is reported
 whether or not it has settled; omitting it covers every run.
 
 **The view is run-scoped, and it has no per-node rows.** Everything below was
-re-measured against `onepipeline` v0.144.1 on this host's own runs root; the per-node
+re-measured against `onepipeline` v0.145.0 on this host's own runs root; the per-node
 table, session timeline, turn histogram, and llmlint retry-rate cohort this document
 used to describe belonged to the pre-extraction implementation and are not in the
 adopted crate.
@@ -161,7 +161,7 @@ a schema version, not a field to discover.
 omitted rather than zeroed when it was never measured.
 Everything said here about those fields was measured on records this host wrote
 under the 0.22.0 CLI and onejudge 0.19, and read off the tags as unchanged through
-the 0.22.0/0.20.0 upgrade, the 0.26.1/0.21.0 upgrade, the 0.26.1/0.22.0 upgrade, the 0.26.1/0.22.1 upgrade, the 0.26.1/0.22.2 upgrade, the 0.26.1/0.22.5 upgrade, the 0.26.1/0.23.1 upgrade, the 0.30.0/0.23.1 upgrade, the 0.30.0/0.23.2 upgrade, the 0.31.0/0.23.5 upgrade, the 0.33.0/0.24.1 upgrade, the 0.33.0/0.25.0 upgrade, the 0.33.0/0.27.0 upgrade , the 0.37.0/0.27.0 upgrade, the 0.37.0/0.29.0 upgrade, the 0.37.1/0.29.0 upgrade, the 0.37.1/0.29.1 upgrade, the 0.39.0/0.29.1 upgrade the 0.39.1/0.29.1 upgrade the 0.40.0/0.29.1 upgrade, the 0.40.1/0.29.1 upgrade, the 0.40.11/0.29.1 upgrade, the 0.41.1/0.31.0 upgrade, the 0.41.4/0.31.0 upgrade, the 0.41.6/0.31.0 upgrade, the 0.42.0/0.31.0 upgrade and the 0.42.1/0.31.0 upgrade (`config/oneharness.version` and
+the 0.22.0/0.20.0 upgrade, the 0.26.1/0.21.0 upgrade, the 0.26.1/0.22.0 upgrade, the 0.26.1/0.22.1 upgrade, the 0.26.1/0.22.2 upgrade, the 0.26.1/0.22.5 upgrade, the 0.26.1/0.23.1 upgrade, the 0.30.0/0.23.1 upgrade, the 0.30.0/0.23.2 upgrade, the 0.31.0/0.23.5 upgrade, the 0.33.0/0.24.1 upgrade, the 0.33.0/0.25.0 upgrade, the 0.33.0/0.27.0 upgrade , the 0.37.0/0.27.0 upgrade, the 0.37.0/0.29.0 upgrade, the 0.37.1/0.29.0 upgrade, the 0.37.1/0.29.1 upgrade, the 0.39.0/0.29.1 upgrade the 0.39.1/0.29.1 upgrade the 0.40.0/0.29.1 upgrade, the 0.40.1/0.29.1 upgrade, the 0.40.11/0.29.1 upgrade, the 0.41.1/0.31.0 upgrade, the 0.41.4/0.31.0 upgrade, the 0.41.6/0.31.0 upgrade, the 0.42.0/0.31.0 upgrade, the 0.42.1/0.31.0 upgrade and the 0.42.1/0.32.0 upgrade (`config/oneharness.version` and
 `config/onejudge.version`); the pair before it is the boundary the older per-party
 accounting sat behind. What a run recorded *before* that pair reports is **not established
 here** — re-measure rather than assuming the shape carries backwards, and re-check
@@ -323,9 +323,9 @@ It moved again to 0.19.5 with the engine 0.75.0, to 0.20.0 with the engine 0.80.
 0.21.0 with the engine 0.89.2 and to 0.22.0 with the engine 0.93.0 and to 0.22.1 with the engine 0.96.1 and to 0.22.2 with the engine 0.101.2 and to 0.22.4 with the engine 0.105.0 and to 0.22.5 with the engine 0.106.0 and to 0.23.0 with the engine 0.106.3 and to 0.23.1 with the engine 0.107.0 and to 0.23.2 with the engine 0.113.5 and to 0.23.5 with the engine 0.114.0 and to 0.24.1 with the engine 0.124.1 and to 0.25.0 with the engine 0.125.0 and to 0.27.0 with the engine 0.128.0 and to 0.29.0 with the engine 0.131.0 and to 0.29.1 with the engine 0.133.0, and both files are unchanged between `onejudge-v0.19.0` and
 `onejudge-v0.22.2` too; from there to `onejudge-v0.22.5` only
 doc comments in `report.rs` moved, and neither file moved from there to `onejudge-v0.25.0`. From
-there to `onejudge-v0.31.0`, the CLI this host pins, `usage.rs` is unchanged and what `report.rs`
+there to `onejudge-v0.32.0`, the CLI this host pins, `usage.rs` is unchanged and what `report.rs`
 adds touches no `usage`. The
-engine links `oneharness-core` 0.44.4 for itself, onejudge 0.31.0 and oneagentgraph 0.22.0, read off the
+engine links `oneharness-core` 0.48.0 for itself, onejudge 0.32.0 and oneagentgraph 0.23.0, read off the
 SBOM its npm platform package ships. Between `oneharness-core-v0.24.2` and `oneharness-core-v0.28.2`, `domain/usage.rs`
 gains the reset-credit report above and a millisecond RFC 3339 reader
 ([oneharness#1464](https://github.com/nickderobertis/oneharness/pull/1464)), touching

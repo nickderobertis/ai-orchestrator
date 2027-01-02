@@ -441,8 +441,8 @@ alone fails on this host rather than in what the browser then reads.
 
 One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
 admits exactly the linked and pinned engines it names with its reason and what retires
-it. It is `None` now: the adopted read API and the dispatching engine are both on engine
-0.144.1. When a pair is declared, unequal events schema versions pass only for additive
+it. It names one pair now: the adopted read API links engine 0.144.1 while engine 0.145.0
+dispatches, which changes no events schema. When a pair is declared, unequal events schema versions pass only for additive
 changes within the same major version, naming the same event schemas and preserving
 every known definition without removing, retyping or tightening a known shape or
 requiring a new property; a new event kind is not additive, and waits for a read API
@@ -561,7 +561,7 @@ answer *with*, and that is a third pin: a run's turn transcripts are written by 
 the version in force is whatever that release's own build resolved — and the
 installed engine says which that is, without a network or a clone: the npm platform
 package `onepipeline-cli` installs ships a CycloneDX SBOM under its `sboms/`, declaring
-one version per linked crate; on the adopted release that is **oneagentgraph 0.22.0**.
+one version per linked crate; on the adopted release that is **oneagentgraph 0.23.0**.
 
 The session-conversation producer landed in oneagentgraph 0.3.3, so what put it in
 force here was moving **`config/onepipeline.version`**, and installing a new

@@ -4,7 +4,7 @@
 spawns — the program `just copy-plan`, `just plans` and the follow-up tooling run in. The
 engine spawns no such program: `onepipeline` reads a plan and projects its settlements
 through the `onetaskgraph-*` crates it links, and `tests/test_linked_libraries.py` holds
-this pin to the one release those crates carry, so the two readers are one release.
+this pin to the release those crates carry, or to the pair `tests/linked_divergences.py` declares.
 
 Declared here so the pin decides what the journeys in
 `tests/e2e/launch_monitor_observer/test_onetaskgraph_host_e2e.py` assert instead of a reader
