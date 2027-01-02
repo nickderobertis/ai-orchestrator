@@ -407,6 +407,10 @@ def test_timeout_kills_process_tree_and_preserves_real_partial_telemetry(
     """Intentionally drive the real harness process tree; the mock cannot prove termination."""
     tick_file = tmp_path / "descendant.ticks"
     history_dir = tmp_path / "history"
+    # Since 0.43.0 oneharness records what a turn changed in its working directory as a
+    # `files_changed` event, so the fixture's tick file is kept out of the one it runs in.
+    workdir = tmp_path / "workdir"
+    workdir.mkdir()
     env = {key: value for key, value in os.environ.items() if not key.startswith("ONEHARNESS_")}
     env["TIMEOUT_HARNESS_TICK_FILE"] = str(tick_file)
 
@@ -429,7 +433,7 @@ def test_timeout_kills_process_tree_and_preserves_real_partial_telemetry(
             "--no-config",
             "--compact",
         ],
-        cwd=tmp_path,
+        cwd=workdir,
         env=env,
         text=True,
         capture_output=True,

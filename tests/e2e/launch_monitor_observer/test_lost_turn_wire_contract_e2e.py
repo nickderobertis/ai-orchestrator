@@ -64,9 +64,6 @@ RUN = "wire-contract-e2e"
 #: directly, so the launch environment's provider stand-in never answers this turn.
 PRODUCER_BIN_ENV = f"ONEHARNESS_BIN_{PRODUCER.upper()}"
 
-#: How oneharness classifies the loopback endpoint's refusal (a `401`).
-REFUSED_BY_THE_ENDPOINT = "auth"
-
 
 @pytest.fixture(scope="session")
 def codex_bin() -> str:
@@ -116,7 +113,8 @@ def test_a_turn_the_real_producer_lost_raises_one_named_surface_and_ends_the_mem
     turn's own classified failure, which is what the graph then records as the death.
     """
     (tmp_path / "codex-home").mkdir()
-    home = lost_turn_producer.refusing_home(tmp_path / "codex-home")
+    refusals = lost_turn_producer.recording_refusals()
+    home = lost_turn_producer.refusing_home(tmp_path / "codex-home", base_url=refusals.base_url)
     # A repository, because the producer refuses to run in a directory it does not trust
     # before it asks the endpoint anything — a loss, but not the one this is about.
     conversation = tmp_path / "conversation"
@@ -132,11 +130,15 @@ def test_a_turn_the_real_producer_lost_raises_one_named_surface_and_ends_the_mem
     report = held.report or {}
     (candidate,) = report["telemetry"]["attribution"][0]["candidates"]
     assert candidate["ran"] is False and candidate["harness_id"] == PRODUCER, candidate
-    cause = candidate.get("failure_kind") or candidate["status"]
-    assert cause == REFUSED_BY_THE_ENDPOINT, (
+    # Read off the endpoint, not the kind: oneharness matches `429` anywhere in the output,
+    # so a port or thread id holding those digits has this `401` classified `rate_limit`.
+    assert refusals.models, (
         f"the turn was lost before it reached the refusing endpoint: {candidate}"
     )
-    assert f"{PRODUCER} [{cause}]" in held.error(), (
+    cause = candidate["failure_kind"]
+    assert cause, f"oneharness did not classify the refusal: {candidate}"
+    # onejudge's one-line summary spells the kind with hyphens, and its report with underscores.
+    assert f"{PRODUCER} [{cause.replace('_', '-')}]" in held.error(), (
         f"the run did not end on the turn's own classified failure: {held.error()}"
     )
     assert any(f"exit status: {MEMBER_FAILED}" in reason for reason in held.judge_errors()), (

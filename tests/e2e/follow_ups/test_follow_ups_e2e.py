@@ -14,7 +14,8 @@ detached; its steps are real `onefollowup prepare|check|publish|settle`, its `pr
 the configured `batch_preparing` hook, `scripts/follow-up-budget-inputs.sh`, and its
 verifying agent is the follow-up graph's single-sided member. A second case ends a run with
 a failed node, shows the failure hook launching nothing, and verifies the run's drafts by
-hand with `just follow-ups`, to the same outcomes.
+hand with `just follow-ups`, to the same outcomes; a further draft is then recorded and
+`just follow-ups` run again, which asks about that draft alone and files it.
 
 **Answering board comments.** Over the first case's destination, a person comments on the
 filed ticket; `just follow-ups-answer-comments` gathers it, runs the owning batch's feedback
@@ -1135,3 +1136,63 @@ def test_the_verifying_agent_is_pointed_at_the_task_prepare_wrote(verified: Veri
     plan = json.loads((follow_up / "plan.json").read_text("utf-8"))
     (verify,) = [task for task in plan["tasks"] if task["id"] == "verify"]
     assert str(task_template) in verify["task"], verify["task"]
+
+
+#: The root cause the draft recorded after the first pass settled is filed for.
+LATE_ROOT_CAUSE = "export-drops-last-row"
+
+
+# Last in the module: it adds a draft and a ticket to the batch the tests above read.
+@pytest.mark.xdist_group("follow-ups")
+def test_a_second_pass_asks_about_the_later_draft_alone_and_files_it(
+    verified: Verified, tmp_path: Path
+) -> None:
+    """A draft recorded after the run's follow-ups settled is verified by `just follow-ups` run
+    again: the agent's task asks for it and for nothing already answered, and its ticket joins
+    a destination otherwise left as the first pass wrote it."""
+    if "-failed-" not in verified.run:
+        pytest.skip("verified again once, over the by-hand case's batch")
+    tasks = verified.store.board / "tasks"
+    before = {item.name: item.read_text("utf-8") for item in tasks.glob("*.md")}
+    inputs = _state(verified)["inputs"]
+    assert isinstance(inputs, list)
+    answered = [str(entry["id"]) for entry in inputs]
+    assert len(answered) == 4, inputs
+
+    drafted = _just(
+        verified.environment,
+        *("follow-up", verified.run, "--title", f"The {LATE_ROOT_CAUSE} drafted"),
+        *("--repository", ABOUT),
+        stdin=DRAFT_BODY,
+    )
+    assert drafted.returncode == 0, drafted.stdout + drafted.stderr
+    late = json.loads(drafted.stdout)["draft"]
+
+    # The turn keeps the task it was given, which settle retires, then files the draft.
+    given = tmp_path / "task.md"
+    task = verified.store.work / "tasks" / verified.run / "task.md"
+    turn = [sys.executable, str(AGENT), "file", str(REPO_ROOT), verified.run, LATE_ROOT_CAUSE]
+    Path(verified.environment["FAKE_CODEX_RUN_ON_MARKER"]).write_text(
+        json.dumps({VERIFY_MARKER: [["cp", str(task), str(given)], turn]}), encoding="utf-8"
+    )
+    again = f"{verified.follow_up}-2"
+    try:
+        launched = _just(verified.environment, "follow-ups", verified.run)
+        assert launched.returncode == 0, launched.stdout + launched.stderr
+        assert f"follow-up run: {again};" in launched.stdout, launched.stdout
+        _settled(verified.environment, again)
+        assert set(_results(verified, again).values()) == {"done"}
+    finally:
+        if (Path(verified.environment["ONEPIPELINE_RUNS_DIR"]) / again).exists():
+            _just(verified.environment, "stop", again, seconds=60)
+
+    asked = given.read_text("utf-8")
+    assert f"### `{late}`" in asked, asked
+    assert not [one for one in answered if one in asked], asked
+
+    after = {item.name: item.read_text("utf-8") for item in tasks.glob("*.md")}
+    assert {name: after.get(name) for name in before} == before
+    (filed,) = after.keys() - before.keys()
+    record = _record(_parts(after[filed])[0])
+    assert record["root_cause"] == LATE_ROOT_CAUSE, record
+    assert record["created_by_run"] == verified.run, record

@@ -569,6 +569,18 @@ approving again adds a comment rather than editing the one before. The engine li
 0.80.2 while the host's CLI stays at 0.80.1, and the store schema is version 7 at both 0.80.2
 and 0.80.1, so neither migrates the registry the other reads. `tests/linked_divergences.py`
 and `tests/test_linked_libraries.py` declare these pairs.
+The adoption after that moves onefollowup alone to 0.33.1, whose every pass over a batch reads the
+drafts recorded since the last one: below it a pass held open by a write withheld for another
+host's ticket never read a later draft. This host's follow-up plan passes `prepare --unanswered`
+from here, so [verifying a run again](orchestration.md#follow-ups-are-drafted-not-surfaced) asks
+only about what no earlier pass answered. It links the same 0.23.1 store crates as 0.33.0, and a
+batch's saved state continues without migration.
+The same change moves the host's `oneharness` to 0.44.0, whose core is the engine's 0.48.0, with
+`skilltest` 0.17.4, the first release that accepts it. The adopted onejudge 0.32.0 hands a judge
+images only through that release or a later one, so until this move every review of a record with
+images was refused. An older `oneharness` reading the shared history shows a finished Codex turn
+that carries `startup` as running, until its checkout is bootstrapped. Each recorded turn's file
+changes are now stored in its history with their diff.
 From onepipeline 0.80.2, onepipeline-ui 0.43.0 and
 onetaskgraph 0.9.0: the engine 0.81.0 and the read API 0.44.0 that links it carry the
 onetaskgraph 0.9.2 store crates, which copy a plan and list it without reading the whole

@@ -2,8 +2,8 @@
 onetaskgraph_template: 1
 description: >-
   The plan that verifies one finished run's follow-ups through onefollowup: prepare the batch,
-  have the verifying agent dispose every draft and input, check, publish and settle. `just
-  follow-ups` creates it, and `scripts/run-ended.sh` through that recipe.
+  have the verifying agent dispose every draft and input not yet answered, check, publish and
+  settle. `just follow-ups` creates it, and `scripts/run-ended.sh` through that recipe.
 variables:
   project:
     description: The plan's native id, which every member's own id is prefixed with.
@@ -33,11 +33,11 @@ members:
   - id: "{{ project }}-prepare"
     title: "Prepare the follow-up batch {{ batch }}"
     template: {file: follow-up-step.md.j2}
-    answers: {step: "Snapshot the batch's drafts and budget inputs, read the destination, and write the verifying agent's task."}
+    answers: {step: "Snapshot the batch's drafts and budget inputs, read the destination, and write the verifying agent's task for what no earlier pass answered."}
     metadata:
       onepipeline.id: prepare
       onepipeline.kind: command
-      onepipeline.command: [onefollowup, prepare, --batch, "{{ batch }}"]
+      onepipeline.command: [onefollowup, prepare, --batch, "{{ batch }}", --unanswered]
   - id: "{{ project }}-verify"
     title: "Verify the follow-ups of run {{ run }}"
     template: {loader: "{{ task_loader }}"}

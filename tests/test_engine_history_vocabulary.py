@@ -359,7 +359,8 @@ def test_each_site_that_restates_one_of_these_names_still_carries_it(
 #: before it, with the usage-report and history schema versions it states at both.
 #: The move either leaves both files alone, or leaves `domain/usage.rs` alone while
 #: `domain/history.rs` changes without moving its format, or while the history format moves
-#: between two stated versions, whose additions the sentence then names.
+#: between two stated versions, whose additions the sentence then names; or it changes
+#: `domain/usage.rs` without moving its format while the history format moves.
 ADOPTED_HARNESS_MOVE = re.compile(
     r"`oneharness-cli` (?P<cli>\d+\.\d+\.\d+) is compiled against `oneharness-core` "
     r"(?P<core>\d+\.\d+\.\d+), read off its wheel's own SBOM, and between "
@@ -372,7 +373,10 @@ ADOPTED_HARNESS_MOVE = re.compile(
     r"`(?P<history_from>[\d.]+)` to `(?P<history_to>[\d.]+)`"
     r"|`domain/usage.rs` does not change and `domain/history.rs` changes without moving its "
     r"format, so that report's own `SCHEMA_VERSION` stays `(?P<kept_usage>[\d.]+)` and the "
-    r"history format's stays `(?P<kept_history>[\d.]+)`)"
+    r"history format's stays `(?P<kept_history>[\d.]+)`"
+    r"|`domain/usage.rs` changes without moving its format, so that report's own "
+    r"`SCHEMA_VERSION` stays `(?P<changed_usage>[\d.]+)`, while the history format's moves from "
+    r"`(?P<changed_history_from>[\d.]+)` to `(?P<changed_history_to>[\d.]+)`)"
 )
 SCHEMA_VERSION = re.compile(r'^pub const SCHEMA_VERSION: &str = "(?P<value>[^"]+)";', re.M)
 
@@ -427,7 +431,9 @@ def test_the_telemetry_upgrade_boundary_states_the_adopted_harness_move_truthful
 
     previous, core = stated["previous"], stated["core"]
     usage = "domain/usage.rs"
-    stated_usage = stated["usage"] or stated["moved_usage"] or stated["kept_usage"]
+    stated_usage = (
+        stated["usage"] or stated["moved_usage"] or stated["kept_usage"] or stated["changed_usage"]
+    )
     assert _schema_version(previous, usage) == _schema_version(core, usage) == stated_usage, (
         f"{usage}'s SCHEMA_VERSION is not {stated_usage} at both "
         f"oneharness-core-v{previous} and oneharness-core-v{core}"
@@ -435,12 +441,13 @@ def test_the_telemetry_upgrade_boundary_states_the_adopted_harness_move_truthful
     history = "domain/history.rs"
     stated_history = stated["history"] or stated["kept_history"]
     if stated_history is None:
-        assert (_schema_version(previous, history), _schema_version(core, history)) == (
-            stated["history_from"],
-            stated["history_to"],
-        ), (
-            f"{history}'s SCHEMA_VERSION does not move from {stated['history_from']} at "
-            f"oneharness-core-v{previous} to {stated['history_to']} at oneharness-core-v{core}"
+        moved = (
+            stated["history_from"] or stated["changed_history_from"],
+            stated["history_to"] or stated["changed_history_to"],
+        )
+        assert (_schema_version(previous, history), _schema_version(core, history)) == moved, (
+            f"{history}'s SCHEMA_VERSION does not move from {moved[0]} at "
+            f"oneharness-core-v{previous} to {moved[1]} at oneharness-core-v{core}"
         )
     else:
         assert (
@@ -456,7 +463,10 @@ def test_the_telemetry_upgrade_boundary_states_the_adopted_harness_move_truthful
             f"oneharness-core-v{previous} and oneharness-core-v{core}, and it "
             f"{'does not change' if unchanged else 'does'}"
         )
-    assert _core_source(previous, usage) == _core_source(core, usage), (
-        f"docs/telemetry.md says {usage} is unchanged between oneharness-core-v{previous} and "
-        f"oneharness-core-v{core}"
+    usage_unchanged = _core_source(previous, usage) == _core_source(core, usage)
+    assert usage_unchanged == (stated["changed_usage"] is None), (
+        f"docs/telemetry.md says {usage} "
+        f"{'changes' if stated['changed_usage'] else 'is unchanged'} between "
+        f"oneharness-core-v{previous} and oneharness-core-v{core}, and it "
+        f"{'does not change' if usage_unchanged else 'does'}"
     )

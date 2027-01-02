@@ -255,7 +255,8 @@ UNSOUND = 1
 def file(checkout: Path, batch: str, causes: dict[str, str], check_exits: int = 0) -> None:
     """File one ticket per root cause of ``causes``, each about the repository it maps to,
     from the batch's draft titled for it (`The <root-cause> drafted`), dismissing every
-    candidate `prepare` found for each draft, and end on a check exiting ``check_exits``."""
+    candidate `prepare` found for each draft, beside the answers an earlier pass gave, which
+    the task says to leave as they stand, and end on a check exiting ``check_exits``."""
     store = Path(os.environ["ONEFOLLOWUP_STORE"])
     work = store / ".onefollowup"
     answers = work / "dispositions" / f"{batch}.json"
@@ -275,7 +276,7 @@ def file(checkout: Path, batch: str, causes: dict[str, str], check_exits: int = 
         _run(checkout, ["onefollowup", "ticket", "validate", "--batch", batch, cause])
         _run(checkout, ["onefollowup", "ticket", "copy", "--batch", batch, cause])
     found = candidates((work / "tasks" / batch / "task.md").read_text(encoding="utf-8"))
-    held["dispositions"] = [
+    held["dispositions"] += [
         {
             "draft": draft,
             "disposition": "filed",

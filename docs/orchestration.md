@@ -1602,7 +1602,8 @@ onefollowup and launches it detached, or, for a batch `onefollowup snapshot` rep
 launches none and prints `batch <batch> of run <run> holds no follow-up drafts; no follow-up
 run was launched`; a run `just orchestrate` launched whose every node
 ended `done` has it launched for it by the success hook, and a manager types it for a run
-that ended any other way. `just follow-ups-answer-comments` runs onefollowup's comment pass,
+that ended any other way. Running it again verifies the drafts recorded since the last pass and
+leaves every input already answered alone. `just follow-ups-answer-comments` runs onefollowup's comment pass,
 `onefollowup comments answer`, in a flow, answering each person's comment on this host's tickets once, by the
 batch that owns its ticket; `--dry-run` only gathers and reports. [Follow-ups are drafted,
 not surfaced](#follow-ups-are-drafted-not-surfaced) says what each does and how the hooks
@@ -2317,7 +2318,7 @@ of them.
 **Verifying.** `just follow-ups <run-id>` creates the run's `follow-ups` plan in the private
 `follow-up-runs` source from `templates/follow-ups.md.j2` and launches it detached, printing
 the follow-up run's id and its watch command. Its five nodes are onefollowup's verify loop:
-`prepare` (command `onefollowup prepare`) snapshots the batch's drafts and inputs, reads the
+`prepare` (command `onefollowup prepare --unanswered`) snapshots the batch's drafts and inputs, reads the
 destination and renders the verifying agent's task from onefollowup's shipped template;
 `verify` is the follow-up agent, one direct node under `graphs/follow-up.yaml`, a
 single-sided member with no judge on `oneharness.follow-up.toml`, whose own task is this
@@ -2330,6 +2331,13 @@ reaches the destination before `publish`, and `check` refuses a batch whose disp
 tickets or staged writes break onefollowup's rules: an unsound batch, an input left unanswered
 among them, fails the run at `check`, naming the batch and how many problems stand, and nothing
 after it runs.
+
+**Verifying again.** `just follow-ups <run-id>` run again launches another pass,
+`<run-id>-follow-ups-2` and on, over the same batch: every pass reads the drafts recorded since the
+last one, one held open by a write withheld for another host's ticket included, and `--unanswered`
+keeps each draft and input with a settling answer out of the agent's task. Those answers, and the
+tickets and comments they led to, stand as they are
+(`tests/e2e/follow_ups/test_follow_ups_e2e.py`).
 
 **Budget overruns are inputs.** `prepare` runs the `batch_preparing` hook,
 `scripts/follow-up-budget-inputs.sh`, a composition deciding nothing itself: `onepipeline

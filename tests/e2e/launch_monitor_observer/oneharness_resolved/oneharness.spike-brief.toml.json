@@ -1022,6 +1022,9 @@
   "history_dir": {
     "value": null
   },
+  "history_file_changes": {
+    "value": true
+  },
   "history_labels": {},
   "history_pointer_file": {
     "value": null
@@ -1065,7 +1068,7 @@
   "schema_max_retries": {
     "value": null
   },
-  "schema_version": "0.21",
+  "schema_version": "0.22",
   "server_overloaded_max_retries": {
     "value": 2
   },
