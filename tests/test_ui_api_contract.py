@@ -33,7 +33,7 @@ import re
 from typing import NamedTuple
 
 import pytest
-from test_engine_contracts import Engine, _pinned_tag, _source
+from test_engine_contracts import ONEHARNESS, Engine, _pinned_tag, _source
 from test_linked_libraries import UI_API_DISTRIBUTION, npm_sbom
 
 from orchestrator.root import REPO_ROOT
@@ -559,6 +559,50 @@ def test_what_the_page_says_of_llmlint_is_what_the_release_says() -> None:
         assert said in page, f"docs/dag-ui.md no longer says {said!r}"
         assert stated in contract, (
             f"{UI_API.crate} {UI_API.ref}'s contract no longer says {stated!r}, and "
+            f"docs/dag-ui.md says {said!r}; correct the page in the same change"
+        )
+
+
+#: What the page says is kept of an agent's file changes, and what is not, against the words of
+#: the adopted `oneharness`'s own page.
+FILE_CHANGE_STATEMENTS = {
+    "at most 256 KiB of diff": "One event carries at most 256 KiB of diff",
+    "one conversation at most 16 MiB": "One history session carries at most 16 MiB of diff",
+    "lists at most 200 files": "at most 200 of the changed files",
+    "Nothing limits all conversations together": "nothing bounds all sessions together",
+    "until a person deletes it with `oneharness history clear`": (
+        "until someone deletes it (`oneharness history clear`)"
+    ),
+    "set `history_file_changes = false`": "The key defaults to `true`",
+    "`ONEHARNESS_HISTORY_FILE_CHANGES=false`": (
+        "`ONEHARNESS_HISTORY_FILE_CHANGES` as its environment form"
+    ),
+    "files git ignores, and files outside the agent's working directory": (
+        "files git ignores, and files outside the working directory"
+    ),
+    "a change undone before the next snapshot": "a change undone before the next snapshot",
+    "by a background process after the turn has ended": (
+        "by a background process after the turn has ended"
+    ),
+    "edits inside a submodule or a nested repository": (
+        "edits inside a submodule or a nested repository"
+    ),
+    "a commit, checkout or stash that leaves the files as they were": (
+        "a commit, checkout or stash that leaves the files as they were"
+    ),
+    "more than 1,000 files or 10 MB": "a directory of at most 1,000 files and 10 MB is covered",
+    "one snapshot took over 10 seconds": "a snapshot took more than 10 seconds",
+}
+
+
+def test_what_the_page_says_is_kept_of_file_changes_is_what_oneharness_says() -> None:
+    page = _page()
+    stated_by = ONEHARNESS._replace(source_root="docs")
+    stated_there = " ".join(_source(stated_by, "file-changes.md").split())
+    for said, stated in FILE_CHANGE_STATEMENTS.items():
+        assert said in page, f"docs/dag-ui.md no longer says {said!r}"
+        assert stated in stated_there, (
+            f"{stated_by.crate} {stated_by.ref} no longer says {stated!r}, and "
             f"docs/dag-ui.md says {said!r}; correct the page in the same change"
         )
 

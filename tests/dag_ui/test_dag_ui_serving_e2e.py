@@ -178,10 +178,10 @@ TURN_USAGE_FIGURES = (
 #: here rather than read from the response, because reading it from the response is what
 #: an assertion about a schema version cannot do: the paragraph and the reader have to be
 #: moved together, and a bump that moved neither would pass.
-TIMELINE_SCHEMA_VERSION = 19
+TIMELINE_SCHEMA_VERSION = 20
 #: The envelope's telemetry schema, restated for the same reason and moved with the same
 #: paragraph.
-TELEMETRY_SCHEMA_VERSION = 37
+TELEMETRY_SCHEMA_VERSION = 38
 
 #: The session the ownership journeys act as. Not any run's recorded launcher, which
 #: is the whole point: what is asserted is the refusal a *stranger* meets.

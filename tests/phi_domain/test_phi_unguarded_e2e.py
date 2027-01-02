@@ -7,9 +7,10 @@ once on Codex, with a provider stand-in that records every place its harness wou
 from. What a Claude Code turn is still handed is path rules: its file tools are refused the
 domain's root, its key and the browser profiles `protect` lists.
 
-The engine still hands three roles the hook an earlier oneharness did (`docs/phi-domain.md`),
-and that hook runs the adopted command, so the command is driven here too, in the shape a run
-hands it: it answers nothing to a call from outside `phi` that an earlier release refused.
+A run keeps the engine it was launched with, and one from before 0.145.0 still hands three roles
+the hook an earlier oneharness did (`docs/phi-domain.md`). That hook runs the adopted command, so
+the command is driven here too, in the shape such a run hands it: it answers nothing to a call
+from outside `phi` that an earlier release refused.
 """
 
 from __future__ import annotations
@@ -192,7 +193,7 @@ def _written(harness: str, path: Path, line: str) -> tuple[str, dict[str, str]]:
 
 
 @pytest.mark.parametrize("harness", sorted(HOOK_FILES))
-def test_the_hook_the_engine_still_hands_a_role_refuses_nothing_outside_the_domain(
+def test_the_hook_an_earlier_engine_hands_a_role_refuses_nothing_outside_the_domain(
     tmp_path: Path, oneharness_bin: str, harness: str
 ) -> None:
     """Every call passes in silence, run as a command and written into a file alike. The same

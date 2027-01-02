@@ -41,7 +41,7 @@ ONEFOLLOWUP_PLAN_STORE = "onefollowup:onetaskgraph"
 #: `ONEFOLLOWUP_PLAN_STORE`.
 DECLARED_DIVERGENCES: dict[str, Divergence] = {
     "onevcs": Divergence(
-        linked="0.80.2",
+        linked="0.81.1",
         pinned="0.80.1",
         because="the onevcs pin moves for the whole host at once, in the change adopting the "
         "release that reads history faster; both releases share one registry schema",

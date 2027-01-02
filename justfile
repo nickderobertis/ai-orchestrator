@@ -474,12 +474,8 @@ spikes plan:
             node_modules/.bin/onetaskgraph template validate --template-loader <(printf '%s' "$template") --answers - --no-interactive <<<"$answers" >/dev/null ||
             { echo "spikes: $spike does not answer the current plan-task template (the refusal is above), so no spike of $plan-spikes ran; regenerate it, answering what the refusal names, with: onepipeline template resolve plan-task --json | onetaskgraph task render $spike --template-loader - --no-interactive --var 'goals=[\"<an outcome this spike must reach>\"]' and then run 'just finish-plan $plan'" >&2; exit 2; }
     done <<<"$spikes"
-    # A command step's environment names the planning or finishing run it is a step of, so the
-    # spikes run is labelled as launched for that run, the label the browser nests it under.
-    parent=()
-    [ -z "${ONEPIPELINE_RUN_ID:-}" ] || parent=(--label "parent=$ONEPIPELINE_RUN_ID")
     run=$(scripts/onepipeline.sh start "$plan-spikes" --detach --launch-config config/onepipeline.workflows.yaml --dag-graph off \
-        --label kind=spikes --group="$plan" "${parent[@]}" --branch-template "${plan#*:}/{{{{ node.id }}" | tail -n 1 | jq -er '.run_id') ||
+        --label kind=spikes --group="$plan" --branch-template "${plan#*:}/{{{{ node.id }}" | tail -n 1 | jq -er '.run_id') ||
         { echo "spikes: the spikes run of $plan-spikes did not start (the engine's diagnostic is above); repair what it names, then rerun the flow's spikes step" >&2; exit 2; }
     # The watch's exit 0 is the run settled, and every node `done` in `status` says it
     # completed; status's `ending` can trail the watch's return, so that field is not read.

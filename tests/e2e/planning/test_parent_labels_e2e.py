@@ -1,15 +1,17 @@
-"""A spikes run is listed under its plan and labelled with the run it was launched for.
+"""A spikes run is listed under its plan and recorded as launched by the step that started it.
 
-The browser view nests a run under the one its `parent=<run id>` label names, so `just spikes`
-labels the spikes run it starts with the planning or finishing run whose command step it is —
-the run the engine names in that step's `ONEPIPELINE_RUN_ID` — beside its `kind=spikes`. A run
-id is a directory name the engine mints up to 255 characters long, and a planning run's id
-carries the plan's whole title, so the label has to hold the id whole rather than a prefix.
+The browser view nests a run under the one the engine recorded as having started it, which the
+engine reads from the `ONEPIPELINE_RUN_ID` and `ONEPIPELINE_NODE_ID` of the command step running
+`just spikes`. So the recipe passes no `parent` label, and its environment has to reach the
+engine: the record naming the planning run and its step is what proves it did. A planning run's
+id carries the plan's whole title, up to the 255 characters a directory name holds, and the
+record names it whole.
 
 Each case runs the real `just spikes` in a copy of this checkout over a one-command spikes
-project, through the installed `onepipeline`, and reads the label back through the engine's
-own `runs --json`. Nothing is doubled: the spikes project's one node runs `true` and dispatches
-no agent. A recipe run by hand, outside any run's command step, names no parent.
+project, through the installed `onepipeline`, and reads the labels back through the engine's own
+`status --json` and the launcher from the run's launch record. Nothing is doubled: the spikes
+project's one node runs `true` and dispatches no agent. A recipe run by hand, outside any run's
+command step, is recorded with no launcher.
 
 The spikes run names `--group=<plan>`, so its effective group, read back through `status
 --json` the same way, is the plan it spikes for rather than the `<plan>-spikes` project its
@@ -129,6 +131,15 @@ def _labels(host: Bench, run_id: str) -> dict[str, str]:
     return {str(key): str(value) for key, value in labels.items()}
 
 
+def _launched_by(host: Bench, run_id: str) -> object:
+    """What the installed engine recorded as having started ``run_id``, `None` for a run
+    started outside any other. Read from the run's `launch.json`, the record the engine's
+    contract publishes it in and the view reads, since no verb prints it."""
+    launch = json.loads((host.runs / run_id / "launch.json").read_text(encoding="utf-8"))
+    launcher: object = launch.get("launched_by")
+    return launcher
+
+
 def _group(host: Bench, run_id: str) -> str:
     """The effective group the installed engine reports for ``run_id``, read through
     `status --json`: the project the navigation draws the run under."""
@@ -216,20 +227,21 @@ def _parent_run(host: Bench, native: str) -> str:
     return minted
 
 
-def test_a_spikes_run_carries_the_full_id_of_the_planning_run_it_is_a_step_of(
+def test_a_spikes_run_is_recorded_as_launched_by_the_planning_step_that_ran_it(
     host: Bench,
 ) -> None:
     """The step's run is titled long enough that the engine mints its longest run id, and
-    the spikes run its command step starts carries that id whole as its `parent`."""
+    the spikes run its command step starts records that id whole and the step, with no label."""
     _spikes_project(host, "long-parent")
     parent = _parent_run(host, "long-parent")
 
     labels = _labels(host, "long-parent-spikes")
 
     assert len(parent) == LONGEST_RUN_ID, parent
-    assert labels.get("parent") == parent, labels
+    assert _launched_by(host, "long-parent-spikes") == {"run_id": parent, "node_id": "spikes"}
+    assert "parent" not in labels, labels
     assert labels.get("kind") == "spikes", labels
-    assert "parent" not in _labels(host, parent), "a planning-like run carries a parent"
+    assert _launched_by(host, parent) is None, "a planning-like run names a launcher"
     # Listed under the plan it spikes for; a launch naming no `--group` keeps the project it
     # was launched from.
     assert _group(host, "long-parent-spikes") == "authoring:long-parent"
@@ -241,6 +253,7 @@ def test_a_spikes_run_started_outside_any_run_names_no_parent(host: Bench) -> No
 
     labels = _labels(host, spikes_run)
 
+    assert _launched_by(host, spikes_run) is None
     assert "parent" not in labels, labels
     assert labels.get("kind") == "spikes", labels
     assert _group(host, spikes_run) == "authoring:by-hand"

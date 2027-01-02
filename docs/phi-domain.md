@@ -238,8 +238,10 @@ unseal in that browser then uses the remembered key, and the domain audits each 
 
 ### What is refused outside `phi`, and what is not
 
-**No hook inspects a tool call made outside `phi`.** That covers a person's own sessions,
-every dispatch and every monitor, on Claude Code and Codex alike. So oneharness does not
+**No hook of the domain's inspects a tool call made outside `phi`.** That covers a person's own
+sessions, every dispatch and every monitor, on Claude Code and Codex alike. (The allowlister
+hook [host setup](host-setup.md#6-install-allowlister-nothing-automates-this) wires for Codex is
+a separate tool and knows nothing of the domain.) So oneharness does not
 refuse a shell command that:
 
 - names the domain's key or its root;
@@ -270,13 +272,11 @@ A file write is not refused for holding any of those words either.
 None of this stops a determined process running as the host user, which can read the key
 file itself.
 
-**Three roles are still handed a hook, and it refuses nothing.** The change-request drafter,
-the follow-up role and the review-reply role run the oneharness library built into the
-engine, which hands every run the hook that earlier releases did until the engine next moves
-that library. The hook runs the adopted `oneharness domain guard`, which, outside every
-domain, prints nothing and exits 0. The follow-up role's names it by a path relative to a
-checkout (`.venv/bin/oneharness`), so from the role's own directory, which is none, it does
-not start at all. Neither harness refuses a call over that.
+**That holds for every role.** Most roles run the `oneharness` command; the change-request
+drafter, the follow-up role and the review-reply role run the same library built into the
+engine, and the adopted engine's hands them no hook either. Only a run still driven by an engine
+from before 0.145.0 hands those three the old one, and it refuses nothing: it runs the adopted
+`oneharness domain guard`, which, outside every domain, prints nothing and exits 0.
 
 `protect` holds this host's browser profile directories as literal absolute paths. Another
 host edits that list to name its own browsers. Only agents' tool calls are refused: the

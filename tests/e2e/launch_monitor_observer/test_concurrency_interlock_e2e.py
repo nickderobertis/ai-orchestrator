@@ -62,6 +62,12 @@ from waits import timeout as e2e_timeout
 
 from orchestrator.root import REPO_ROOT
 
+# Every run here is stopped while it may still be opening its node's session, and onevcs
+# keeps git's trace of that checkout in the temporary directory until it returns, so a
+# stopped run leaves the file behind. It is this module's own, and goes with it
+# (`tests/short_state.py`).
+pytestmark = [pytest.mark.usefixtures("module_tmpdir")]
+
 #: The identifiers the interlock records are keyed by: a run's id, a node's id within its
 #: plan, an `onevcs` session token, and a cross-DAG reference `run:<run>#<node>`.
 RunId = NewType("RunId", str)

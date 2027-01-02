@@ -951,6 +951,23 @@ LIVE_NOTES_AND_PUBLIC_BRANCH_LANDINGS = (
     ),
 )
 
+#: The engine half of showing a step's child run and an agent's file changes: `just spikes`
+#: passes no `parent` because of the first, and `docs/dag-ui.md` describes the second.
+CHILD_RUNS_AND_FILE_CHANGES_LANDINGS = (
+    Landing(
+        node="engine-launched-by",
+        change_request=2165,
+        commit="c53eb41521f39cac5e6f52abb91a82b8d95b308a",
+        did="record on a run which run and node started it",
+    ),
+    Landing(
+        node="engine-file-changes",
+        change_request=2187,
+        commit="eacc92bab937f58171ead7e01021c28b15f41223",
+        did="read and describe the files a worker's turn changed",
+    ),
+)
+
 #: The engine half of listing every run under the project it serves: a discard that selects a
 #: project's branches by a run label, which `scripts/run-ended.sh` discards spikes with, and a
 #: person's answer reaching every live run of the item's project, or the next one to start.
@@ -1050,6 +1067,7 @@ LANDINGS = (
     *COPY_SPEED_LANDINGS,
     *LIVE_NOTES_AND_PUBLIC_BRANCH_LANDINGS,
     *ITEMS_BELONG_TO_THE_PROJECT_LANDINGS,
+    *CHILD_RUNS_AND_FILE_CHANGES_LANDINGS,
 )
 
 

@@ -114,10 +114,10 @@ it where oneharness's history holds that session (recorded by the `[[sync.hooks]
 `oneharness.toml`), and its `parent`, the run its `parent=<run id>` label names or, with no
 such label, the run the engine recorded as having started it. Sessions
 come first, by newest activity, and the projects of runs with no recorded session after
-them; a child run nests under the run it was launched for, so a planning run's spikes run
-(`parent=<the planning run>`) and every follow-ups run (`parent=<the run it verifies>`)
-are drawn beneath it, while a `just orchestrate` or `just plan` launch typed outside any run
-has no parent. A step that launched a run shows it on its graph card and in its own view, each
+them; a child run nests under its parent. A planning run's spikes run nests by the engine's
+record, with nothing passed for it. A follow-ups run nests under the run it verifies, by the
+label `just follow-ups` passes, because a person also runs that recipe by hand, outside any
+run. A `just orchestrate` or `just plan` launch typed outside any run has no parent. A step that launched a run shows it on its graph card and in its own view, each
 opening that run, whose page leads back with **Launched by**; a run placed by its label alone
 is claimed by no step.
 Choosing a session opens its conversation in the standard conversation view — what the
@@ -346,6 +346,50 @@ appears on the **Budgets** page with no budgets, and its nodes show none.
 
 `tests/test_ui_api_contract.py` holds the routes and views named here to the pinned release.
 
+## The files an agent changed
+
+**Each change an agent makes to its files is an event of its own**, in the step's timeline, in
+the conversation and in the run's **Overall**: the lines added and removed, and as many file
+names as fit. Choosing it opens the whole diff, highlighted. A change made by a shell command,
+a script or a formatter is seen as one made by an edit tool is, and `just monitor`, `just watch`,
+`just status` and `just transcript` print the same line. The diff itself is served only by
+`GET /api/v2/runs/{run}/file-changes/{id}`.
+
+**They are kept in the conversation history, file content included**, by the adopted
+`oneharness`, whose own [file changes
+page](https://github.com/nickderobertis/oneharness/blob/main/docs/file-changes.md) states all of this:
+
+- **How much.** One event holds at most 256 KiB of diff and one conversation at most 16 MiB.
+  A file past either limit, or a binary one, loses its content and keeps its name. An event
+  lists at most 200 files, of which the view shows 20, and counts them all. Nothing limits all
+  conversations together.
+- **How long.** As long as the conversation itself: until a person deletes it with
+  `oneharness history clear`.
+- **Credentials.** Values oneharness recognises as credentials are masked first. One it cannot
+  recognise, such as a secret copied from an ignored file under an ordinary name, is stored as
+  it is.
+- **Sealed runs.** The change goes only into the domain's encrypted store; outside it the view
+  shows its kind and size.
+
+**To turn it off**, set `history_file_changes = false` in a oneharness config, or
+`ONEHARNESS_HISTORY_FILE_CHANGES=false` in the environment. This host sets neither, so changes
+are recorded.
+
+**What is not recorded:**
+
+- files git ignores, and files outside the agent's working directory;
+- a change undone before the next snapshot, which is taken as each tool call ends;
+- a change made before the turn's first snapshot has read the file, or by a background process
+  after the turn has ended;
+- edits inside a submodule or a nested repository, though a commit inside a submodule shows as a
+  one-line change of its id;
+- a commit, checkout or stash that leaves the files as they were;
+- a directory outside git holding more than 1,000 files or 10 MB, and every later change of a
+  turn in which one snapshot took over 10 seconds. The event then says why.
+
+**A change is not proof of who made it.** Anything else writing in the same directory during the
+turn is recorded too, and a change seen while several tool calls were open names them all.
+
 ## What llmlint decided, and each rule's history
 
 **A session one of llmlint's judges had opens on its llmlint run**, above the transcript:
@@ -441,7 +485,7 @@ alone fails on this host rather than in what the browser then reads.
 
 One record holds a pair apart, `DECLARED_UI_ENGINE_DIVERGENCE` beside that gate, which
 admits exactly the linked and pinned engines it names with its reason and what retires
-it. It names one pair now: the adopted read API links engine 0.144.1 while engine 0.145.0
+it. It names one pair now: the adopted read API links engine 0.144.2 while engine 0.145.1
 dispatches, which changes no events schema. When a pair is declared, unequal events schema versions pass only for additive
 changes within the same major version, naming the same event schemas and preserving
 every known definition without removing, retyping or tightening a known shape or
@@ -474,7 +518,7 @@ serves another fails there instead of being noticed by a person.
 
 ### What the adopted view renders, and what it has nothing to render
 
-**`onepipeline-ui` 0.105.0**, the release `config/onepipeline-ui.version` pins, carries
+**`onepipeline-ui` 0.106.0**, the release `config/onepipeline-ui.version` pins, carries
 what makes this a supervising surface: the project sidebar grouped by each run's
 effective group with its kind filter, a project's page listing the plan's registered
 outputs, each launching session above the runs it launched
@@ -497,6 +541,7 @@ it was answered, the message once, its answer, and every recorded field under a 
 **Record**. A node's **Task** tab
 lists each skill its plan task requires, each linked to the `SKILL.md` at the commit its
 worker received, from the links the engine's `skills-linked` record carries. It also shows
+[the files each turn changed](#the-files-an-agent-changed),
 [what each node did to budgets](#budget-changes-and-their-history) and
 [what llmlint decided](#what-llmlint-decided-and-each-rules-history). The whole of the
 supervising half is [Supervising from the browser](#supervising-from-the-browser) above; what belongs

@@ -886,7 +886,7 @@ UNRECONCILABLE_PIN = UnreconcilablePin(pin="oneharness", crate="oneharness-core"
 LINKED_HARNESS_CORES = (
     LinkedCore(dependent="oneagentgraph", dependent_version="0.23.0", core="0.48.0"),
     LinkedCore(dependent="onejudge", dependent_version="0.32.0", core="0.48.0"),
-    LinkedCore(dependent="onepipeline", dependent_version="0.145.0", core="0.48.0"),
+    LinkedCore(dependent="onepipeline", dependent_version="0.145.1", core="0.48.0"),
 )
 
 #: How a crate names itself in a compiled binary: cargo embeds the registry source
@@ -1048,10 +1048,10 @@ UI_API_DISTRIBUTION = "onepipeline-api-cli"
 #: gate below admits, measured against both numbers so it goes stale the moment either
 #: moves. `None` while the adopted read-API release links the adopted engine.
 DECLARED_UI_ENGINE_DIVERGENCE: Divergence | None = Divergence(
-    linked="0.144.1",
-    pinned="0.145.0",
-    because="no onepipeline-ui release links 0.145.0 yet; its events schema is byte-identical to "
-    "0.144.1's, and the installed API serves a run it dispatched, history schema 1.16 included",
+    linked="0.144.2",
+    pinned="0.145.1",
+    because="no onepipeline-ui release links 0.145.1 yet; its events schema is byte-identical to "
+    "0.144.2's, and the installed API serves a run it dispatched, history schema 1.16 included",
 )
 
 
